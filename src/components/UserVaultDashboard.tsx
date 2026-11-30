@@ -62,16 +62,19 @@ import { ULTRA_PRO_ACTIVATION_USD, usePlatform } from '../context/PlatformContex
 import {
   CryptoNetwork,
   IdType,
+  BoosterNode,
   Investment,
   NavSection,
   PackageFundingSource,
   Withdrawal,
 } from '../types/platform';
 import {
+  boosterNodeToInvestment,
   compressImageToDataUrl,
   computeInvestmentMetrics,
   formatTimestamp,
   isWeekendDate,
+  resolveMinClaimDays,
 } from '../utils/investmentMath';
 import { CapitalRequestModal } from './CapitalRequestModal';
 import { DepositFundsModal } from './DepositFundsModal';
@@ -174,6 +177,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     retryProfileSync,
     platformConfig,
     investments,
+    boosterNodes,
     deposits,
     withdrawals,
     p2pTransfers,
@@ -210,6 +214,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     regenerateTotpBackupCodes,
     disableTotp2fa,
     activatePackage,
+    claimBoosterProfit,
+    toggleBoosterNodeTurbo,
     transferIncomeToDepositWallet,
     activateUltraProAccount,
     transferDepositToTradingWallet,
@@ -239,6 +245,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
   const { t } = useLanguage();
 
   const [activeNav, setActiveNav] = useState<SidebarSection>(initialSection);
+  const [activePackagesFilter, setActivePackagesFilter] = useState<'all' | 'ai' | 'booster'>('all');
   const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'security'>('profile');
   const [investorToolsSubTab, setInvestorToolsSubTab] = useState<
     'calculator' | 'auto-reinvest' | 'price-alerts'
@@ -290,7 +297,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
           if (alert.notifyEmail && !alert.emailSent) {
             try {
-              const idToken = await authUser.getIdToken(true);
+              const idToken = await authUser.getIdToken();
               await fetch('/api/alerts/price-triggered', {
                 method: 'POST',
                 headers: {
@@ -421,24 +428,72 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     }
   }, [userProfile, activeNav]);
 
+  const getInvestmentMetrics = (inv: Investment) =>
+    computeInvestmentMetrics(
+      inv,
+      platformConfig.globalPaused,
+      Date.now(),
+      resolveMinClaimDays({
+        packageId: inv.packageId,
+        minClaimDays: inv.minClaimDays,
+        packages: platformConfig.packages,
+        boosterTiers: platformConfig.boosterConfig?.tiers,
+      })
+    );
+
+  const getBoosterMetrics = (node: BoosterNode) =>
+    computeInvestmentMetrics(
+      boosterNodeToInvestment(node),
+      platformConfig.globalPaused,
+      Date.now(),
+      resolveMinClaimDays({
+        packageId: node.tierId,
+        minClaimDays: node.minClaimDays,
+        packages: platformConfig.packages,
+        boosterTiers: platformConfig.boosterConfig?.tiers,
+      })
+    );
+
+  const boosterBrandLabel =
+    platformConfig.boosterBrandName?.trim() ||
+    platformConfig.boosterConfig?.brandName?.trim() ||
+    'ATXBooster';
+
   const activeInvestments = useMemo(
     () => investments.filter((inv) => inv.status === 'active' || inv.status === 'capital_requested'),
     [investments]
   );
+
+  const activeBoosterNodes = useMemo(
+    () => boosterNodes.filter((n) => n.status === 'active'),
+    [boosterNodes]
+  );
+
+  const totalPurchasedPackagesCount = investments.length + boosterNodes.length;
+  const totalActivePackagesCount = activeInvestments.length + activeBoosterNodes.length;
 
   const actualUserInvestments = useMemo(
     () => activeInvestments.filter((inv) => !inv.isMentorGifted),
     [activeInvestments]
   );
 
+  const hasPurchasedPackage = useMemo(
+    () => investments.some((inv) => !inv.isMentorGifted) || boosterNodes.length > 0,
+    [investments, boosterNodes]
+  );
+
   const activeCapital = useMemo(
-    () => activeInvestments.reduce((acc, inv) => acc + inv.capital, 0),
-    [activeInvestments]
+    () =>
+      activeInvestments.reduce((acc, inv) => acc + inv.capital, 0) +
+      activeBoosterNodes.reduce((acc, n) => acc + n.capital, 0),
+    [activeInvestments, activeBoosterNodes]
   );
 
   const actualUserCapital = useMemo(
-    () => actualUserInvestments.reduce((acc, inv) => acc + inv.capital, 0),
-    [actualUserInvestments]
+    () =>
+      actualUserInvestments.reduce((acc, inv) => acc + inv.capital, 0) +
+      activeBoosterNodes.reduce((acc, n) => acc + n.capital, 0),
+    [actualUserInvestments, activeBoosterNodes]
   );
 
   const totalProjectedReturn = useMemo(
@@ -446,22 +501,57 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
       activeInvestments.reduce(
         (acc, inv) => acc + ((inv.capital * inv.dailyPercent) / 100) * (inv.totalProfitDays || 200),
         0
+      ) +
+      activeBoosterNodes.reduce(
+        (acc, n) => acc + ((n.capital * n.dailyPercent) / 100) * (n.totalProfitDays || 200),
+        0
       ),
-    [activeInvestments]
+    [activeInvestments, activeBoosterNodes]
   );
 
   const totalDailyTargetUsd = useMemo(
-    () => activeInvestments.reduce((acc, inv) => acc + (inv.capital * inv.dailyPercent) / 100, 0),
-    [activeInvestments]
+    () =>
+      activeInvestments.reduce(
+        (acc, inv) =>
+          inv.isMentorGifted && !hasPurchasedPackage
+            ? acc
+            : acc + (inv.capital * inv.dailyPercent) / 100,
+        0
+      ) +
+      activeBoosterNodes.reduce((acc, n) => acc + (n.capital * n.dailyPercent) / 100, 0),
+    [activeInvestments, activeBoosterNodes, hasPurchasedPackage]
   );
 
   const totalProfitGeneratedAll = useMemo(
     () =>
       investments.reduce(
-        (acc, inv) => acc + computeInvestmentMetrics(inv, platformConfig.globalPaused).totalProfitGenerated,
+        (acc, inv) =>
+          inv.isMentorGifted && !hasPurchasedPackage
+            ? acc
+            : acc + getInvestmentMetrics(inv).totalProfitGenerated,
+        0
+      ) +
+      boosterNodes.reduce(
+        (acc, n) => acc + getBoosterMetrics(n).totalProfitGenerated,
         0
       ),
-    [investments, platformConfig.globalPaused]
+    [investments, boosterNodes, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig, hasPurchasedPackage]
+  );
+
+  const totalUnclaimedAll = useMemo(
+    () =>
+      investments.reduce(
+        (acc, inv) =>
+          inv.isMentorGifted && !hasPurchasedPackage
+            ? acc
+            : acc + getInvestmentMetrics(inv).claimableNowProfit,
+        0
+      ) +
+      boosterNodes.reduce(
+        (acc, n) => acc + getBoosterMetrics(n).claimableNowProfit,
+        0
+      ),
+    [investments, boosterNodes, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig, hasPurchasedPackage]
   );
 
   const totalMlmEarned = useMemo(
@@ -785,30 +875,27 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     {
       heading: 'AI TRADING & LAUNCHPAD',
       items: [
+        { id: 'my-packages', label: t('dash.myPackages', 'My Active Packages'), Icon: Bot },
         ...(moduleControls?.aiTradingEnabled !== false
           ? [
               {
                 id: 'activate-trading' as SidebarSection,
-                label: t('dash.activateTrading', 'Activate Trading'),
+                label: t('dash.activateTrading', 'Activate AI Package'),
                 Icon: Zap,
               },
             ]
           : []),
-        { id: 'my-packages', label: t('dash.myPackages', 'My Packages'), Icon: Bot },
-        { id: 'trade-history', label: 'Trade History', Icon: Activity },
-        { id: 'capital-withdraw', label: 'Capital Withdraw', Icon: Lock },
         ...(platformConfig.boosterConfig?.enabled !== false
           ? [
               {
                 id: 'booster' as SidebarSection,
-                label:
-                  platformConfig.boosterBrandName?.trim() ||
-                  platformConfig.boosterConfig?.brandName?.trim() ||
-                  'ATXBooster',
+                label: `${boosterBrandLabel} Packages`,
                 Icon: Cpu,
               },
             ]
           : []),
+        { id: 'trade-history', label: 'Trade History', Icon: Activity },
+        { id: 'capital-withdraw', label: 'Capital Withdraw', Icon: Lock },
         ...(platformConfig.memeLaunchpadConfig?.enabled !== false
           ? [{ id: 'meme-launchpad' as SidebarSection, label: 'Meme Launchpad', Icon: Rocket }]
           : []),
@@ -933,32 +1020,44 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     );
   };
 
-  // Reusable Active Investments Table
+  // Reusable Active AI Investments Table
   const renderInvestmentsTable = () => (
     <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl overflow-hidden shadow-xl text-slate-100">
       <div className="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-orange-400" />
+          <Bot className="w-4 h-4 text-orange-400" />
           <h3 className="font-display font-bold text-white text-sm">
-            Active Investments &amp; Capital Control
+            AI Trading Packages ({investments.length})
           </h3>
+          <span className="px-2 py-0.5 rounded bg-orange-500/15 border border-orange-500/35 text-orange-300 text-[10px] font-mono font-semibold">
+            Standard AI Bot Line
+          </span>
         </div>
-        <span className="text-xs font-mono text-slate-400">
-          Mon–Fri Profit Days · Sat–Sun Weekend Rest
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-mono text-slate-400 hidden sm:inline">
+            Mon–Fri Profit Days · Sat–Sun Weekend Rest
+          </span>
+          <button
+            type="button"
+            onClick={() => selectNav('activate-trading')}
+            className="px-2.5 py-1 rounded-lg bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-300 text-[11px] font-semibold transition-colors"
+          >
+            + Buy AI Package
+          </button>
+        </div>
       </div>
 
       {investments.length === 0 ? (
         <div className="p-8 text-center space-y-2">
           <p className="text-xs text-slate-400">
-            No active AI packages yet. Deposit USDT or SOL and activate Starter ($100) through Elite ($1,000).
+            No AI Trading Packages purchased yet. Activate Starter ($100) through Elite ($1,000) to start Mon–Fri automated AI yield.
           </p>
           <button
             type="button"
             onClick={() => selectNav('activate-trading')}
             className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold"
           >
-            Activate Trading Package
+            Activate AI Package
           </button>
         </div>
       ) : (
@@ -977,7 +1076,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-800/80">
               {investments.map((inv) => {
-                const m = computeInvestmentMetrics(inv, platformConfig.globalPaused);
+                const m = getInvestmentMetrics(inv);
+                const isLockedMentorVault = inv.isMentorGifted && !hasPurchasedPackage;
+                const displayGenerated = isLockedMentorVault ? 0 : m.totalProfitGenerated;
+                const displayUnclaimed = isLockedMentorVault ? 0 : m.unclaimedProfit;
+                const isClaimElapsedLocked = !isLockedMentorVault && !m.isProfitClaimDateEligible;
                 const relatedWd = withdrawals.find(
                   (w) => w.investmentId === inv.id && w.type === 'manual_capital'
                 );
@@ -993,32 +1096,40 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <td className="py-3.5 px-4 font-mono font-bold text-white tabular-nums whitespace-nowrap">
                       {inv.capital.toFixed(2)} ₮
                       <div className="text-[11px] font-normal text-slate-400">
-                        {m.calendarDaysElapsed} cal. days elapsed
+                        {isLockedMentorVault
+                          ? 'Awaiting package activation'
+                          : `${m.calendarDaysElapsed} / ${m.minClaimDays}d min claim`}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
-                      <span className="font-bold text-emerald-400">
-                        {inv.dailyPercent}% (${m.dailyDollarTarget.toFixed(2)}/d)
+                      <span className={`font-bold ${isLockedMentorVault ? 'text-slate-400' : 'text-emerald-400'}`}>
+                        {isLockedMentorVault
+                          ? '0% ($0.00/d — Buy Package)'
+                          : `${inv.dailyPercent}% ($${m.dailyDollarTarget.toFixed(2)}/d)`}
                       </span>
                       <div className="text-[11px] text-slate-300">
-                        Gen: ${m.totalProfitGenerated.toFixed(2)} · Unclaimed: ${m.unclaimedProfit.toFixed(2)}
+                        Gen: ${displayGenerated.toFixed(2)} · Unclaimed: ${displayUnclaimed.toFixed(2)}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 min-w-[170px]">
                       <div className="flex justify-between font-mono text-[11px] text-slate-300 tabular-nums mb-1">
                         <span>
-                          {m.completedProfitDays} / {inv.totalProfitDays} days
+                          {isLockedMentorVault ? 0 : m.completedProfitDays} / {inv.totalProfitDays} days
                         </span>
-                        <span>{m.remainingProfitDays} left</span>
+                        <span>{isLockedMentorVault ? inv.totalProfitDays : m.remainingProfitDays} left</span>
                       </div>
                       <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
                         <div
                           className="h-full bg-orange-500 rounded-full"
-                          style={{ width: `${m.progressPercent}%` }}
+                          style={{ width: `${isLockedMentorVault ? 0 : m.progressPercent}%` }}
                         />
                       </div>
                       <div className="text-[10px] text-slate-500 mt-1">
-                        Est. {m.estimatedCompletionLabel}
+                        {isLockedMentorVault
+                          ? 'Paused until a package is purchased'
+                          : isClaimElapsedLocked
+                          ? `Claims unlock ${m.profitClaimUnlockDateLabel} (${m.daysRemainingForProfitClaim}d left)`
+                          : `Est. ${m.estimatedCompletionLabel}`}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
@@ -1035,14 +1146,18 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
                         className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                          platformConfig.globalPaused
+                          isLockedMentorVault
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : platformConfig.globalPaused
                             ? 'bg-red-500/20 text-red-300 border border-red-500/30'
                             : m.isWeekendRest
                             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                             : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                         }`}
                       >
-                        {platformConfig.globalPaused
+                        {isLockedMentorVault
+                          ? 'Inactive (Buy Package)'
+                          : platformConfig.globalPaused
                           ? 'Trading Paused'
                           : m.isWeekendRest
                           ? 'Weekend Rest'
@@ -1050,7 +1165,23 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-                      {m.unclaimedProfit > 0 && (
+                      {isLockedMentorVault ? (
+                        <button
+                          type="button"
+                          onClick={() => selectNav('activate-trading')}
+                          title="Purchase at least one AI Package or ATX Booster Package to activate income."
+                          className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 text-[11px] font-semibold"
+                        >
+                          Buy Package to Earn
+                        </button>
+                      ) : isClaimElapsedLocked ? (
+                        <span
+                          title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${inv.packageName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
+                          className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
+                        >
+                          Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
+                        </span>
+                      ) : displayUnclaimed > 0 ? (
                         <button
                           type="button"
                           disabled={busyAction}
@@ -1067,13 +1198,13 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           }}
                           className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
                         >
-                          Claim ${m.unclaimedProfit.toFixed(2)}
+                          Claim ${displayUnclaimed.toFixed(2)}
                         </button>
-                      )}
+                      ) : null}
 
                       {inv.isMentorGifted ? (
                         <span className="px-2.5 py-1 rounded border border-slate-700 text-[11px] text-slate-400">
-                          Allocated Capital
+                          {hasPurchasedPackage ? 'Allocated Capital' : 'No Income Without Package'}
                         </span>
                       ) : inv.status === 'capital_requested' || inv.status === 'capital_withdrawn' ? (
                         <button
@@ -1128,6 +1259,379 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
         </div>
       )}
     </div>
+  );
+
+  // Reusable Active ATX Booster Nodes Table
+  const renderBoosterNodesTable = () => (
+    <div className="bg-[#0B111E]/78 backdrop-blur-md border border-amber-500/35 rounded-2xl overflow-hidden shadow-xl text-slate-100">
+      <div className="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Cpu className="w-4 h-4 text-amber-400" />
+          <h3 className="font-display font-bold text-white text-sm">
+            {boosterBrandLabel} Packages ({boosterNodes.length})
+          </h3>
+          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-mono font-semibold">
+            Booster Compute Engine
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-mono text-slate-400 hidden sm:inline">
+            200 Mon–Fri Profit Days · Turbo Telemetry
+          </span>
+          <button
+            type="button"
+            onClick={() => selectNav('booster')}
+            className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-semibold transition-colors"
+          >
+            + Buy {boosterBrandLabel}
+          </button>
+        </div>
+      </div>
+
+      {boosterNodes.length === 0 ? (
+        <div className="p-8 text-center space-y-2">
+          <p className="text-xs text-slate-400">
+            No {boosterBrandLabel} packages purchased yet. Activate a separate {boosterBrandLabel} compute node tier to stack boosted weekday yields alongside AI Trading Packages.
+          </p>
+          <button
+            type="button"
+            onClick={() => selectNav('booster')}
+            className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+          >
+            Explore {boosterBrandLabel} Packages
+          </button>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="bg-slate-900/80 border-b border-slate-800 text-slate-400 font-semibold uppercase text-[10px] tracking-wider">
+                <th className="py-3 px-4">Booster Tier</th>
+                <th className="py-3 px-4">Deployed Capital</th>
+                <th className="py-3 px-4">Daily Target &amp; Profit</th>
+                <th className="py-3 px-4">200 Profit-Day Progress</th>
+                <th className="py-3 px-4">Turbo Mode</th>
+                <th className="py-3 px-4">Node Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/80">
+              {boosterNodes.map((node, idx) => {
+                const m = getBoosterMetrics(node);
+                return (
+                  <tr key={node.id} className="hover:bg-slate-900/50">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="font-mono font-bold text-white flex items-center gap-1.5">
+                        <span>#{boosterNodes.length - idx} {node.tierName}</span>
+                      </div>
+                      <div className="text-[11px] text-amber-300 font-mono">
+                        {node.boosterBrandSnapshot || boosterBrandLabel} · {node.boostPowerLabel}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-white tabular-nums whitespace-nowrap">
+                      {node.capital.toFixed(2)} ₮
+                      <div className="text-[11px] font-normal text-slate-400">
+                        {m.calendarDaysElapsed} / {m.minClaimDays}d min claim
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                      <span className="font-bold text-emerald-400">
+                        {node.dailyPercent}% (${m.dailyDollarTarget.toFixed(2)}/d)
+                      </span>
+                      <div className="text-[11px] text-slate-300">
+                        Gen: ${m.totalProfitGenerated.toFixed(2)} · Unclaimed: ${m.unclaimedProfit.toFixed(2)}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 min-w-[170px]">
+                      <div className="flex justify-between font-mono text-[11px] text-slate-300 tabular-nums mb-1">
+                        <span>
+                          {m.completedProfitDays} / {node.totalProfitDays || 200} days
+                        </span>
+                        <span>{m.remainingProfitDays} left</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-amber-400 rounded-full"
+                          style={{ width: `${m.progressPercent}%` }}
+                        />
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        {!m.isProfitClaimDateEligible
+                          ? `Claims unlock ${m.profitClaimUnlockDateLabel} (${m.daysRemainingForProfitClaim}d left)`
+                          : `Est. ${m.estimatedCompletionLabel}`}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={busyAction || node.status !== 'active'}
+                        onClick={async () => {
+                          setBusyAction(true);
+                          try {
+                            await toggleBoosterNodeTurbo(node.id, !node.turboMode);
+                            notify(
+                              'ok',
+                              `${node.tierName} Turbo Mode ${!node.turboMode ? 'enabled' : 'switched to Eco'}.`
+                            );
+                          } catch (err) {
+                            notify('err', (err as Error).message);
+                          } finally {
+                            setBusyAction(false);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                          node.turboMode
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
+                            : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        {node.turboMode ? 'Turbo ON' : 'Eco Mode'}
+                      </button>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                          platformConfig.globalPaused
+                            ? 'bg-red-500/20 text-red-300 border border-red-500/30'
+                            : node.status === 'completed'
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                            : m.isWeekendRest
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                        }`}
+                      >
+                        {platformConfig.globalPaused
+                          ? 'Paused'
+                          : node.status === 'completed'
+                          ? 'Cycle Completed'
+                          : m.isWeekendRest
+                          ? 'Weekend Rest'
+                          : 'Booster Live (Mon–Fri)'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
+                      {!m.isProfitClaimDateEligible ? (
+                        <span
+                          title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${node.tierName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
+                          className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
+                        >
+                          Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
+                        </span>
+                      ) : m.unclaimedProfit > 0 ? (
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={async () => {
+                            setBusyAction(true);
+                            try {
+                              const amt = await claimBoosterProfit(node);
+                              notify(
+                                'ok',
+                                `Claimed $${amt.toFixed(2)} from ${node.tierName} into your Income Wallet.`
+                              );
+                            } catch (err) {
+                              notify('err', (err as Error).message);
+                            } finally {
+                              setBusyAction(false);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                        >
+                          Claim ${m.unclaimedProfit.toFixed(2)}
+                        </button>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded border border-slate-700 bg-slate-900/70 text-[11px] text-slate-400 font-mono">
+                          Claimed: ${(node.claimedProfit || 0).toFixed(2)}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+
+  // Unified My Active Packages Hub (tracks both AI Trading Packages & ATX Booster Packages)
+  const renderMyActivePackagesHub = (compact = false) => (
+    <section className="space-y-4">
+      {!compact && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display font-bold text-white text-lg flex items-center gap-2">
+                <Bot className="w-5 h-5 text-orange-400" />
+                My Active Packages
+              </h2>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Track all your purchased AI Trading Packages and {boosterBrandLabel} Packages in one unified portfolio tab.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => selectNav('activate-trading')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold transition-colors"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Buy AI Package
+              </button>
+              {platformConfig.boosterConfig?.enabled !== false && (
+                <button
+                  type="button"
+                  onClick={() => selectNav('booster')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+                >
+                  <Cpu className="w-3.5 h-3.5" />
+                  Buy {boosterBrandLabel}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Clear 2-Line Package Info Strip */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="bg-[#0B111E]/82 border border-orange-500/30 rounded-xl p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-400 flex items-center justify-center shrink-0">
+                <Bot className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-white">1. Activate AI Packages</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300">
+                    {investments.length} Owned
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Standard automated Mon–Fri AI trading plans (Starter $100 – Elite $1,000) with 200 profit-day payouts and principal capital unlock control.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-[#0B111E]/82 border border-amber-500/30 rounded-xl p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                <Cpu className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-white">2. {boosterBrandLabel} Packages</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">
+                    {boosterNodes.length} Owned
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Separate high-output compute booster node tiers with Turbo Mode acceleration and independent 200-day Mon–Fri profit settlements.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Portfolio Summary KPIs */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-[#0B111E]/80 border border-slate-700/70 rounded-xl p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                Total Packages Bought
+              </div>
+              <div className="font-mono font-extrabold text-2xl text-white mt-1 tabular-nums">
+                {totalPurchasedPackagesCount}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {investments.length} AI · {boosterNodes.length} {boosterBrandLabel}
+              </div>
+            </div>
+
+            <div className="bg-[#0B111E]/80 border border-slate-700/70 rounded-xl p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                Active Deployed Capital
+              </div>
+              <div className="font-mono font-extrabold text-2xl text-orange-400 mt-1 tabular-nums">
+                ${activeCapital.toFixed(2)}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                {totalActivePackagesCount} currently running
+              </div>
+            </div>
+
+            <div className="bg-[#0B111E]/80 border border-slate-700/70 rounded-xl p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                Combined Weekday Target
+              </div>
+              <div className="font-mono font-extrabold text-2xl text-emerald-400 mt-1 tabular-nums">
+                ${totalDailyTargetUsd.toFixed(2)}/d
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                200d Proj: ${totalProjectedReturn.toFixed(2)}
+              </div>
+            </div>
+
+            <div className="bg-[#0B111E]/80 border border-slate-700/70 rounded-xl p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                Total Profit Generated
+              </div>
+              <div className="font-mono font-extrabold text-2xl text-sky-400 mt-1 tabular-nums">
+                ${totalProfitGeneratedAll.toFixed(2)}
+              </div>
+              <div className="text-[11px] text-emerald-300 mt-0.5 font-mono">
+                Unclaimed: ${totalUnclaimedAll.toFixed(2)}
+              </div>
+            </div>
+          </div>
+
+          {/* Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'all', label: `All Active Packages (${totalPurchasedPackagesCount})` },
+                { id: 'ai', label: `AI Trading Packages (${investments.length})` },
+                { id: 'booster', label: `${boosterBrandLabel} Packages (${boosterNodes.length})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActivePackagesFilter(tab.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                  activePackagesFilter === tab.id
+                    ? 'bg-orange-600 border-orange-500 text-white'
+                    : 'bg-[#0B111E]/80 border-slate-700/80 text-slate-300 hover:text-white hover:border-slate-500'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {compact ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display font-bold text-white text-sm flex items-center gap-2">
+              <Activity className="w-4 h-4 text-orange-400" />
+              My Active Packages ({totalPurchasedPackagesCount})
+            </h3>
+            <button
+              type="button"
+              onClick={() => selectNav('my-packages')}
+              className="text-xs font-semibold text-orange-400 hover:underline inline-flex items-center gap-1"
+            >
+              Open Full Package Manager <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {renderInvestmentsTable()}
+          {(boosterNodes.length > 0 || platformConfig.boosterConfig?.enabled !== false) &&
+            renderBoosterNodesTable()}
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {(activePackagesFilter === 'all' || activePackagesFilter === 'ai') && renderInvestmentsTable()}
+          {(activePackagesFilter === 'all' || activePackagesFilter === 'booster') && renderBoosterNodesTable()}
+        </div>
+      )}
+    </section>
   );
 
   return (
@@ -1203,6 +1707,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       />
                       <span className="truncate">{label}</span>
                     </span>
+                    {id === 'my-packages' && totalPurchasedPackagesCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-orange-500/20 border border-orange-500/40 text-orange-300 font-mono text-[10px] font-bold shrink-0">
+                        {totalPurchasedPackagesCount}
+                      </span>
+                    )}
                     {isMentorLauncher && (
                       <ArrowUpRight className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     )}
@@ -2023,6 +2532,39 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 />
               </section>
 
+              {/* Deposit-Only Account Policy Banner */}
+              {!hasPurchasedPackage && (
+                <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      No Active Package Purchased — Passive Income Paused
+                    </div>
+                    <p className="text-[11px] text-slate-300">
+                      Holding funds in your Deposit Wallet alone does not earn daily profit or mining income. Activate an AI Trading Package or {boosterBrandLabel} Package to start earning (only referral/upline commissions are credited without an active package).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => selectNav('activate-trading')}
+                      className="px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold transition-colors"
+                    >
+                      Buy AI Package
+                    </button>
+                    {platformConfig.boosterConfig?.enabled !== false && (
+                      <button
+                        type="button"
+                        onClick={() => selectNav('booster')}
+                        className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+                      >
+                        Buy {boosterBrandLabel}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Row 2: Total Running AI Trading Exposure Banner */}
               <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-xl">
                 <div>
@@ -2034,7 +2576,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       {activeCapital.toFixed(2)} ₮
                     </span>
                     <span className="text-xs text-slate-300">
-                      · {activeInvestments.length} running package(s) · Projected 200-day yield{' '}
+                      · {totalActivePackagesCount} running package(s) ({activeInvestments.length} AI · {activeBoosterNodes.length} {boosterBrandLabel}) · Projected 200-day yield{' '}
                       <strong className="font-mono text-white">${totalProjectedReturn.toFixed(2)}</strong>
                     </span>
                   </div>
@@ -2042,11 +2584,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => selectNav('forex-market')}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-700 bg-slate-900/90 hover:border-orange-500/70 text-slate-100 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                    onClick={() => selectNav('my-packages')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-orange-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                   >
-                    <Globe className="w-4 h-4 text-orange-400" />
-                    Forex WebTerminal &amp; Copy Trade
+                    <Bot className="w-4 h-4 text-orange-400" />
+                    My Active Packages ({totalPurchasedPackagesCount})
                   </button>
                   <button
                     type="button"
@@ -2054,7 +2596,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0"
                   >
                     <Zap className="w-4 h-4" />
-                    Activate AI Trading
+                    Activate AI Package
                   </button>
                 </div>
               </div>
@@ -2068,7 +2610,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       Actual User Fund
                     </span>
                     <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-mono font-semibold">
-                      {actualUserInvestments.length} Pkg(s)
+                      {actualUserInvestments.length + activeBoosterNodes.length} Pkg(s)
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-4 pt-1">
@@ -2338,8 +2880,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Row 6: Active Investments & Capital Control Table */}
-              {renderInvestmentsTable()}
+              {/* Row 6: Active AI & ATX Booster Packages Overview */}
+              {renderMyActivePackagesHub(true)}
 
               {/* Row 7: Recent AI Trade History */}
               <TradeHistorySection
@@ -2355,8 +2897,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             </div>
           )}
 
-          {/* VIEW: MY PACKAGES / CAPITAL WITHDRAW */}
-          {(activeNav === 'my-packages' || activeNav === 'capital-withdraw') && renderInvestmentsTable()}
+          {/* VIEW: MY ACTIVE PACKAGES (UNIFIED AI + BOOSTER PORTFOLIO) */}
+          {activeNav === 'my-packages' && renderMyActivePackagesHub(false)}
+
+          {/* VIEW: CAPITAL WITHDRAW */}
+          {activeNav === 'capital-withdraw' && renderInvestmentsTable()}
 
           {/* VIEW: AI TRADE HISTORY */}
           {activeNav === 'trade-history' && (
@@ -2392,14 +2937,26 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display font-bold text-white text-lg">
-                    Fund &amp; Activate 200 Profit-Day AI Package
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Choose your funding wallet (Deposit Wallet, Income Wallet, or both combined) to activate AI trading &amp; L1–L3 referral commissions.
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display font-bold text-white text-lg">
+                      Fund &amp; Activate 200 Profit-Day AI Package
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-md border border-orange-500/35 bg-orange-500/10 text-orange-300 text-[10px] font-mono font-semibold uppercase">
+                      Separate from {boosterBrandLabel}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    Dedicated AI Trading Packages (separate from {boosterBrandLabel} Packages). All purchased packages appear immediately in My Active Packages.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                  <button
+                    type="button"
+                    onClick={() => selectNav('my-packages')}
+                    className="bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/45 px-3 py-1.5 rounded-lg text-orange-200 font-sans font-semibold transition-colors"
+                  >
+                    My Active Packages ({totalPurchasedPackagesCount})
+                  </button>
                   <span className="bg-[#0B111E]/80 backdrop-blur-md border border-sky-500/40 px-3 py-1.5 rounded-lg text-slate-200">
                     Deposit Wallet: <strong className="text-sky-300">${userProfile.usdBalance.toFixed(2)}</strong>
                   </span>
@@ -2481,6 +3038,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   const dailyUsd = (pkg.capital * pkg.dailyPercent) / 100;
                   const totalTarget = dailyUsd * pkg.profitDays;
                   const lockDays = pkg.id === 'elite' ? platformConfig.eliteCapitalLockDays : pkg.capitalLockDays;
+                  const minClaimDays = resolveMinClaimDays({
+                    packageId: pkg.id,
+                    minClaimDays: pkg.minClaimDays,
+                    packages: platformConfig.packages,
+                  });
                   const canAfford = selectedWalletBalance >= pkg.capital;
 
                   return (
@@ -2525,6 +3087,12 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             </span>
                           </div>
                           <div className="flex justify-between">
+                            <span className="text-slate-400">Min Profit Claim:</span>
+                            <span className="font-mono font-semibold text-amber-300 tabular-nums">
+                              {minClaimDays} Elapsed Days
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
                             <span className="text-slate-400">Capital Lock:</span>
                             <span className="font-mono font-semibold text-slate-200 tabular-nums">
                               {pkg.id === 'elite' ? `${lockDays} Cal. Days` : `${lockDays} Profit Days`}
@@ -2552,6 +3120,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                               'err',
                               'Please check the Terms & Conditions and Risk Disclosure agreement above before investing in a package.'
                             );
+                            const cb = document.getElementById('invest-package-terms-checkbox');
+                            cb?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            cb?.focus();
                             return;
                           }
                           setBusyAction(true);
@@ -2559,9 +3130,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             await activatePackage(pkg, packageFundingSource);
                             notify(
                               'ok',
-                              `${pkg.name} ($${pkg.capital}) funded from ${selectedWalletLabel}! Mon–Fri AI trading is now live.`
+                              `${pkg.name} ($${pkg.capital}) funded from ${selectedWalletLabel}! View it anytime in My Active Packages.`
                             );
-                            selectNav('dashboard');
+                            selectNav('my-packages');
                           } catch (err) {
                             notify('err', (err as Error).message);
                           } finally {
@@ -3406,7 +3977,10 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
           {/* VIEW: PROPRIETARY BOOSTER ENGINE & WALKTHROUGH */}
           {activeNav === 'booster' && (
-            <BoosterEngineView onAccessMiningPortal={() => selectNav('pump-fun')} />
+            <BoosterEngineView
+              onAccessMiningPortal={() => selectNav('pump-fun')}
+              onViewActivePackages={() => selectNav('my-packages')}
+            />
           )}
 
           {/* VIEW: PLATFORM ROADMAP */}
@@ -4055,7 +4629,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               userProfile={userProfile}
               whitelistedWallets={whitelistedWallets}
               loginActivities={loginActivities}
-              getIdToken={() => authUser.getIdToken(true)}
+              getIdToken={() => authUser.getIdToken()}
               onToggleStrictMode={toggleWhitelistStrictMode}
               onToggle24hLock={toggleWhitelist24hLock}
               onNotify={notify}

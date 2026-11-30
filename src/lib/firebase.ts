@@ -11,9 +11,11 @@ import {
 import {
   doc,
   Firestore,
+  FirestoreSettings,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -21,18 +23,18 @@ const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(fireb
 
 function createFirestoreInstance(): Firestore {
   try {
-    return initializeFirestore(
-      app,
-      {
-        // Force long-polling immediately so buffering proxies/iframes never stall
-        // waiting ~10s for streaming WebChannel proxy detection.
-        // Note: Never call enableNetwork(db) while already online — in Firebase v13.4.0
-        // calling enableNetwork while a Watch stream is open resets PersistentStream state
-        // without closing the old stream and triggers INTERNAL ASSERTION FAILED (ID: ca9).
-        experimentalForceLongPolling: true,
-      },
-      firebaseConfig.firestoreDatabaseId
-    );
+    const settings: FirestoreSettings & { useFetchStreams?: boolean } = {
+      // Force XHR long-polling immediately and disable Fetch ReadableStream transport:
+      // 1) Avoids ~10s buffering proxy auto-detection timeouts in Cloud Run / AI Studio iframes.
+      // 2) Bypasses browser extension window.fetch interceptors that can stall Fetch streams.
+      // 3) Uses clean memoryLocalCache to prevent IndexedDB lock stalls in sandboxed iframes.
+      // Note: Never call enableNetwork(db) while already online — in Firebase v13.4.0
+      // calling enableNetwork while a Watch stream is open triggers INTERNAL ASSERTION FAILED (ID: ca9).
+      experimentalForceLongPolling: true,
+      useFetchStreams: false,
+      localCache: memoryLocalCache(),
+    };
+    return initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId);
   } catch {
     return getFirestore(app, firebaseConfig.firestoreDatabaseId);
   }

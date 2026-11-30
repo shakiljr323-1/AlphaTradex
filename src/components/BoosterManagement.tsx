@@ -72,6 +72,10 @@ function normalizeFetchedBooster(data?: Partial<PlatformConfig> | null): Booster
       capital: Number(existing?.capital ?? fallback.capital) || fallback.capital,
       profitDays: Number(existing?.profitDays ?? fallback.profitDays) || fallback.profitDays,
       capitalLockDays: Number(existing?.capitalLockDays ?? fallback.capitalLockDays) || fallback.capitalLockDays,
+      minClaimDays:
+        typeof existing?.minClaimDays === 'number' && Number.isFinite(existing.minClaimDays)
+          ? Math.max(0, Math.round(existing.minClaimDays))
+          : (fallback.minClaimDays ?? 7),
       enabled: existing?.enabled !== false,
     };
   });
@@ -260,6 +264,7 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
           boostPowerLabel: '36.0 TH/u',
           profitDays: 200,
           capitalLockDays: 70,
+          minClaimDays: 7,
           thermalEfficiency: '99.4%',
           description: 'High-throughput compute node configured by Super Admin.',
           accent: 'amber',
@@ -359,6 +364,7 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
           boostPowerLabel: (t.boostPowerLabel || '1.25 TH/u').trim().slice(0, 40),
           profitDays: Math.max(1, Math.min(1000, Math.round(Number(t.profitDays) || 200))),
           capitalLockDays: Math.max(0, Math.min(1000, Math.round(Number(t.capitalLockDays) || 70))),
+          minClaimDays: Math.max(0, Math.min(1000, Math.round(Number(t.minClaimDays ?? 7)))),
           thermalEfficiency: (t.thermalEfficiency || '97.5%').trim().slice(0, 20),
           description: (t.description || '').trim().slice(0, 260),
           enabled: t.enabled !== false,
@@ -872,6 +878,23 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
                       value={tier.profitDays}
                       onChange={(e) =>
                         updateTier(idx, { profitDays: Math.max(1, Number(e.target.value) || 200) })
+                      }
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 tabular-nums"
+                    />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Min Claim (d)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1000"
+                      value={tier.minClaimDays ?? 7}
+                      onChange={(e) =>
+                        updateTier(idx, {
+                          minClaimDays: Math.max(0, Math.min(1000, Math.round(Number(e.target.value) || 0))),
+                        })
                       }
                       className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 tabular-nums"
                     />

@@ -1,4 +1,22 @@
-import { Investment } from '../types/platform';
+import { BoosterNode, BoosterTierConfig, Investment, InvestmentPackage } from '../types/platform';
+
+export const DEFAULT_MIN_CLAIM_DAYS_BY_PACKAGE_ID: Record<string, number> = {
+  starter: 7,
+  growth: 14,
+  pro: 21,
+  elite: 30,
+  'spark-core': 7,
+  spark_core: 7,
+  'pulse-node': 14,
+  pulse_node: 14,
+  'vector-array': 21,
+  vector_array: 21,
+  'sovereign-cluster': 30,
+  sovereign_cluster: 30,
+  mentor_gifted: 7,
+};
+
+export const FALLBACK_MIN_CLAIM_DAYS = 7;
 
 export interface InvestmentScheduleMetrics {
   completedProfitDays: number;
@@ -11,13 +29,111 @@ export interface InvestmentScheduleMetrics {
   dailyDollarTarget: number;
   totalProfitGenerated: number;
   unclaimedProfit: number;
+  minClaimDays: number;
+  daysRemainingForProfitClaim: number;
+  isProfitClaimDateEligible: boolean;
+  profitClaimUnlockDateLabel: string;
+  claimableNowProfit: number;
   isCapitalUnlockEligible: boolean;
   daysRemainingForCapital: number;
   capitalUnlockDateLabel: string;
   progressPercent: number;
 }
 
+export interface ProfitClaimEligibility {
+  eligible: boolean;
+  reason: string | null;
+  claimableAmount: number;
+  minClaimDays: number;
+  calendarDaysElapsed: number;
+  daysRemainingForProfitClaim: number;
+  profitClaimUnlockDateLabel: string;
+  metrics: InvestmentScheduleMetrics;
+}
+
 const MS_PER_DAY = 86_400_000;
+
+/**
+ * Resolves the authoritative minimum elapsed calendar days required before a
+ * specific package or booster tier allows profit claims.
+ * Priority: contract snapshot -> live admin package/tier config -> built-in default map -> fallback (7d).
+ */
+export function resolveMinClaimDays(params: {
+  packageId?: string;
+  minClaimDays?: number;
+  packages?: ReadonlyArray<Pick<InvestmentPackage, 'id' | 'minClaimDays'>>;
+  boosterTiers?: ReadonlyArray<Pick<BoosterTierConfig, 'id' | 'minClaimDays'>>;
+}): number {
+  if (
+    typeof params.minClaimDays === 'number' &&
+    Number.isFinite(params.minClaimDays) &&
+    params.minClaimDays >= 0
+  ) {
+    return Math.min(1000, Math.round(params.minClaimDays));
+  }
+
+  const rawId = String(params.packageId || '').trim().toLowerCase();
+  if (rawId) {
+    const matchedPkg = params.packages?.find(
+      (p) => p.id.trim().toLowerCase() === rawId
+    );
+    if (
+      matchedPkg &&
+      typeof matchedPkg.minClaimDays === 'number' &&
+      Number.isFinite(matchedPkg.minClaimDays) &&
+      matchedPkg.minClaimDays >= 0
+    ) {
+      return Math.min(1000, Math.round(matchedPkg.minClaimDays));
+    }
+
+    const normalizedId = rawId.replace(/_/g, '-');
+    const matchedTier = params.boosterTiers?.find((t) => {
+      const tid = t.id.trim().toLowerCase();
+      return tid === rawId || tid.replace(/_/g, '-') === normalizedId;
+    });
+    if (
+      matchedTier &&
+      typeof matchedTier.minClaimDays === 'number' &&
+      Number.isFinite(matchedTier.minClaimDays) &&
+      matchedTier.minClaimDays >= 0
+    ) {
+      return Math.min(1000, Math.round(matchedTier.minClaimDays));
+    }
+
+    if (rawId in DEFAULT_MIN_CLAIM_DAYS_BY_PACKAGE_ID) {
+      return DEFAULT_MIN_CLAIM_DAYS_BY_PACKAGE_ID[rawId];
+    }
+    if (normalizedId in DEFAULT_MIN_CLAIM_DAYS_BY_PACKAGE_ID) {
+      return DEFAULT_MIN_CLAIM_DAYS_BY_PACKAGE_ID[normalizedId];
+    }
+  }
+
+  return FALLBACK_MIN_CLAIM_DAYS;
+}
+
+/**
+ * Adapts a BoosterNode into an Investment contract shape so both AI Trading Packages
+ * and ATX Booster Packages share a single profit schedule and claim eligibility engine.
+ */
+export function boosterNodeToInvestment(node: BoosterNode): Investment {
+  return {
+    id: node.id,
+    uid: node.uid,
+    packageNumber: 1,
+    packageId: node.tierId,
+    packageName: node.tierName,
+    capital: node.capital,
+    dailyPercent: node.dailyPercent,
+    aiMode: node.boostPowerLabel,
+    totalProfitDays: node.totalProfitDays || 200,
+    capitalLockDays: node.capitalLockDays || 70,
+    minClaimDays: node.minClaimDays,
+    isMentorGifted: false,
+    claimedProfit: node.claimedProfit || 0,
+    status: node.status,
+    startedAtMs: node.startedAtMs,
+  };
+}
 
 export function isWeekendDate(date: Date): boolean {
   const day = date.getDay();
@@ -65,7 +181,8 @@ export function estimateCompletionDate(startMs: number, totalProfitDays: number)
 export function computeInvestmentMetrics(
   investment: Investment,
   globalPaused: boolean,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  minClaimDaysOverride?: number
 ): InvestmentScheduleMetrics {
   const totalProfitDays = investment.totalProfitDays || 200;
   const completedProfitDays = countWeekdaysBetween(investment.startedAtMs, nowMs, totalProfitDays);
@@ -89,6 +206,18 @@ export function computeInvestmentMetrics(
   const totalProfitGenerated = Number((completedProfitDays * dailyDollarTarget).toFixed(2));
   const unclaimedProfit = Math.max(0, Number((totalProfitGenerated - (investment.claimedProfit || 0)).toFixed(2)));
 
+  const minClaimDays = resolveMinClaimDays({
+    packageId: investment.packageId,
+    minClaimDays:
+      typeof minClaimDaysOverride === 'number' && Number.isFinite(minClaimDaysOverride) && minClaimDaysOverride >= 0
+        ? minClaimDaysOverride
+        : investment.minClaimDays,
+  });
+  const daysRemainingForProfitClaim = Math.max(0, minClaimDays - calendarDaysElapsed);
+  const isProfitClaimDateEligible = calendarDaysElapsed >= minClaimDays;
+  const profitClaimUnlockDate = new Date(investment.startedAtMs + minClaimDays * MS_PER_DAY);
+  const claimableNowProfit = isProfitClaimDateEligible ? unclaimedProfit : 0;
+
   const lockDays = investment.capitalLockDays || totalProfitDays;
   const daysRemainingForCapital = Math.max(0, lockDays - calendarDaysElapsed);
   const isCapitalUnlockEligible = calendarDaysElapsed >= lockDays && !investment.isMentorGifted;
@@ -109,6 +238,15 @@ export function computeInvestmentMetrics(
     dailyDollarTarget,
     totalProfitGenerated,
     unclaimedProfit,
+    minClaimDays,
+    daysRemainingForProfitClaim,
+    isProfitClaimDateEligible,
+    profitClaimUnlockDateLabel: profitClaimUnlockDate.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    }),
+    claimableNowProfit,
     isCapitalUnlockEligible,
     daysRemainingForCapital,
     capitalUnlockDateLabel: unlockDate.toLocaleDateString('en-US', {
@@ -117,6 +255,98 @@ export function computeInvestmentMetrics(
       day: 'numeric'
     }),
     progressPercent: Math.min(100, Math.round((completedProfitDays / totalProfitDays) * 100))
+  };
+}
+
+/**
+ * Centralized gatekeeper for package profit claims across AI Trading Packages,
+ * Mentor Gifted Vaults, and ATX Booster Packages.
+ */
+export function evaluateProfitClaimEligibility(params: {
+  investment: Investment;
+  globalPaused: boolean;
+  hasPurchasedPackage?: boolean;
+  packages?: ReadonlyArray<Pick<InvestmentPackage, 'id' | 'minClaimDays'>>;
+  boosterTiers?: ReadonlyArray<Pick<BoosterTierConfig, 'id' | 'minClaimDays'>>;
+  nowMs?: number;
+}): ProfitClaimEligibility {
+  const resolvedMinClaimDays = resolveMinClaimDays({
+    packageId: params.investment.packageId,
+    minClaimDays: params.investment.minClaimDays,
+    packages: params.packages,
+    boosterTiers: params.boosterTiers,
+  });
+
+  const metrics = computeInvestmentMetrics(
+    params.investment,
+    params.globalPaused,
+    params.nowMs ?? Date.now(),
+    resolvedMinClaimDays
+  );
+
+  if (params.globalPaused) {
+    return {
+      eligible: false,
+      reason: 'Profit claiming is temporarily paused by administration.',
+      claimableAmount: 0,
+      minClaimDays: metrics.minClaimDays,
+      calendarDaysElapsed: metrics.calendarDaysElapsed,
+      daysRemainingForProfitClaim: metrics.daysRemainingForProfitClaim,
+      profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
+      metrics,
+    };
+  }
+
+  if (params.investment.isMentorGifted && params.hasPurchasedPackage === false) {
+    return {
+      eligible: false,
+      reason:
+        'You must purchase and activate at least one AI Trading Package or ATX Booster Package before claiming profit from a Mentor Gifted Vault.',
+      claimableAmount: 0,
+      minClaimDays: metrics.minClaimDays,
+      calendarDaysElapsed: metrics.calendarDaysElapsed,
+      daysRemainingForProfitClaim: metrics.daysRemainingForProfitClaim,
+      profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
+      metrics,
+    };
+  }
+
+  if (!metrics.isProfitClaimDateEligible) {
+    const rem = metrics.daysRemainingForProfitClaim;
+    return {
+      eligible: false,
+      reason: `Profit claiming for ${params.investment.packageName} requires at least ${metrics.minClaimDays} elapsed days (${metrics.calendarDaysElapsed}/${metrics.minClaimDays} days elapsed — ${rem} day${rem === 1 ? '' : 's'} remaining, unlocks ${metrics.profitClaimUnlockDateLabel}).`,
+      claimableAmount: 0,
+      minClaimDays: metrics.minClaimDays,
+      calendarDaysElapsed: metrics.calendarDaysElapsed,
+      daysRemainingForProfitClaim: rem,
+      profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
+      metrics,
+    };
+  }
+
+  if (metrics.unclaimedProfit < 0.01) {
+    return {
+      eligible: false,
+      reason: 'No unclaimed weekday profit available yet.',
+      claimableAmount: 0,
+      minClaimDays: metrics.minClaimDays,
+      calendarDaysElapsed: metrics.calendarDaysElapsed,
+      daysRemainingForProfitClaim: 0,
+      profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
+      metrics,
+    };
+  }
+
+  return {
+    eligible: true,
+    reason: null,
+    claimableAmount: metrics.unclaimedProfit,
+    minClaimDays: metrics.minClaimDays,
+    calendarDaysElapsed: metrics.calendarDaysElapsed,
+    daysRemainingForProfitClaim: 0,
+    profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
+    metrics,
   };
 }
 

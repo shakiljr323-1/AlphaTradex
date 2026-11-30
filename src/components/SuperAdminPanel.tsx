@@ -54,7 +54,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { DEFAULT_PLATFORM_CONFIG } from '../constants/defaults';
 import { usePlatform } from '../context/PlatformContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -265,7 +265,9 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
     let cancelled = false;
     void (async () => {
       try {
-        const token = await authUser.getIdToken(true);
+        // Use cached ID token (avoid getIdToken(true) on mount, which triggers a Firestore
+        // CredentialChange and tears down the Watch stream mid-handshake).
+        const token = await authUser.getIdToken();
         if (cancelled) return;
         await Promise.allSettled([
           fetch('/api/admin/email-config', {
@@ -287,158 +289,174 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
   }, [authUser]);
 
   useEffect(() => {
+    let cancelled = false;
+    let secondaryStarted = false;
+    const secondaryUnsubs: Array<() => void> = [];
+    let waveTwoTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const startSecondaryListeners = () => {
+      if (cancelled || secondaryStarted) return;
+      secondaryStarted = true;
+      clearTimeout(fallbackTimer);
+
+      secondaryUnsubs.push(
+        onSnapshot(
+          query(collection(db, 'p2pTransfers'), orderBy('createdAt', 'desc'), limit(300)),
+          (snap) => setAllP2P(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<P2PTransfer, 'id'>) }))),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'p2pTransfers')
+        ),
+        onSnapshot(
+          query(collection(db, 'mlmCommissions'), orderBy('createdAt', 'desc'), limit(300)),
+          (snap) => setAllMlm(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MlmCommission, 'id'>) }))),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'mlmCommissions')
+        ),
+        onSnapshot(
+          query(collection(db, 'memeCoinInvestments'), orderBy('createdAt', 'desc'), limit(300)),
+          (snap) => setAllMeme(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MemeCoinInvestment, 'id'>) }))),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'memeCoinInvestments')
+        ),
+        onSnapshot(
+          query(collection(db, 'coinMiningStakes'), orderBy('startedAtMs', 'desc'), limit(300)),
+          (snap) => setAllCoinStakes(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CoinMiningStake, 'id'>) }))),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'coinMiningStakes')
+        ),
+        onSnapshot(
+          query(collection(db, 'forexTrades'), orderBy('openedAtMs', 'desc'), limit(300)),
+          (snap) => setAllForexTrades(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ForexTrade, 'id'>) }))),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'forexTrades')
+        ),
+        onSnapshot(
+          query(collection(db, 'copyTradeSubscriptions'), orderBy('startedAtMs', 'desc'), limit(300)),
+          (snap) =>
+            setAllCopySubs(
+              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CopyTradeSubscription, 'id'>) }))
+            ),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'copyTradeSubscriptions')
+        ),
+        onSnapshot(
+          query(collection(db, 'adminLogs'), orderBy('createdAt', 'desc'), limit(300)),
+          (snap) =>
+            setAllAdminLogs(
+              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AdminActionLog, 'id'>) }))
+            ),
+          (err) => handleFirestoreError(err, OperationType.LIST, 'adminLogs')
+        )
+      );
+
+      waveTwoTimer = setTimeout(() => {
+        if (cancelled) return;
+        secondaryUnsubs.push(
+          onSnapshot(
+            query(collection(db, 'web3VerifiedTxs'), orderBy('createdAt', 'desc'), limit(300)),
+            (snap) =>
+              setAllWeb3VerifiedTxs(
+                snap.docs.map((d) => ({ txKey: d.id, ...(d.data() as Omit<Web3VerifiedTx, 'txKey'>) }))
+              ),
+            (err) => handleFirestoreError(err, OperationType.LIST, 'web3VerifiedTxs')
+          ),
+          onSnapshot(
+            query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(300)),
+            (snap) =>
+              setAllAuditLogs(
+                snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SecurityAuditLog, 'id'>) }))
+              ),
+            (err) => handleFirestoreError(err, OperationType.LIST, 'auditLogs')
+          ),
+          onSnapshot(
+            query(collection(db, 'promoCodes'), orderBy('createdAt', 'desc'), limit(200)),
+            (snap) =>
+              setAllPromoCodes(
+                snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PromoCode, 'id'>) }))
+              ),
+            (err) => handleFirestoreError(err, OperationType.LIST, 'promoCodes')
+          ),
+          onSnapshot(
+            query(collection(db, 'promoRedemptions'), orderBy('createdAt', 'desc'), limit(300)),
+            (snap) =>
+              setAllPromoRedemptions(
+                snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PromoRedemption, 'id'>) }))
+              ),
+            (err) => handleFirestoreError(err, OperationType.LIST, 'promoRedemptions')
+          ),
+          onSnapshot(
+            query(collection(db, 'memeLaunchpadTokens'), orderBy('createdAt', 'desc'), limit(200)),
+            (snap) =>
+              setAllLaunchpadTokens(
+                snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MemeLaunchpadToken, 'id'>) }))
+              ),
+            (err) => handleFirestoreError(err, OperationType.LIST, 'memeLaunchpadTokens')
+          ),
+          onSnapshot(
+            query(collection(db, 'memeLaunchpadTrades'), orderBy('createdAt', 'desc'), limit(300)),
+            (snap) =>
+              setAllLaunchpadTrades(
+                snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MemeLaunchpadTrade, 'id'>) }))
+              ),
+            (err) => handleFirestoreError(err, OperationType.LIST, 'memeLaunchpadTrades')
+          ),
+          onSnapshot(
+            query(collection(db, 'boosterNodes'), orderBy('createdAt', 'desc'), limit(300)),
+            (snap) =>
+              setAllBoosterNodes(
+                snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BoosterNode, 'id'>) }))
+              ),
+            (err) => handleFirestoreError(err, OperationType.LIST, 'boosterNodes')
+          )
+        );
+      }, 350);
+    };
+
+    const fallbackTimer = setTimeout(startSecondaryListeners, 3000);
+
+    // Core listeners mounted immediately for overview KPIs & approval badges
     const u1 = onSnapshot(
       collection(db, 'users'),
-      (snap) => setAllUsers(snap.docs.map((d) => d.data() as UserProfile)),
+      (snap) => {
+        setAllUsers(snap.docs.map((d) => d.data() as UserProfile));
+        startSecondaryListeners();
+      },
       (err) => handleFirestoreError(err, OperationType.LIST, 'users')
     );
     const u2 = onSnapshot(
-      query(collection(db, 'cryptoDeposits'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'cryptoDeposits'), orderBy('createdAt', 'desc'), limit(400)),
       (snap) => setAllDeposits(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CryptoDeposit, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'cryptoDeposits')
     );
     const u3 = onSnapshot(
-      query(collection(db, 'withdrawals'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'withdrawals'), orderBy('createdAt', 'desc'), limit(400)),
       (snap) => setAllWithdrawals(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Withdrawal, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'withdrawals')
     );
-    const u4 = onSnapshot(
-      query(collection(db, 'p2pTransfers'), orderBy('createdAt', 'desc')),
-      (snap) => setAllP2P(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<P2PTransfer, 'id'>) }))),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'p2pTransfers')
-    );
-    const u5 = onSnapshot(
-      query(collection(db, 'mlmCommissions'), orderBy('createdAt', 'desc')),
-      (snap) => setAllMlm(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MlmCommission, 'id'>) }))),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'mlmCommissions')
-    );
-    const u6 = onSnapshot(
-      query(collection(db, 'memeCoinInvestments'), orderBy('createdAt', 'desc')),
-      (snap) => setAllMeme(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MemeCoinInvestment, 'id'>) }))),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'memeCoinInvestments')
-    );
     const u7 = onSnapshot(
-      query(collection(db, 'investments'), orderBy('startedAtMs', 'desc')),
+      query(collection(db, 'investments'), orderBy('startedAtMs', 'desc'), limit(400)),
       (snap) => setAllInvestments(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Investment, 'id'>) }))),
       (err) => handleFirestoreError(err, OperationType.LIST, 'investments')
     );
-    const u8 = onSnapshot(
-      query(collection(db, 'coinMiningStakes'), orderBy('startedAtMs', 'desc')),
-      (snap) => setAllCoinStakes(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CoinMiningStake, 'id'>) }))),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'coinMiningStakes')
-    );
-    const u9 = onSnapshot(
-      query(collection(db, 'forexTrades'), orderBy('openedAtMs', 'desc')),
-      (snap) => setAllForexTrades(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ForexTrade, 'id'>) }))),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'forexTrades')
-    );
-    const u10 = onSnapshot(
-      query(collection(db, 'copyTradeSubscriptions'), orderBy('startedAtMs', 'desc')),
-      (snap) =>
-        setAllCopySubs(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CopyTradeSubscription, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'copyTradeSubscriptions')
-    );
-    const u11 = onSnapshot(
-      query(collection(db, 'adminLogs'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllAdminLogs(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AdminActionLog, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'adminLogs')
-    );
     const u12 = onSnapshot(
-      query(collection(db, 'supportChats'), orderBy('updatedAt', 'desc')),
+      query(collection(db, 'supportChats'), orderBy('updatedAt', 'desc'), limit(200)),
       (snap) => setAllSupportChats(snap.docs.map((d) => d.data() as SupportChatThread)),
       (err) => handleFirestoreError(err, OperationType.LIST, 'supportChats')
     );
     const u13 = onSnapshot(
-      query(collection(db, 'supportTickets'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'supportTickets'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) =>
         setAllSupportTickets(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SupportTicket, 'id'>) }))
         ),
       (err) => handleFirestoreError(err, OperationType.LIST, 'supportTickets')
     );
-    const u14 = onSnapshot(
-      query(collection(db, 'web3VerifiedTxs'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllWeb3VerifiedTxs(
-          snap.docs.map((d) => ({ txKey: d.id, ...(d.data() as Omit<Web3VerifiedTx, 'txKey'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'web3VerifiedTxs')
-    );
-    const u15 = onSnapshot(
-      query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllAuditLogs(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SecurityAuditLog, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'auditLogs')
-    );
-    const u16 = onSnapshot(
-      query(collection(db, 'promoCodes'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllPromoCodes(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PromoCode, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'promoCodes')
-    );
-    const u17 = onSnapshot(
-      query(collection(db, 'promoRedemptions'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllPromoRedemptions(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PromoRedemption, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'promoRedemptions')
-    );
-    const u18 = onSnapshot(
-      query(collection(db, 'memeLaunchpadTokens'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllLaunchpadTokens(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MemeLaunchpadToken, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'memeLaunchpadTokens')
-    );
-    const u19 = onSnapshot(
-      query(collection(db, 'memeLaunchpadTrades'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllLaunchpadTrades(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MemeLaunchpadTrade, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'memeLaunchpadTrades')
-    );
-    const u20 = onSnapshot(
-      query(collection(db, 'boosterNodes'), orderBy('createdAt', 'desc')),
-      (snap) =>
-        setAllBoosterNodes(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BoosterNode, 'id'>) }))
-        ),
-      (err) => handleFirestoreError(err, OperationType.LIST, 'boosterNodes')
-    );
 
     return () => {
+      cancelled = true;
+      clearTimeout(fallbackTimer);
+      if (waveTwoTimer) clearTimeout(waveTwoTimer);
       u1();
       u2();
       u3();
-      u4();
-      u5();
-      u6();
       u7();
-      u8();
-      u9();
-      u10();
-      u11();
       u12();
       u13();
-      u14();
-      u15();
-      u16();
-      u17();
-      u18();
-      u19();
-      u20();
+      secondaryUnsubs.forEach((unsub) => unsub());
     };
   }, []);
 
@@ -2468,9 +2486,14 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                     />
                   </div>
 
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono">
-                    Required {mentorMultiplier}× Referred Volume:{' '}
-                    <strong>${(Number(mentorGiftAmount || 0) * mentorMultiplier).toFixed(2)}</strong>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
+                    <div className="font-mono">
+                      Required {mentorMultiplier}× Referred Volume:{' '}
+                      <strong>${(Number(mentorGiftAmount || 0) * mentorMultiplier).toFixed(2)}</strong>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Note: Profit from a Mentor Gifted Vault stays <strong>locked</strong> until the user buys at least one AI or ATX Booster package. To send dollars directly to their Deposit Wallet instead, use <strong>Gift Deposit Wallet</strong> under User Directory.
+                    </p>
                   </div>
 
                   <button
@@ -2583,6 +2606,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                               aiMode: 'AI Institutional Hybrid',
                               profitDays: draftConfig.totalProfitDays || 200,
                               capitalLockDays: 90,
+                              minClaimDays: 7,
                               description: 'Configurable institutional AI strategy package.',
                             },
                           ],
@@ -2680,7 +2704,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
+                      <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-500 mb-1">Name</label>
                           <input
@@ -2752,6 +2776,24 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                           />
                         </div>
                         <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Min Claim (d)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={1000}
+                            value={pkg.minClaimDays ?? 7}
+                            onChange={(e) => {
+                              const pkgs = [...draftConfig.packages];
+                              pkgs[idx] = {
+                                ...pkg,
+                                minClaimDays: Math.max(0, Math.min(1000, Math.round(Number(e.target.value) || 0))),
+                              };
+                              setDraftConfig({ ...draftConfig, packages: pkgs });
+                            }}
+                            className="w-full px-3 py-1.5 rounded border border-slate-200 bg-white text-xs font-mono"
+                          />
+                        </div>
+                        <div>
                           <label className="block text-[11px] font-semibold text-slate-500 mb-1">Capital Lock (d)</label>
                           <input
                             type="number"
@@ -2765,7 +2807,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                             className="w-full px-3 py-1.5 rounded border border-slate-200 bg-white text-xs font-mono"
                           />
                         </div>
-                        <div className="md:col-span-6">
+                        <div className="md:col-span-7">
                           <label className="block text-[11px] font-semibold text-slate-500 mb-1">Description</label>
                           <input
                             type="text"
@@ -5254,7 +5296,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
           {tab === 'email-api' && authUser && (
             <AdminResendEmailSettingsPanel
               authUserEmail={authUser.email || ''}
-              getIdToken={() => authUser.getIdToken(true)}
+              getIdToken={() => authUser.getIdToken()}
               allUsers={allUsers}
               auditLogs={allAuditLogs}
               onNotify={notify}

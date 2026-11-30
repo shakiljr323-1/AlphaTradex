@@ -17,7 +17,11 @@ import {
 import { DEFAULT_BOOSTER_CONFIG } from '../constants/defaults';
 import { usePlatform } from '../context/PlatformContext';
 import { BoosterNode, BoosterTierConfig, PackageFundingSource } from '../types/platform';
-import { computeInvestmentMetrics } from '../utils/investmentMath';
+import {
+  boosterNodeToInvestment,
+  computeInvestmentMetrics,
+  resolveMinClaimDays,
+} from '../utils/investmentMath';
 import { BoosterWalkthroughMotion } from './BoosterWalkthroughMotion';
 import { InstitutionalBitcoinMining3D } from './InstitutionalBitcoinMining3D';
 
@@ -26,6 +30,7 @@ interface BoosterEngineViewProps {
   onOpenFullPage?: () => void;
   onRequireAuth?: () => void;
   onAccessMiningPortal?: () => void;
+  onViewActivePackages?: () => void;
 }
 
 const ACCENT_RING: Record<
@@ -63,6 +68,7 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
   onOpenFullPage,
   onRequireAuth,
   onAccessMiningPortal,
+  onViewActivePackages,
 }) => {
   const {
     authUser,
@@ -197,28 +203,19 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
     if (activeUserNodes.length === 0) return turboMode ? 68.4 : 42.0;
     const sumPct = activeUserNodes.reduce((acc, n) => {
       const m = computeInvestmentMetrics(
-        {
-          id: n.id,
-          uid: n.uid,
-          packageNumber: 1,
+        boosterNodeToInvestment(n),
+        platformConfig.globalPaused,
+        Date.now(),
+        resolveMinClaimDays({
           packageId: n.tierId,
-          packageName: n.tierName,
-          capital: n.capital,
-          dailyPercent: n.dailyPercent,
-          aiMode: n.boostPowerLabel,
-          totalProfitDays: n.totalProfitDays,
-          capitalLockDays: n.capitalLockDays,
-          isMentorGifted: false,
-          claimedProfit: n.claimedProfit,
-          status: n.status,
-          startedAtMs: n.startedAtMs,
-        },
-        platformConfig.globalPaused
+          minClaimDays: n.minClaimDays,
+          boosterTiers: boosterConfig.tiers,
+        })
       );
       return acc + m.progressPercent;
     }, 0);
     return sumPct / activeUserNodes.length;
-  }, [activeUserNodes, turboMode, platformConfig.globalPaused]);
+  }, [activeUserNodes, turboMode, platformConfig.globalPaused, boosterConfig.tiers]);
 
   if (!boosterConfig.enabled) {
     return (
@@ -573,13 +570,22 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
 
       {feedback && (
         <div
-          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+          className={`rounded-xl border px-4 py-3 text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
             feedback.type === 'ok'
               ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
               : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
           }`}
         >
-          {feedback.msg}
+          <span>{feedback.msg}</span>
+          {feedback.type === 'ok' && onViewActivePackages && (
+            <button
+              type="button"
+              onClick={onViewActivePackages}
+              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] transition-colors shrink-0"
+            >
+              View in My Active Packages
+            </button>
+          )}
         </div>
       )}
 
@@ -587,11 +593,25 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold text-white">
-              {boosterName} Compute Tiers
-            </h3>
-            <p className="text-xs text-slate-400">
-              All tiers run on the 200 Mon–Fri profit-day engine and qualify for L1–L3 referral commissions ({platformConfig.mlmRates.level1}% / {platformConfig.mlmRates.level2}% / {platformConfig.mlmRates.level3}%).
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-bold text-white">
+                {boosterName} Compute Tiers
+              </h3>
+              <span className="px-2 py-0.5 rounded-md border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[10px] font-mono font-semibold uppercase">
+                Separate from AI Packages
+              </span>
+              {onViewActivePackages && (
+                <button
+                  type="button"
+                  onClick={onViewActivePackages}
+                  className="px-2.5 py-0.5 rounded-md border border-slate-700 bg-slate-900 hover:border-amber-500/60 text-slate-200 text-[11px] font-semibold transition-colors"
+                >
+                  My Active Packages ({boosterNodes.length} Booster)
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Dedicated {boosterName} node packages (separate from Activate AI Trading Packages). All purchased tiers appear in My Active Packages with 200 Mon–Fri payouts &amp; L1–L3 referral commissions ({platformConfig.mlmRates.level1}% / {platformConfig.mlmRates.level2}% / {platformConfig.mlmRates.level3}%).
             </p>
           </div>
 
@@ -668,6 +688,17 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                       </span>
                     </div>
                     <div className="flex justify-between">
+                      <span className="text-slate-500 font-sans">Min Profit Claim</span>
+                      <span className="text-amber-300 font-semibold">
+                        {resolveMinClaimDays({
+                          packageId: tier.id,
+                          minClaimDays: tier.minClaimDays,
+                          boosterTiers: boosterConfig.tiers,
+                        })}{' '}
+                        Elapsed Days
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
                       <span className="text-slate-500 font-sans">Thermal Rating</span>
                       <span className="text-slate-200">{tier.thermalEfficiency}</span>
                     </div>
@@ -723,24 +754,16 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {boosterNodes.map((node) => {
                 const metrics = computeInvestmentMetrics(
-                  {
-                    id: node.id,
-                    uid: node.uid,
-                    packageNumber: 1,
+                  boosterNodeToInvestment(node),
+                  platformConfig.globalPaused,
+                  Date.now(),
+                  resolveMinClaimDays({
                     packageId: node.tierId,
-                    packageName: node.tierName,
-                    capital: node.capital,
-                    dailyPercent: node.dailyPercent,
-                    aiMode: node.boostPowerLabel,
-                    totalProfitDays: node.totalProfitDays,
-                    capitalLockDays: node.capitalLockDays,
-                    isMentorGifted: false,
-                    claimedProfit: node.claimedProfit,
-                    status: node.status,
-                    startedAtMs: node.startedAtMs,
-                  },
-                  platformConfig.globalPaused
+                    minClaimDays: node.minClaimDays,
+                    boosterTiers: boosterConfig.tiers,
+                  })
                 );
+                const claimLockedByDays = !metrics.isProfitClaimDateEligible;
                 return (
                   <div
                     key={node.id}
@@ -756,7 +779,8 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                         </p>
                         <p className="text-[11px] font-mono text-slate-400">
                           {node.boostPowerLabel} · {node.dailyPercent}%/day ·{' '}
-                          {metrics.completedProfitDays}/{node.totalProfitDays} weekdays
+                          {metrics.completedProfitDays}/{node.totalProfitDays} weekdays ·{' '}
+                          {metrics.calendarDaysElapsed}/{metrics.minClaimDays}d min claim
                         </p>
                       </div>
                       <button
@@ -785,8 +809,14 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                         <span className="text-slate-200">${node.claimedProfit.toFixed(2)}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 font-sans">Ready: </span>
-                        <span className="text-emerald-400 font-bold">
+                        <span className="text-slate-500 font-sans">
+                          {claimLockedByDays ? 'Accrued (Locked): ' : 'Ready: '}
+                        </span>
+                        <span
+                          className={
+                            claimLockedByDays ? 'text-amber-300 font-bold' : 'text-emerald-400 font-bold'
+                          }
+                        >
                           ${metrics.unclaimedProfit.toFixed(2)}
                         </span>
                       </div>
@@ -794,9 +824,17 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
 
                     <button
                       type="button"
-                      disabled={claimingId === node.id || metrics.unclaimedProfit < 0.01}
+                      disabled={
+                        claimingId === node.id ||
+                        claimLockedByDays ||
+                        metrics.claimableNowProfit < 0.01
+                      }
                       onClick={() => handleClaimNode(node)}
-                      className="w-full py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition-colors disabled:opacity-40 flex items-center justify-center gap-1.5"
+                      className={`w-full py-2 rounded-xl border text-xs font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5 ${
+                        claimLockedByDays
+                          ? 'bg-amber-500/10 border-amber-500/35 text-amber-300'
+                          : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                      }`}
                     >
                       {node.status === 'completed' ? (
                         <>
@@ -808,10 +846,18 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                           <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                           <span>Settling Profit...</span>
                         </>
+                      ) : claimLockedByDays ? (
+                        <>
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>
+                            Claim unlocks in {metrics.daysRemainingForProfitClaim}d ({metrics.calendarDaysElapsed}/
+                            {metrics.minClaimDays}d · {metrics.profitClaimUnlockDateLabel})
+                          </span>
+                        </>
                       ) : (
                         <>
                           <ShieldCheck className="h-3.5 w-3.5" />
-                          <span>Claim ${metrics.unclaimedProfit.toFixed(2)} Weekday Reward</span>
+                          <span>Claim ${metrics.claimableNowProfit.toFixed(2)} Weekday Reward</span>
                         </>
                       )}
                     </button>

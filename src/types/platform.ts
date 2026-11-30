@@ -73,6 +73,7 @@ export interface InvestmentPackage {
   aiMode: string;
   profitDays: number;
   capitalLockDays: number;
+  minClaimDays?: number;
   description: string;
 }
 
@@ -415,6 +416,7 @@ export interface BoosterTierConfig {
   boostPowerLabel: string;
   profitDays: number;
   capitalLockDays: number;
+  minClaimDays?: number;
   thermalEfficiency: string;
   description: string;
   accent: 'amber' | 'teal' | 'sky' | 'violet';
@@ -441,6 +443,7 @@ export interface BoosterNode {
   boostPowerLabel: string;
   totalProfitDays: number;
   capitalLockDays: number;
+  minClaimDays?: number;
   turboMode: boolean;
   claimedProfit: number;
   status: 'active' | 'completed';
@@ -898,6 +901,7 @@ export interface Investment {
   aiMode: string;
   totalProfitDays: number;
   capitalLockDays: number;
+  minClaimDays?: number;
   isMentorGifted: boolean;
   claimedProfit: number;
   status: 'active' | 'completed' | 'capital_requested' | 'capital_withdrawn';

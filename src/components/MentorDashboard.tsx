@@ -25,7 +25,12 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { Investment } from '../types/platform';
-import { computeInvestmentMetrics, formatTimestamp, isWeekendDate } from '../utils/investmentMath';
+import {
+  computeInvestmentMetrics,
+  formatTimestamp,
+  isWeekendDate,
+  resolveMinClaimDays,
+} from '../utils/investmentMath';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
 import { PayoutManagement } from './PayoutManagement';
 import { ReferralAnalytics } from './ReferralAnalytics';
@@ -50,6 +55,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
     userProfile,
     platformConfig,
     investments,
+    boosterNodes,
     downlineReferrals,
     mlmCommissions,
     withdrawals,
@@ -101,14 +107,28 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
   };
 
   // Gifted investments & live profit calculations
+  const hasPurchasedPackage = useMemo(
+    () => investments.some((inv) => !inv.isMentorGifted) || boosterNodes.length > 0,
+    [investments, boosterNodes]
+  );
+
   const giftedVaultRows = useMemo(() => {
     return investments
       .filter((inv) => inv.isMentorGifted)
       .map((inv) => ({
         inv,
-        metrics: computeInvestmentMetrics(inv, platformConfig.globalPaused),
+        metrics: computeInvestmentMetrics(
+          inv,
+          platformConfig.globalPaused,
+          Date.now(),
+          resolveMinClaimDays({
+            packageId: inv.packageId,
+            minClaimDays: inv.minClaimDays,
+            packages: platformConfig.packages,
+          })
+        ),
       }));
-  }, [investments, platformConfig.globalPaused]);
+  }, [investments, platformConfig.globalPaused, platformConfig.packages]);
 
   const metricsSummary = useMemo(() => {
     const mentorGifted = Number(userProfile?.mentorGiftedCapital || 0);
@@ -119,21 +139,27 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
       mentorRequired > 0 ? Math.min(100, (mentorBrought / mentorRequired) * 100) : 100;
     const isVolumeUnlocked = mentorGifted <= 0 || mentorBrought >= mentorRequired;
 
-    const totalClaimableNow = giftedVaultRows.reduce(
-      (sum, row) => sum + Number(row.metrics.unclaimedProfit || 0),
-      0
-    );
+    const totalClaimableNow = hasPurchasedPackage
+      ? giftedVaultRows.reduce(
+          (sum, row) => sum + Number(row.metrics.claimableNowProfit || 0),
+          0
+        )
+      : 0;
     const totalClaimedGiftedProfit = giftedVaultRows.reduce(
       (sum, row) => sum + Number(row.inv.claimedProfit || 0),
       0
     );
-    const totalAccruedGiftedProfit = giftedVaultRows.reduce(
-      (sum, row) => sum + Number(row.metrics.totalProfitGenerated || 0),
-      0
-    );
-    const dailyWeekdayYieldUsd = giftedVaultRows
-      .filter((row) => row.inv.status === 'active')
-      .reduce((sum, row) => sum + Number(row.metrics.dailyDollarTarget || 0), 0);
+    const totalAccruedGiftedProfit = hasPurchasedPackage
+      ? giftedVaultRows.reduce(
+          (sum, row) => sum + Number(row.metrics.totalProfitGenerated || 0),
+          0
+        )
+      : 0;
+    const dailyWeekdayYieldUsd = hasPurchasedPackage
+      ? giftedVaultRows
+          .filter((row) => row.inv.status === 'active')
+          .reduce((sum, row) => sum + Number(row.metrics.dailyDollarTarget || 0), 0)
+      : 0;
 
     let mentorOverrideEarned = 0;
     let level1Earned = 0;
@@ -202,7 +228,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
       pendingPayoutsUsd,
       processedPayoutsUsd,
     };
-  }, [userProfile, giftedVaultRows, mlmCommissions, downlineReferrals, referralLinkClicks, withdrawals]);
+  }, [userProfile, giftedVaultRows, mlmCommissions, downlineReferrals, referralLinkClicks, withdrawals, hasPurchasedPackage]);
 
   const filteredDownline = useMemo(() => {
     const q = teamSearch.trim().toLowerCase();
@@ -756,10 +782,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                   ) : (
                     <div className="divide-y divide-slate-800/80">
                       {giftedVaultRows.slice(0, 4).map(({ inv, metrics }) => {
+                        const claimLockedByDays = hasPurchasedPackage && !metrics.isProfitClaimDateEligible;
                         const canClaim =
+                          hasPurchasedPackage &&
                           !platformConfig.globalPaused &&
                           !isWeekend &&
-                          metrics.unclaimedProfit > 0.005;
+                          metrics.isProfitClaimDateEligible &&
+                          metrics.claimableNowProfit > 0.005;
                         return (
                           <div
                             key={inv.id}
@@ -771,24 +800,56 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                               </div>
                               <div className="text-slate-400 font-mono tabular-nums mt-0.5">
                                 ${inv.capital.toFixed(2)} · {inv.dailyPercent}%/day · Day{' '}
-                                {metrics.completedProfitDays}/{inv.totalProfitDays}
+                                {metrics.completedProfitDays}/{inv.totalProfitDays} ·{' '}
+                                {metrics.calendarDaysElapsed}/{metrics.minClaimDays}d min claim
                               </div>
                             </div>
                             <div className="flex items-center gap-3 shrink-0">
                               <div className="text-right font-mono tabular-nums">
-                                <div className="text-emerald-400 font-semibold">
-                                  +${metrics.unclaimedProfit.toFixed(2)}
+                                <div
+                                  className={
+                                    !hasPurchasedPackage
+                                      ? 'text-slate-400 font-semibold'
+                                      : claimLockedByDays
+                                      ? 'text-amber-300 font-semibold'
+                                      : 'text-emerald-400 font-semibold'
+                                  }
+                                >
+                                  +${(hasPurchasedPackage ? metrics.claimableNowProfit : 0).toFixed(2)}
                                 </div>
-                                <div className="text-[11px] text-slate-500">Claimable</div>
+                                <div className="text-[11px] text-slate-500">
+                                  {!hasPurchasedPackage
+                                    ? 'Buy Pkg First'
+                                    : claimLockedByDays
+                                    ? `Unlocks in ${metrics.daysRemainingForProfitClaim}d`
+                                    : 'Claimable'}
+                                </div>
                               </div>
-                              <button
-                                type="button"
-                                disabled={!canClaim || busyId === inv.id}
-                                onClick={() => handleClaimGiftedProfit(inv)}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap"
-                              >
-                                {busyId === inv.id ? 'Claiming...' : 'Claim'}
-                              </button>
+                              {!hasPurchasedPackage ? (
+                                <button
+                                  type="button"
+                                  onClick={onSwitchToClientVault}
+                                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                >
+                                  Buy Package
+                                </button>
+                              ) : claimLockedByDays ? (
+                                <span
+                                  title={`Minimum ${metrics.minClaimDays} elapsed days required. Unlocks ${metrics.profitClaimUnlockDateLabel}.`}
+                                  className="px-2.5 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-300 font-mono text-[11px] font-semibold whitespace-nowrap"
+                                >
+                                  {metrics.daysRemainingForProfitClaim}d left
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!canClaim || busyId === inv.id}
+                                  onClick={() => handleClaimGiftedProfit(inv)}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap"
+                                >
+                                  {busyId === inv.id ? 'Claiming...' : 'Claim'}
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -932,10 +993,14 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-800/80">
                         {giftedVaultRows.map(({ inv, metrics }) => {
+                          const claimLockedByDays =
+                            hasPurchasedPackage && !metrics.isProfitClaimDateEligible;
                           const canClaim =
+                            hasPurchasedPackage &&
                             !platformConfig.globalPaused &&
                             !isWeekend &&
-                            metrics.unclaimedProfit > 0.005;
+                            metrics.isProfitClaimDateEligible &&
+                            metrics.claimableNowProfit > 0.005;
                           return (
                             <tr
                               key={inv.id}
@@ -946,7 +1011,8 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   Package #{inv.packageNumber} · {inv.packageName}
                                 </div>
                                 <div className="text-slate-400 mt-0.5">
-                                  {inv.aiMode} · Started {formatTimestamp(inv.createdAt)}
+                                  {inv.aiMode} · Started {formatTimestamp(inv.createdAt)} · Min Claim:{' '}
+                                  {metrics.calendarDaysElapsed}/{metrics.minClaimDays}d
                                 </div>
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-semibold text-white tabular-nums">
@@ -962,17 +1028,34 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                 ${inv.claimedProfit.toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-400 tabular-nums">
-                                ${metrics.unclaimedProfit.toFixed(2)}
+                                ${(hasPurchasedPackage ? metrics.claimableNowProfit : 0).toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 text-right">
-                                <button
-                                  type="button"
-                                  disabled={!canClaim || busyId === inv.id}
-                                  onClick={() => handleClaimGiftedProfit(inv)}
-                                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap"
-                                >
-                                  {busyId === inv.id ? 'Claiming...' : 'Claim Yield'}
-                                </button>
+                                {!hasPurchasedPackage ? (
+                                  <button
+                                    type="button"
+                                    onClick={onSwitchToClientVault}
+                                    className="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                  >
+                                    Buy Package to Claim
+                                  </button>
+                                ) : claimLockedByDays ? (
+                                  <span
+                                    title={`Minimum ${metrics.minClaimDays} elapsed days required. Unlocks ${metrics.profitClaimUnlockDateLabel}.`}
+                                    className="inline-block px-3 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-300 font-mono text-[11px] font-semibold whitespace-nowrap"
+                                  >
+                                    Unlocks in {metrics.daysRemainingForProfitClaim}d
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={!canClaim || busyId === inv.id}
+                                    onClick={() => handleClaimGiftedProfit(inv)}
+                                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap"
+                                  >
+                                    {busyId === inv.id ? 'Claiming...' : 'Claim Yield'}
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           );

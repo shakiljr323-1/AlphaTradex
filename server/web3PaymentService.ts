@@ -1864,9 +1864,7 @@ export function registerWeb3PaymentRoutes(app: Express): void {
             network,
             destinationAddress,
             status: 'pending',
-            adminNote: appliedPromo
-              ? `Promo ${appliedPromo.code} applied (-$${feeDiscountUsd.toFixed(2)} fee saved)`
-              : '',
+            adminNote: '',
             payoutTxHash: '',
             twoFactorVerified,
             reviewedByUid: '',

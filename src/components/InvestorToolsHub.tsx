@@ -45,6 +45,7 @@ import {
 } from '../types/platform';
 import {
   computeInvestmentMetrics,
+  resolveMinClaimDays,
   estimateCompletionDate,
   formatTimestamp,
   isWeekendDate,
@@ -334,13 +335,23 @@ export const InvestorToolsHub: React.FC<InvestorToolsHubProps> = ({
   }, [userProfile.autoCompoundConfig]);
 
   const totalUnclaimedProfit = useMemo(() => {
+    const hasPurchased = investments.some((i) => !i.isMentorGifted);
     return investments
-      .filter((inv) => inv.status === 'active')
-      .reduce(
-        (sum, inv) => sum + computeInvestmentMetrics(inv, platformConfig.globalPaused).unclaimedProfit,
-        0
-      );
-  }, [investments, platformConfig.globalPaused]);
+      .filter((inv) => inv.status === 'active' && (!inv.isMentorGifted || hasPurchased))
+      .reduce((sum, inv) => {
+        const minDays = resolveMinClaimDays({
+          packageId: inv.packageId,
+          minClaimDays: inv.minClaimDays,
+          packages: platformConfig.packages,
+          boosterTiers: platformConfig.boosterConfig?.tiers,
+        });
+        return (
+          sum +
+          computeInvestmentMetrics(inv, platformConfig.globalPaused, Date.now(), minDays)
+            .claimableNowProfit
+        );
+      }, 0);
+  }, [investments, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig]);
 
   const targetAutoPkg = useMemo(
     () => packages.find((p) => p.id === autoTargetPkgId) || packages[0],

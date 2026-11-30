@@ -18,6 +18,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  increment,
   onSnapshot,
   orderBy,
   query,
@@ -133,9 +134,12 @@ import {
   Withdrawal,
 } from '../types/platform';
 import {
+  boosterNodeToInvestment,
   computeInvestmentMetrics,
+  evaluateProfitClaimEligibility,
   formatTimestamp,
   generateHandleFromUid,
+  resolveMinClaimDays,
   sha256Hex,
 } from '../utils/investmentMath';
 
@@ -1095,6 +1099,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
     };
 
+    let configCancelled = false;
     const unsubModular = onSnapshot(
       collection(db, 'platform_config'),
       (snap) => {
@@ -1110,20 +1115,23 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
 
-    const unsubLegacy = onSnapshot(
-      doc(db, 'config', 'platform'),
-      (snap) => {
+    // One-shot legacy config/platform read instead of an extra persistent Watch target
+    void getDoc(doc(db, 'config', 'platform'))
+      .then((snap) => {
+        if (configCancelled) return;
         legacyData = snap.exists() ? (snap.data() as Partial<PlatformConfig>) : {};
         applyMergedConfig();
-      },
-      (error) => {
-        console.warn('Legacy config snapshot fallback:', error.message);
-      }
-    );
+      })
+      .catch((error: unknown) => {
+        console.warn(
+          'Legacy config read fallback:',
+          error instanceof Error ? error.message : String(error)
+        );
+      });
 
     return () => {
+      configCancelled = true;
       unsubModular();
-      unsubLegacy();
     };
   }, [allowPublicConfigSync]);
 
@@ -1528,6 +1536,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setMissionProfile(null);
         setPriceAlerts([]);
         setPromoRedemptions([]);
+        setBoosterNodes([]);
         return;
       }
 
@@ -1574,6 +1583,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setProfileLoading(true);
     const uid = verifiedAuthUid;
 
+    let secondaryCancelled = false;
+    let secondaryStarted = false;
+    const secondaryUnsubs: Array<() => void> = [];
+    let waveTwoTimer: ReturnType<typeof setTimeout> | undefined;
+    let triggerSecondaryListeners: () => void = () => {};
+
     const unsubUser = onSnapshot(
       doc(db, 'users', uid),
       (snap) => {
@@ -1583,6 +1598,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setUserProfile(null);
         }
         setProfileLoading(false);
+        triggerSecondaryListeners();
       },
       (err) => {
         setProfileLoading(false);
@@ -1598,6 +1614,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setInvestments(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'investments')
+    );
+
+    const unsubBoosterNodes = onSnapshot(
+      query(collection(db, 'boosterNodes'), where('uid', '==', uid)),
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<BoosterNode, 'id'>),
+        }));
+        list.sort((a, b) => (b.startedAtMs || 0) - (a.startedAtMs || 0));
+        setBoosterNodes(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'boosterNodes')
     );
 
     const unsubDep = onSnapshot(
@@ -1628,12 +1657,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setP2pTransfers(merged);
     };
 
-    // Stagger secondary user listeners slightly so the initial Watch stream handshake
-    // completes promptly for core balance/profile docs instead of registering 26+ targets at once.
-    let secondaryCancelled = false;
-    const secondaryUnsubs: Array<() => void> = [];
-    const secondaryTimer = setTimeout(() => {
-      if (secondaryCancelled) return;
+    // Wait until the initial Watch stream handshake delivers users/{uid} (with a safe fallback timer)
+    // before registering secondary listeners so the initial long-polling channel never saturates.
+    triggerSecondaryListeners = () => {
+      if (secondaryCancelled || secondaryStarted) return;
+      secondaryStarted = true;
+      clearTimeout(secondaryFallbackTimer);
       secondaryUnsubs.push(
         onSnapshot(
           query(collection(db, 'p2pTransfers'), where('senderUid', '==', uid)),
@@ -1749,159 +1778,153 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       (err) => handleFirestoreError(err, OperationType.LIST, 'copyTradeSubscriptions')
     );
 
-    const unsubSupportThread = onSnapshot(
-      doc(db, 'supportChats', uid),
-      (snap) => {
-        if (snap.exists()) {
-          setSupportChatThread(snap.data() as SupportChatThread);
-        } else {
-          setSupportChatThread(null);
-        }
-      },
-      (err) => handleFirestoreError(err, OperationType.GET, `supportChats/${uid}`)
+    secondaryUnsubs.push(
+      unsubP2PRecv,
+      unsubWalletTransfers,
+      unsubMlm,
+      unsubMeme,
+      unsubCoinStakes,
+      unsubCoinTap,
+      unsubRefs,
+      unsubPaymentMethods,
+      unsubForexTrades,
+      unsubCopySubs
     );
 
-    const unsubSupportMessages = onSnapshot(
-      query(collection(db, 'supportChats', uid, 'messages'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<SupportChatMessage, 'id'>),
-        }));
-        list.sort((a, b) => createdAtSeconds(a.createdAt) - createdAtSeconds(b.createdAt));
-        setSupportChatMessages(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, `supportChats/${uid}/messages`)
-    );
+    // Wave 2: support, security logs, missions, alerts & launchpad listeners (+300ms)
+    waveTwoTimer = setTimeout(() => {
+      if (secondaryCancelled) return;
 
-    const unsubSupportTickets = onSnapshot(
-      query(collection(db, 'supportTickets'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<SupportTicket, 'id'>),
-        }));
-        list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
-        setSupportTickets(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'supportTickets')
-    );
+      const unsubSupportThread = onSnapshot(
+        doc(db, 'supportChats', uid),
+        (snap) => {
+          if (snap.exists()) {
+            setSupportChatThread(snap.data() as SupportChatThread);
+          } else {
+            setSupportChatThread(null);
+          }
+        },
+        (err) => handleFirestoreError(err, OperationType.GET, `supportChats/${uid}`)
+      );
 
-    const unsubNotifications = onSnapshot(
-      query(collection(db, 'users', uid, 'notifications'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<UserNotification, 'id'>),
-        }));
-        list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
-        setUserNotifications(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notifications`)
-    );
+      const unsubSupportMessages = onSnapshot(
+        query(collection(db, 'supportChats', uid, 'messages'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<SupportChatMessage, 'id'>),
+          }));
+          list.sort((a, b) => createdAtSeconds(a.createdAt) - createdAtSeconds(b.createdAt));
+          setSupportChatMessages(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `supportChats/${uid}/messages`)
+      );
 
-    const unsubWhitelisted = onSnapshot(
-      query(collection(db, 'users', uid, 'whitelistedWallets'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<WhitelistedWallet, 'id'>),
-        }));
-        list.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        setWhitelistedWallets(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/whitelistedWallets`)
-    );
+      const unsubSupportTickets = onSnapshot(
+        query(collection(db, 'supportTickets'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<SupportTicket, 'id'>),
+          }));
+          list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
+          setSupportTickets(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'supportTickets')
+      );
 
-    const unsubLogins = onSnapshot(
-      query(collection(db, 'users', uid, 'loginActivities'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<LoginActivityRecord, 'id'>),
-        }));
-        list.sort((a, b) => (b.loginAtMs || 0) - (a.loginAtMs || 0));
-        setLoginActivities(list);
-        setLoginActivitiesLoaded(true);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/loginActivities`)
-    );
+      const unsubNotifications = onSnapshot(
+        query(collection(db, 'users', uid, 'notifications'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<UserNotification, 'id'>),
+          }));
+          list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
+          setUserNotifications(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/notifications`)
+      );
 
-    const unsubMissions = onSnapshot(
-      doc(db, 'userMissions', uid),
-      (snap) => {
-        if (snap.exists()) {
-          setMissionProfile(snap.data() as UserMissionProfile);
-        } else {
-          setMissionProfile(null);
-        }
-      },
-      (err) => handleFirestoreError(err, OperationType.GET, `userMissions/${uid}`)
-    );
+      const unsubWhitelisted = onSnapshot(
+        query(collection(db, 'users', uid, 'whitelistedWallets'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<WhitelistedWallet, 'id'>),
+          }));
+          list.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+          setWhitelistedWallets(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/whitelistedWallets`)
+      );
 
-    const unsubPriceAlerts = onSnapshot(
-      query(collection(db, 'users', uid, 'priceAlerts'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<PriceAlert, 'id'>),
-        }));
-        list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
-        setPriceAlerts(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/priceAlerts`)
-    );
+      const unsubLogins = onSnapshot(
+        query(collection(db, 'users', uid, 'loginActivities'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<LoginActivityRecord, 'id'>),
+          }));
+          list.sort((a, b) => (b.loginAtMs || 0) - (a.loginAtMs || 0));
+          setLoginActivities(list);
+          setLoginActivitiesLoaded(true);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/loginActivities`)
+      );
 
-    const unsubPromoRedemptions = onSnapshot(
-      query(collection(db, 'promoRedemptions'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<PromoRedemption, 'id'>),
-        }));
-        list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
-        setPromoRedemptions(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'promoRedemptions')
-    );
+      const unsubMissions = onSnapshot(
+        doc(db, 'userMissions', uid),
+        (snap) => {
+          if (snap.exists()) {
+            setMissionProfile(snap.data() as UserMissionProfile);
+          } else {
+            setMissionProfile(null);
+          }
+        },
+        (err) => handleFirestoreError(err, OperationType.GET, `userMissions/${uid}`)
+      );
 
-    const unsubLaunchpadTrades = onSnapshot(
-      query(collection(db, 'memeLaunchpadTrades'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<MemeLaunchpadTrade, 'id'>),
-        }));
-        list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
-        setLaunchpadTrades(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'memeLaunchpadTrades')
-    );
+      const unsubPriceAlerts = onSnapshot(
+        query(collection(db, 'users', uid, 'priceAlerts'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<PriceAlert, 'id'>),
+          }));
+          list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
+          setPriceAlerts(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/priceAlerts`)
+      );
 
-    const unsubBoosterNodes = onSnapshot(
-      query(collection(db, 'boosterNodes'), where('uid', '==', uid)),
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<BoosterNode, 'id'>),
-        }));
-        list.sort((a, b) => (b.startedAtMs || 0) - (a.startedAtMs || 0));
-        setBoosterNodes(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'boosterNodes')
-    );
+      const unsubPromoRedemptions = onSnapshot(
+        query(collection(db, 'promoRedemptions'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<PromoRedemption, 'id'>),
+          }));
+          list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
+          setPromoRedemptions(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'promoRedemptions')
+      );
+
+      const unsubLaunchpadTrades = onSnapshot(
+        query(collection(db, 'memeLaunchpadTrades'), where('uid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<MemeLaunchpadTrade, 'id'>),
+          }));
+          list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
+          setLaunchpadTrades(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'memeLaunchpadTrades')
+      );
 
       secondaryUnsubs.push(
-        unsubP2PRecv,
-        unsubWalletTransfers,
-        unsubMlm,
-        unsubMeme,
-        unsubCoinStakes,
-        unsubCoinTap,
-        unsubRefs,
-        unsubPaymentMethods,
-        unsubForexTrades,
-        unsubCopySubs,
         unsubSupportThread,
         unsubSupportMessages,
         unsubSupportTickets,
@@ -1911,16 +1934,20 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         unsubMissions,
         unsubPriceAlerts,
         unsubPromoRedemptions,
-        unsubLaunchpadTrades,
-        unsubBoosterNodes
+        unsubLaunchpadTrades
       );
     }, 300);
+    };
+
+    const secondaryFallbackTimer = setTimeout(triggerSecondaryListeners, 3500);
 
     return () => {
       secondaryCancelled = true;
-      clearTimeout(secondaryTimer);
+      clearTimeout(secondaryFallbackTimer);
+      if (waveTwoTimer) clearTimeout(waveTwoTimer);
       unsubUser();
       unsubInv();
+      unsubBoosterNodes();
       unsubDep();
       unsubWith();
       secondaryUnsubs.forEach((unsub) => unsub());
@@ -2532,7 +2559,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const verifyWeb3AutoDeposit = async (params: { network: Web3ChainKey; txHash: string }) => {
     if (!authUser || !userProfile) throw new Error('Authentication required.');
-    const idToken = await authUser.getIdToken(true);
+    const idToken = await authUser.getIdToken();
     const res = await fetch('/api/web3/verify-deposit', {
       method: 'POST',
       headers: {
@@ -2588,7 +2615,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     destinationAddress: string;
   }) => {
     if (!authUser) throw new Error('Authentication required.');
-    const idToken = await authUser.getIdToken(true);
+    const idToken = await authUser.getIdToken();
     const res = await fetch('/api/withdrawals/otp/request', {
       method: 'POST',
       headers: {
@@ -2626,7 +2653,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     destinationAddress: string;
   }) => {
     if (!authUser) throw new Error('Authentication required.');
-    const idToken = await authUser.getIdToken(true);
+    const idToken = await authUser.getIdToken();
     const res = await fetch('/api/withdrawals/otp/verify', {
       method: 'POST',
       headers: {
@@ -2658,7 +2685,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     payload: Record<string, unknown> = {}
   ): Promise<T> => {
     if (!authUser) throw new Error('Authentication required.');
-    const idToken = await authUser.getIdToken(true);
+    const idToken = await authUser.getIdToken();
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -2857,6 +2884,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const invId = makeId('inv');
     const pkgNumber = 400 + investments.length + Math.floor(Math.random() * 50) + 1;
 
+    let capturedUplineChain: string[] = [];
+    let capturedRefHandle = '';
+    let capturedBuyerName = (userProfile.fullName || 'Vault Client').trim().slice(0, 120) || 'Vault Client';
+
     try {
       await runTransaction(db, async (tx) => {
         const userRef = doc(db, 'users', authUser.uid);
@@ -2864,58 +2895,51 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!userSnap.exists()) throw new Error('Profile missing.');
         const current = userSnap.data() as UserProfile;
 
+        const curUsd = Number(current.usdBalance || 0);
+        const curProfit = Number(current.profitBalance || 0);
+        const curTotalInvested = Number(current.totalInvested || 0);
+
         let deductDeposit = 0;
         let deductIncome = 0;
         if (fundingSource === 'deposit_wallet') {
-          if (current.usdBalance < pkg.capital) {
+          if (curUsd < pkg.capital) {
             throw new Error('Insufficient Deposit Wallet balance.');
           }
           deductDeposit = pkg.capital;
         } else if (fundingSource === 'income_wallet') {
-          if (current.profitBalance < pkg.capital) {
+          if (curProfit < pkg.capital) {
             throw new Error('Insufficient Income Wallet balance.');
           }
           deductIncome = pkg.capital;
         } else {
-          if (current.usdBalance + current.profitBalance < pkg.capital) {
+          if (curUsd + curProfit < pkg.capital) {
             throw new Error('Insufficient combined wallet balance.');
           }
-          deductDeposit = Number(Math.min(current.usdBalance, pkg.capital).toFixed(2));
+          deductDeposit = Number(Math.min(curUsd, pkg.capital).toFixed(2));
           deductIncome = Number((pkg.capital - deductDeposit).toFixed(2));
         }
 
-        // Read uplines before writing
-        const uplines: { uid: string; level: number; rate: number; snapData: UserProfile }[] = [];
-        const rates = [platformConfig.mlmRates.level1, platformConfig.mlmRates.level2, platformConfig.mlmRates.level3];
+        capturedUplineChain = Array.isArray(current.uplineChain) ? current.uplineChain : [];
+        capturedRefHandle = (current.referredByHandle || '').trim();
+        capturedBuyerName = (current.fullName || userProfile.fullName || 'Vault Client').trim().slice(0, 120) || 'Vault Client';
 
-        for (let i = 0; i < Math.min(3, (current.uplineChain || []).length); i++) {
-          const upUid = current.uplineChain[i];
-          const rate = rates[i] || 0;
-          if (!upUid || rate <= 0) continue;
-          const upSnap = await tx.get(doc(db, 'users', upUid));
-          if (upSnap.exists()) {
-            uplines.push({ uid: upUid, level: i + 1, rate, snapData: upSnap.data() as UserProfile });
-          }
-        }
-
-        // Read referral links
-        const refSnapshots = [];
-        for (const u of uplines) {
-          const refLinkRef = doc(db, 'referrals', `${authUser.uid}_L${u.level}`);
-          const rSnap = await tx.get(refLinkRef);
-          if (rSnap.exists()) {
-            refSnapshots.push({ ref: refLinkRef, data: rSnap.data() as ReferralLinkRecord });
-          }
-        }
-
-        const nextUsdBalance = Number(Math.max(0, current.usdBalance - deductDeposit).toFixed(2));
-        const nextProfitBalance = Number(Math.max(0, current.profitBalance - deductIncome).toFixed(2));
-        const nextTotalInvested = Number((current.totalInvested + pkg.capital).toFixed(2));
+        const nextUsdBalance = Number(Math.max(0, curUsd - deductDeposit).toFixed(2));
+        const nextProfitBalance = Number(Math.max(0, curProfit - deductIncome).toFixed(2));
+        const nextTotalInvested = Number((curTotalInvested + pkg.capital).toFixed(2));
         const startedAtMs = Date.now();
-        const totalProfitDays = pkg.profitDays || platformConfig.totalProfitDays;
-        const capitalLockDays = pkg.id === 'elite' ? platformConfig.eliteCapitalLockDays : pkg.capitalLockDays;
+        const totalProfitDays = Math.max(1, Number(pkg.profitDays || platformConfig.totalProfitDays || 200));
+        const capitalLockDays = Math.max(
+          0,
+          Number(pkg.id === 'elite' ? platformConfig.eliteCapitalLockDays : pkg.capitalLockDays) || 0
+        );
+        const minClaimDays = resolveMinClaimDays({
+          packageId: pkg.id,
+          minClaimDays: pkg.minClaimDays,
+          packages: platformConfig.packages,
+        });
+        const safeDailyPercent = Math.min(50, Math.max(0.01, Number(pkg.dailyPercent) || 1));
 
-        // Deduct capital & record investment
+        // Atomically deduct buyer capital & create investment contract
         tx.update(userRef, {
           usdBalance: nextUsdBalance,
           profitBalance: nextProfitBalance,
@@ -2926,13 +2950,14 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         tx.set(doc(db, 'investments', invId), {
           uid: authUser.uid,
           packageNumber: pkgNumber,
-          packageId: pkg.id,
-          packageName: pkg.name,
-          capital: pkg.capital,
-          dailyPercent: pkg.dailyPercent,
-          aiMode: pkg.aiMode,
+          packageId: String(pkg.id || 'package').trim().slice(0, 64) || 'package',
+          packageName: String(pkg.name || 'AI Trading Package').trim().slice(0, 80) || 'AI Trading Package',
+          capital: Number(pkg.capital),
+          dailyPercent: safeDailyPercent,
+          aiMode: String(pkg.aiMode || 'AI Quantitative Engine').trim().slice(0, 100) || 'AI Quantitative Engine',
           totalProfitDays,
           capitalLockDays,
+          minClaimDays,
           isMentorGifted: false,
           claimedProfit: 0,
           status: 'active',
@@ -2940,74 +2965,117 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-
-        // Pay MLM commissions & Mentor Commission override + track Mentor Volume on Level 1
-        const mentorCfg = platformConfig.mentorConfig || DEFAULT_PLATFORM_CONFIG.mentorConfig;
-
-        for (const u of uplines) {
-          const refCommUsd = Number(((pkg.capital * u.rate) / 100).toFixed(2));
-          const isLevel1Mentor =
-            u.level === 1 &&
-            Boolean(u.snapData.isMentor) &&
-            Boolean(mentorCfg.enabled) &&
-            Number(mentorCfg.mentorCommissionPercent) > 0;
-          const mentorBonusUsd = isLevel1Mentor
-            ? Number(((pkg.capital * mentorCfg.mentorCommissionPercent) / 100).toFixed(2))
-            : 0;
-          const totalCredit = Number((refCommUsd + mentorBonusUsd).toFixed(2));
-          const addedVolume = u.level === 1 ? pkg.capital : 0;
-
-          if (totalCredit > 0 || addedVolume > 0) {
-            const nextProfit = Number((u.snapData.profitBalance + totalCredit).toFixed(2));
-            const nextBrought = Number(((u.snapData.mentorBroughtVolume || 0) + addedVolume).toFixed(2));
-
-            tx.update(doc(db, 'users', u.uid), {
-              profitBalance: nextProfit,
-              mentorBroughtVolume: nextBrought,
-              updatedAt: serverTimestamp(),
-            });
-          }
-
-          if (refCommUsd > 0) {
-            const commId = makeId(`mlmL${u.level}`);
-            tx.set(doc(db, 'mlmCommissions', commId), {
-              beneficiaryUid: u.uid,
-              fromUid: authUser.uid,
-              fromName: current.fullName,
-              level: u.level,
-              commissionType: 'referral',
-              investmentAmount: pkg.capital,
-              ratePercent: u.rate,
-              commissionUsd: refCommUsd,
-              createdAt: serverTimestamp(),
-            });
-          }
-
-          if (mentorBonusUsd > 0) {
-            const mentorCommId = makeId('mentorC');
-            tx.set(doc(db, 'mlmCommissions', mentorCommId), {
-              beneficiaryUid: u.uid,
-              fromUid: authUser.uid,
-              fromName: current.fullName,
-              level: 1,
-              commissionType: 'mentor',
-              investmentAmount: pkg.capital,
-              ratePercent: mentorCfg.mentorCommissionPercent,
-              commissionUsd: mentorBonusUsd,
-              createdAt: serverTimestamp(),
-            });
-          }
-        }
-
-        for (const r of refSnapshots) {
-          tx.update(r.ref, {
-            totalInvestedUsd: Number(((r.data.totalInvestedUsd || 0) + pkg.capital).toFixed(2)),
-            updatedAt: serverTimestamp(),
-          });
-        }
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `investments/${invId}`);
+    }
+
+    // Settle upline MLM commissions & referral volume independently so an unreachable/legacy upline
+    // document can never roll back the buyer's confirmed package activation.
+    const rates = [platformConfig.mlmRates.level1, platformConfig.mlmRates.level2, platformConfig.mlmRates.level3];
+    const uplines: { uid: string; level: number; rate: number }[] = [];
+    for (let i = 0; i < Math.min(3, capturedUplineChain.length); i++) {
+      const upUid = capturedUplineChain[i];
+      const rate = rates[i] || 0;
+      if (!upUid || upUid === authUser.uid || !/^[a-zA-Z0-9_-]+$/.test(upUid)) continue;
+      if (rate <= 0 && i > 0) continue;
+      uplines.push({ uid: upUid, level: i + 1, rate });
+    }
+
+    if (uplines.length > 0) {
+      let level1IsMentor = false;
+      if (capturedRefHandle && /^[a-zA-Z0-9_-]{1,32}$/.test(capturedRefHandle)) {
+        try {
+          const refHandleSnap = await getDoc(doc(db, 'handles', capturedRefHandle));
+          if (refHandleSnap.exists()) {
+            level1IsMentor = Boolean((refHandleSnap.data() as { isMentor?: boolean }).isMentor);
+          }
+        } catch {
+          // Ignore optional mentor flag lookup failure
+        }
+      }
+
+      const mentorCfg = platformConfig.mentorConfig || DEFAULT_PLATFORM_CONFIG.mentorConfig;
+      for (const u of uplines) {
+        const refCommUsd = u.rate > 0 ? Number(((pkg.capital * u.rate) / 100).toFixed(2)) : 0;
+        const isLevel1Mentor =
+          u.level === 1 &&
+          level1IsMentor &&
+          Boolean(mentorCfg.enabled) &&
+          Number(mentorCfg.mentorCommissionPercent) > 0;
+        const mentorBonusUsd = isLevel1Mentor
+          ? Number(((pkg.capital * mentorCfg.mentorCommissionPercent) / 100).toFixed(2))
+          : 0;
+        const totalCredit = Number((refCommUsd + mentorBonusUsd).toFixed(2));
+        const addedVolume = u.level === 1 ? pkg.capital : 0;
+
+        if (totalCredit > 0 || addedVolume > 0) {
+          try {
+            const uplinePatch: Record<string, unknown> = {
+              updatedAt: serverTimestamp(),
+            };
+            if (totalCredit > 0) {
+              uplinePatch.profitBalance = increment(totalCredit);
+            }
+            if (addedVolume > 0) {
+              uplinePatch.mentorBroughtVolume = increment(addedVolume);
+            }
+            await updateDoc(doc(db, 'users', u.uid), uplinePatch);
+          } catch (uplineErr) {
+            console.warn(`Skipped upline commission credit for ${u.uid}:`, uplineErr);
+          }
+        }
+
+        if (refCommUsd > 0) {
+          try {
+            await setDoc(doc(db, 'mlmCommissions', makeId(`mlmL${u.level}`)), {
+              beneficiaryUid: u.uid,
+              fromUid: authUser.uid,
+              fromName: capturedBuyerName,
+              level: u.level,
+              commissionType: 'referral',
+              investmentAmount: pkg.capital,
+              ratePercent: Math.min(50, u.rate),
+              commissionUsd: refCommUsd,
+              createdAt: serverTimestamp(),
+            });
+          } catch (commErr) {
+            console.warn(`Skipped MLM ledger entry for ${u.uid}:`, commErr);
+          }
+        }
+
+        if (mentorBonusUsd > 0) {
+          try {
+            await setDoc(doc(db, 'mlmCommissions', makeId('mentorC')), {
+              beneficiaryUid: u.uid,
+              fromUid: authUser.uid,
+              fromName: capturedBuyerName,
+              level: 1,
+              commissionType: 'mentor',
+              investmentAmount: pkg.capital,
+              ratePercent: Math.min(50, Number(mentorCfg.mentorCommissionPercent) || 1),
+              commissionUsd: mentorBonusUsd,
+              createdAt: serverTimestamp(),
+            });
+          } catch (mentorErr) {
+            console.warn(`Skipped Mentor commission entry for ${u.uid}:`, mentorErr);
+          }
+        }
+
+        try {
+          const refLinkRef = doc(db, 'referrals', `${authUser.uid}_L${u.level}`);
+          const rSnap = await getDoc(refLinkRef);
+          if (rSnap.exists()) {
+            const rData = rSnap.data() as ReferralLinkRecord;
+            await updateDoc(refLinkRef, {
+              totalInvestedUsd: Number(((rData.totalInvestedUsd || 0) + pkg.capital).toFixed(2)),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (refErr) {
+          console.warn(`Skipped referral volume update for L${u.level}:`, refErr);
+        }
+      }
     }
   };
 
@@ -3250,12 +3318,21 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact compliance support.'}`);
     }
     assertKycPolicyAllowed('claims', userProfile);
-    const metrics = computeInvestmentMetrics(investment, platformConfig.globalPaused);
-    if (metrics.unclaimedProfit <= 0) {
-      throw new Error('No unclaimed weekday profit available yet.');
+
+    const hasPurchasedPackage =
+      investments.some((i) => !i.isMentorGifted) || boosterNodes.length > 0;
+    const preCheck = evaluateProfitClaimEligibility({
+      investment,
+      globalPaused: platformConfig.globalPaused,
+      hasPurchasedPackage,
+      packages: platformConfig.packages,
+      boosterTiers: platformConfig.boosterConfig?.tiers,
+    });
+    if (!preCheck.eligible) {
+      throw new Error(preCheck.reason || 'Profit claiming is not yet available for this package.');
     }
 
-    const claimAmount = metrics.unclaimedProfit;
+    let settledClaimAmount = 0;
     try {
       await runTransaction(db, async (tx) => {
         const invRef = doc(db, 'investments', investment.id);
@@ -3264,14 +3341,27 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const userSnap = await tx.get(userRef);
         if (!invSnap.exists() || !userSnap.exists()) throw new Error('Record not found.');
 
-        const curInv = invSnap.data() as Investment;
+        const curInv = { id: investment.id, ...(invSnap.data() as Omit<Investment, 'id'>) } as Investment;
         const curUser = userSnap.data() as UserProfile;
+
+        const txCheck = evaluateProfitClaimEligibility({
+          investment: curInv,
+          globalPaused: platformConfig.globalPaused,
+          hasPurchasedPackage,
+          packages: platformConfig.packages,
+          boosterTiers: platformConfig.boosterConfig?.tiers,
+        });
+        if (!txCheck.eligible || txCheck.claimableAmount < 0.01) {
+          throw new Error(txCheck.reason || 'Profit claiming is not yet available for this package.');
+        }
+
+        settledClaimAmount = Number(txCheck.claimableAmount.toFixed(2));
         const nextStatus =
-          metrics.completedProfitDays >= (curInv.totalProfitDays || 200) && curInv.status === 'active'
+          txCheck.metrics.completedProfitDays >= (curInv.totalProfitDays || 200) && curInv.status === 'active'
             ? 'completed'
             : curInv.status;
-        const nextClaimed = Number(((curInv.claimedProfit || 0) + claimAmount).toFixed(2));
-        const nextProfitBalance = Number((curUser.profitBalance + claimAmount).toFixed(2));
+        const nextClaimed = Number(((curInv.claimedProfit || 0) + settledClaimAmount).toFixed(2));
+        const nextProfitBalance = Number((curUser.profitBalance + settledClaimAmount).toFixed(2));
 
         tx.update(invRef, {
           claimedProfit: nextClaimed,
@@ -3284,7 +3374,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: serverTimestamp(),
         });
       });
-      return claimAmount;
+      return settledClaimAmount;
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `investments/${investment.id}`);
     }
@@ -3339,7 +3429,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     // Route through secure server-side endpoint (validates 2FA OTP, KYC, limits, fees, promo codes, and atomically locks balance in Pending Admin Approval state)
-    const idToken = await authUser.getIdToken(true);
+    const idToken = await authUser.getIdToken();
     const res = await fetch('/api/withdrawals/submit', {
       method: 'POST',
       headers: {
@@ -3481,33 +3571,31 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const senderRef = doc(db, 'users', authUser.uid);
         const receiverRef = doc(db, 'users', targetUid);
         const senderSnap = await tx.get(senderRef);
-        const receiverSnap = await tx.get(receiverRef);
-        if (!senderSnap.exists() || !receiverSnap.exists()) throw new Error('Account record missing.');
+        if (!senderSnap.exists()) throw new Error('Account record missing.');
 
         const senderData = senderSnap.data() as UserProfile;
-        const receiverData = receiverSnap.data() as UserProfile;
         if (senderData.usdBalance < amount) throw new Error('Insufficient USD balance.');
 
         const nextSenderBalance = Number((senderData.usdBalance - amount).toFixed(2));
-        const nextReceiverBalance = Number((receiverData.usdBalance + amount).toFixed(2));
 
         tx.update(senderRef, {
           usdBalance: nextSenderBalance,
           updatedAt: serverTimestamp(),
         });
 
+        // Use atomic increment() so sender never needs read access to receiver's PII user doc
         tx.update(receiverRef, {
-          usdBalance: nextReceiverBalance,
+          usdBalance: increment(amount),
           updatedAt: serverTimestamp(),
         });
 
         tx.set(doc(db, 'p2pTransfers', p2pId), {
           senderUid: authUser.uid,
           senderHandle: senderData.handle,
-          senderName: senderData.fullName,
+          senderName: (senderData.fullName || 'Vault Client').trim().slice(0, 120) || 'Vault Client',
           receiverUid: targetUid,
           receiverHandle: targetHandle,
-          receiverName: targetName,
+          receiverName: (targetName || 'Vault Client').trim().slice(0, 120) || 'Vault Client',
           amountUsd: amount,
           note: params.note.trim().slice(0, 200),
           createdAt: serverTimestamp(),
@@ -3584,6 +3672,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (platformConfig.moduleControls?.coinMiningEnabled === false || !platformConfig.coinMiningSettings.paidMiningEnabled) {
       throw new Error('Coin mining allocations are temporarily paused by administration.');
     }
+    const hasPurchasedPackage =
+      investments.some((i) => !i.isMentorGifted) || boosterNodes.length > 0;
+    if (!hasPurchasedPackage) {
+      throw new Error(
+        'Purchase and activate at least one AI Trading Package or ATX Booster Package before activating Coin Mining income. Holding a deposit without a package only earns referral/upline commissions.'
+      );
+    }
     if (!plan.enabled) {
       throw new Error(`${plan.name} is currently disabled.`);
     }
@@ -3640,6 +3735,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     stake: CoinMiningStake
   ): Promise<{ claimedUsd: number; claimedCoins: number }> => {
     if (!authUser || !userProfile) throw new Error('Authentication required.');
+    const hasPurchasedPackage =
+      investments.some((i) => !i.isMentorGifted) || boosterNodes.length > 0;
+    if (!hasPurchasedPackage) {
+      throw new Error(
+        'Purchase and activate at least one AI Trading Package or ATX Booster Package before claiming Coin Mining income. Holding a deposit without a package only earns referral/upline commissions.'
+      );
+    }
     if (stake.status !== 'active') throw new Error('This mining rig has completed its full term.');
 
     const MS_PER_DAY = 86_400_000;
@@ -3750,6 +3852,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pendingLocalCoins = 0
   ): Promise<{ claimedCoins: number; creditedUsd: number }> => {
     if (!authUser || !userProfile) throw new Error('Authentication required.');
+    const hasPurchasedPackage =
+      investments.some((i) => !i.isMentorGifted) || boosterNodes.length > 0;
+    if (!hasPurchasedPackage) {
+      throw new Error(
+        'Purchase and activate at least one AI Trading Package or ATX Booster Package before claiming Tap-to-Mine USD income. Holding a deposit without a package only earns referral/upline commissions.'
+      );
+    }
     const settings = platformConfig.coinMiningSettings;
     if (!settings.tapToMineEnabled) throw new Error('Free tap-to-mine is currently disabled.');
 
@@ -4283,6 +4392,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         aiMode: String(p.aiMode || 'AI Execution Engine').trim().slice(0, 140),
         profitDays: Math.max(1, Math.round(Number(p.profitDays) || 200)),
         capitalLockDays: Math.max(0, Math.round(Number(p.capitalLockDays) || 200)),
+        minClaimDays: resolveMinClaimDays({
+          packageId: p.id,
+          minClaimDays: typeof p.minClaimDays === 'number' ? p.minClaimDays : undefined,
+        }),
         description: String(p.description || '').trim().slice(0, 1000),
       }));
 
@@ -4884,6 +4997,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         boostPowerLabel: String(tier.boostPowerLabel || '1.25 TH/u').trim().slice(0, 60) || '1.25 TH/u',
         profitDays: Math.max(1, Math.min(3650, Math.round(Number(tier.profitDays) || 200))),
         capitalLockDays: Math.max(0, Math.min(3650, Math.round(Number(tier.capitalLockDays) || 70))),
+        minClaimDays: resolveMinClaimDays({
+          packageId: tier.id,
+          minClaimDays: typeof tier.minClaimDays === 'number' ? tier.minClaimDays : undefined,
+        }),
         thermalEfficiency: String(tier.thermalEfficiency || '97.5%').trim().slice(0, 32) || '97.5%',
         description: String(tier.description || '').trim().slice(0, 1000),
         accent: allowedBoosterAccents.includes(tier.accent) ? tier.accent : 'amber',
@@ -5159,11 +5276,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       changedEntries.length > 0 ? changedEntries : [['general', sectionPayloads.general]];
 
     const commitModularBatch = async (forceRefresh = false) => {
-      const nowMs = Date.now();
-      const lastRefreshMs = Number((window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs || 0);
-      if (auth.currentUser && (forceRefresh || nowMs - lastRefreshMs > 240_000)) {
+      if (auth.currentUser && forceRefresh) {
         await auth.currentUser.getIdToken(true);
-        (window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs = nowMs;
       }
       const batch = writeBatch(db);
       entriesToWrite.forEach(([secId, secPayload]) => {
@@ -5209,11 +5323,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     const sectionRef = doc(db, 'platform_config', cleanSectionId);
     const writeSection = async (forceRefresh = false) => {
-      const nowMs = Date.now();
-      const lastRefreshMs = Number((window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs || 0);
-      if (auth.currentUser && (forceRefresh || nowMs - lastRefreshMs > 240_000)) {
+      if (auth.currentUser && forceRefresh) {
         await auth.currentUser.getIdToken(true);
-        (window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs = nowMs;
       }
       await setDoc(sectionRef, docPayload, { merge: true });
     };
@@ -5969,6 +6080,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const invId = makeId('mentor_inv');
     let targetLabel = params.targetUid;
 
+    let targetHandle = '';
+
     try {
       await runTransaction(db, async (tx) => {
         const userRef = doc(db, 'users', params.targetUid);
@@ -5976,6 +6089,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!userSnap.exists()) throw new Error('Target user not found.');
         const cur = userSnap.data() as UserProfile;
         targetLabel = `${cur.fullName} (${cur.handle})`;
+        targetHandle = (cur.handle || '').trim();
 
         const multiplier = Math.max(1, Number(platformConfig.mentorConfig?.volumeMultiplier) || 4);
         const nextGifted = Number(((cur.mentorGiftedCapital || 0) + giftAmount).toFixed(2));
@@ -5998,6 +6112,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           aiMode: params.aiMode || 'AI Mentor Institutional Desk',
           totalProfitDays: platformConfig.totalProfitDays,
           capitalLockDays: platformConfig.totalProfitDays,
+          minClaimDays: resolveMinClaimDays({ packageId: 'mentor_gifted' }),
           isMentorGifted: true,
           claimedProfit: 0,
           status: 'active',
@@ -6006,6 +6121,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: serverTimestamp(),
         });
       });
+      if (targetHandle && /^[a-zA-Z0-9_-]{1,32}$/.test(targetHandle)) {
+        void updateDoc(doc(db, 'handles', targetHandle), { isMentor: true }).catch(() => {
+          // Non-blocking public mentor flag sync
+        });
+      }
       await recordAdminAudit({
         action: 'MENTOR_GIFTED',
         targetUid: params.targetUid,
@@ -6021,9 +6141,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const revokeMentorAccess = async (targetUid: string) => {
     let targetLabel = targetUid;
     try {
-      if (auth.currentUser) {
-        await auth.currentUser.getIdToken(true);
-      }
       const userRef = doc(db, 'users', targetUid);
       const userSnap = await getDoc(userRef);
       if (!userSnap.exists()) throw new Error('Target user not found.');
@@ -6037,6 +6154,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         },
         { merge: true }
       );
+      const curHandle = (cur.handle || '').trim();
+      if (curHandle && /^[a-zA-Z0-9_-]{1,32}$/.test(curHandle)) {
+        void updateDoc(doc(db, 'handles', curHandle), { isMentor: false }).catch(() => {
+          // Non-blocking public mentor flag sync
+        });
+      }
       await recordAdminAudit({
         action: 'MENTOR_REVOKED',
         targetUid,
@@ -6888,11 +7011,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     let claimedUsd = 0;
+    const hasPurchasedPackage =
+      investments.some((i) => !i.isMentorGifted) || boosterNodes.length > 0;
     if (cfg.autoClaimOnThreshold) {
       for (const inv of investments) {
         if (inv.status !== 'active') continue;
-        const m = computeInvestmentMetrics(inv, platformConfig.globalPaused);
-        if (m.unclaimedProfit >= 0.01) {
+        const eligibility = evaluateProfitClaimEligibility({
+          investment: inv,
+          globalPaused: platformConfig.globalPaused,
+          hasPurchasedPackage,
+          packages: platformConfig.packages,
+          boosterTiers: platformConfig.boosterConfig?.tiers,
+        });
+        if (eligibility.eligible && eligibility.claimableAmount >= 0.01) {
           const got = await claimInvestmentProfit(inv);
           claimedUsd = Number((claimedUsd + got).toFixed(2));
         }
@@ -7040,7 +7171,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     amountUsd?: number;
   }) => {
     if (!authUser) throw new Error('Authentication required.');
-    const idToken = await authUser.getIdToken(true);
+    const idToken = await authUser.getIdToken();
     const res = await fetch('/api/promo/validate', {
       method: 'POST',
       headers: {
@@ -7076,7 +7207,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const redeemBonusPromoCode = async (code: string) => {
     if (!authUser) throw new Error('Authentication required.');
-    const idToken = await authUser.getIdToken(true);
+    const idToken = await authUser.getIdToken();
     const res = await fetch('/api/promo/redeem-bonus', {
       method: 'POST',
       headers: {
@@ -7569,7 +7700,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const nodeId = makeId('bnode');
-    const boosterBrandSnapshot = (bCfg.brandName || 'ATXBooster').trim().slice(0, 60);
+    const boosterBrandSnapshot = (bCfg.brandName || 'ATXBooster').trim().slice(0, 60) || 'ATXBooster';
+
+    let capturedUplineChain: string[] = [];
+    let capturedRefHandle = '';
+    let capturedBuyerName = (userProfile.fullName || 'Vault Client').trim().slice(0, 120) || 'Vault Client';
 
     try {
       await runTransaction(db, async (tx) => {
@@ -7578,61 +7713,60 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!userSnap.exists()) throw new Error('Profile missing.');
         const current = userSnap.data() as UserProfile;
 
+        const curUsd = Number(current.usdBalance || 0);
+        const curProfit = Number(current.profitBalance || 0);
+        const curTotalInvested = Number(current.totalInvested || 0);
+
         let deductDeposit = 0;
         let deductIncome = 0;
         if (fundingSource === 'deposit_wallet') {
-          if (current.usdBalance < tier.capital) throw new Error('Insufficient Deposit Wallet balance.');
+          if (curUsd < tier.capital) throw new Error('Insufficient Deposit Wallet balance.');
           deductDeposit = tier.capital;
         } else if (fundingSource === 'income_wallet') {
-          if (current.profitBalance < tier.capital) throw new Error('Insufficient Income Wallet balance.');
+          if (curProfit < tier.capital) throw new Error('Insufficient Income Wallet balance.');
           deductIncome = tier.capital;
         } else {
-          if (current.usdBalance + current.profitBalance < tier.capital) {
+          if (curUsd + curProfit < tier.capital) {
             throw new Error('Insufficient combined wallet balance.');
           }
-          deductDeposit = Number(Math.min(current.usdBalance, tier.capital).toFixed(2));
+          deductDeposit = Number(Math.min(curUsd, tier.capital).toFixed(2));
           deductIncome = Number((tier.capital - deductDeposit).toFixed(2));
         }
 
-        const uplines: { uid: string; level: number; rate: number; snapData: UserProfile }[] = [];
-        const rates = [platformConfig.mlmRates.level1, platformConfig.mlmRates.level2, platformConfig.mlmRates.level3];
-        for (let i = 0; i < Math.min(3, (current.uplineChain || []).length); i++) {
-          const upUid = current.uplineChain[i];
-          const rate = rates[i] || 0;
-          if (!upUid || rate <= 0) continue;
-          const upSnap = await tx.get(doc(db, 'users', upUid));
-          if (upSnap.exists()) {
-            uplines.push({ uid: upUid, level: i + 1, rate, snapData: upSnap.data() as UserProfile });
-          }
-        }
+        capturedUplineChain = Array.isArray(current.uplineChain) ? current.uplineChain : [];
+        capturedRefHandle = (current.referredByHandle || '').trim();
+        capturedBuyerName = (current.fullName || userProfile.fullName || 'Vault Client').trim().slice(0, 120) || 'Vault Client';
 
-        const refSnapshots = [];
-        for (const u of uplines) {
-          const refLinkRef = doc(db, 'referrals', `${authUser.uid}_L${u.level}`);
-          const rSnap = await tx.get(refLinkRef);
-          if (rSnap.exists()) {
-            refSnapshots.push({ ref: refLinkRef, data: rSnap.data() as ReferralLinkRecord });
-          }
-        }
+        const safeTierName = String(tier.name || 'Booster Node').trim().slice(0, 80) || 'Booster Node';
+        const safePowerLabel = String(tier.boostPowerLabel || '1.00 TH/u').trim().slice(0, 40) || '1.00 TH/u';
+        const safeDailyPercent = Math.min(50, Math.max(0.01, Number(tier.dailyPercent) || 1));
+        const safeProfitDays = Math.min(1000, Math.max(1, Number(tier.profitDays || platformConfig.totalProfitDays || 200)));
+        const safeLockDays = Math.min(1000, Math.max(0, Number(tier.capitalLockDays ?? 70)));
+        const safeMinClaimDays = resolveMinClaimDays({
+          packageId: tier.id,
+          minClaimDays: tier.minClaimDays,
+          boosterTiers: bCfg.tiers,
+        });
 
         tx.update(userRef, {
-          usdBalance: Number(Math.max(0, current.usdBalance - deductDeposit).toFixed(2)),
-          profitBalance: Number(Math.max(0, current.profitBalance - deductIncome).toFixed(2)),
-          totalInvested: Number((current.totalInvested + tier.capital).toFixed(2)),
+          usdBalance: Number(Math.max(0, curUsd - deductDeposit).toFixed(2)),
+          profitBalance: Number(Math.max(0, curProfit - deductIncome).toFixed(2)),
+          totalInvested: Number((curTotalInvested + tier.capital).toFixed(2)),
           updatedAt: serverTimestamp(),
         });
 
         tx.set(doc(db, 'boosterNodes', nodeId), {
           uid: authUser.uid,
-          userName: current.fullName.slice(0, 120),
+          userName: capturedBuyerName,
           tierId: sanitizeRuleId(tier.id, 'spark_core'),
-          tierName: tier.name.slice(0, 80),
+          tierName: safeTierName,
           boosterBrandSnapshot,
-          capital: tier.capital,
-          dailyPercent: tier.dailyPercent,
-          boostPowerLabel: tier.boostPowerLabel.slice(0, 40),
-          totalProfitDays: tier.profitDays || platformConfig.totalProfitDays || 200,
-          capitalLockDays: tier.capitalLockDays || 70,
+          capital: Number(tier.capital),
+          dailyPercent: safeDailyPercent,
+          boostPowerLabel: safePowerLabel,
+          totalProfitDays: safeProfitDays,
+          capitalLockDays: safeLockDays,
+          minClaimDays: safeMinClaimDays,
           turboMode: Boolean(turboMode),
           claimedProfit: 0,
           status: 'active',
@@ -7640,97 +7774,139 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-
-        const mentorCfg = platformConfig.mentorConfig || DEFAULT_PLATFORM_CONFIG.mentorConfig;
-        for (const u of uplines) {
-          const refCommUsd = Number(((tier.capital * u.rate) / 100).toFixed(2));
-          const isLevel1Mentor =
-            u.level === 1 &&
-            Boolean(u.snapData.isMentor) &&
-            Boolean(mentorCfg.enabled) &&
-            Number(mentorCfg.mentorCommissionPercent) > 0;
-          const mentorBonusUsd = isLevel1Mentor
-            ? Number(((tier.capital * mentorCfg.mentorCommissionPercent) / 100).toFixed(2))
-            : 0;
-          const totalCredit = Number((refCommUsd + mentorBonusUsd).toFixed(2));
-          const addedVolume = u.level === 1 ? tier.capital : 0;
-
-          if (totalCredit > 0 || addedVolume > 0) {
-            tx.update(doc(db, 'users', u.uid), {
-              profitBalance: Number((u.snapData.profitBalance + totalCredit).toFixed(2)),
-              mentorBroughtVolume: Number(((u.snapData.mentorBroughtVolume || 0) + addedVolume).toFixed(2)),
-              updatedAt: serverTimestamp(),
-            });
-          }
-
-          if (refCommUsd > 0) {
-            tx.set(doc(db, 'mlmCommissions', makeId(`mlmB${u.level}`)), {
-              beneficiaryUid: u.uid,
-              fromUid: authUser.uid,
-              fromName: current.fullName,
-              level: u.level,
-              commissionType: 'referral',
-              investmentAmount: tier.capital,
-              ratePercent: u.rate,
-              commissionUsd: refCommUsd,
-              createdAt: serverTimestamp(),
-            });
-          }
-
-          if (mentorBonusUsd > 0) {
-            tx.set(doc(db, 'mlmCommissions', makeId('mentorB')), {
-              beneficiaryUid: u.uid,
-              fromUid: authUser.uid,
-              fromName: current.fullName,
-              level: 1,
-              commissionType: 'mentor',
-              investmentAmount: tier.capital,
-              ratePercent: mentorCfg.mentorCommissionPercent,
-              commissionUsd: mentorBonusUsd,
-              createdAt: serverTimestamp(),
-            });
-          }
-        }
-
-        for (const r of refSnapshots) {
-          tx.update(r.ref, {
-            totalInvestedUsd: Number(((r.data.totalInvestedUsd || 0) + tier.capital).toFixed(2)),
-            updatedAt: serverTimestamp(),
-          });
-        }
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `boosterNodes/${nodeId}`);
       throw err;
     }
+
+    // Settle upline MLM commissions & referral volume independently so an unreachable/legacy upline
+    // document can never roll back the buyer's confirmed booster node activation.
+    const rates = [platformConfig.mlmRates.level1, platformConfig.mlmRates.level2, platformConfig.mlmRates.level3];
+    const uplines: { uid: string; level: number; rate: number }[] = [];
+    for (let i = 0; i < Math.min(3, capturedUplineChain.length); i++) {
+      const upUid = capturedUplineChain[i];
+      const rate = rates[i] || 0;
+      if (!upUid || upUid === authUser.uid || !/^[a-zA-Z0-9_-]+$/.test(upUid)) continue;
+      if (rate <= 0 && i > 0) continue;
+      uplines.push({ uid: upUid, level: i + 1, rate });
+    }
+
+    if (uplines.length > 0) {
+      let level1IsMentor = false;
+      if (capturedRefHandle && /^[a-zA-Z0-9_-]{1,32}$/.test(capturedRefHandle)) {
+        try {
+          const refHandleSnap = await getDoc(doc(db, 'handles', capturedRefHandle));
+          if (refHandleSnap.exists()) {
+            level1IsMentor = Boolean((refHandleSnap.data() as { isMentor?: boolean }).isMentor);
+          }
+        } catch {
+          // Ignore optional mentor flag lookup failure
+        }
+      }
+
+      const mentorCfg = platformConfig.mentorConfig || DEFAULT_PLATFORM_CONFIG.mentorConfig;
+      for (const u of uplines) {
+        const refCommUsd = u.rate > 0 ? Number(((tier.capital * u.rate) / 100).toFixed(2)) : 0;
+        const isLevel1Mentor =
+          u.level === 1 &&
+          level1IsMentor &&
+          Boolean(mentorCfg.enabled) &&
+          Number(mentorCfg.mentorCommissionPercent) > 0;
+        const mentorBonusUsd = isLevel1Mentor
+          ? Number(((tier.capital * mentorCfg.mentorCommissionPercent) / 100).toFixed(2))
+          : 0;
+        const totalCredit = Number((refCommUsd + mentorBonusUsd).toFixed(2));
+        const addedVolume = u.level === 1 ? tier.capital : 0;
+
+        if (totalCredit > 0 || addedVolume > 0) {
+          try {
+            const uplinePatch: Record<string, unknown> = {
+              updatedAt: serverTimestamp(),
+            };
+            if (totalCredit > 0) {
+              uplinePatch.profitBalance = increment(totalCredit);
+            }
+            if (addedVolume > 0) {
+              uplinePatch.mentorBroughtVolume = increment(addedVolume);
+            }
+            await updateDoc(doc(db, 'users', u.uid), uplinePatch);
+          } catch (uplineErr) {
+            console.warn(`Skipped upline booster commission credit for ${u.uid}:`, uplineErr);
+          }
+        }
+
+        if (refCommUsd > 0) {
+          try {
+            await setDoc(doc(db, 'mlmCommissions', makeId(`mlmB${u.level}`)), {
+              beneficiaryUid: u.uid,
+              fromUid: authUser.uid,
+              fromName: capturedBuyerName,
+              level: u.level,
+              commissionType: 'referral',
+              investmentAmount: tier.capital,
+              ratePercent: Math.min(50, u.rate),
+              commissionUsd: refCommUsd,
+              createdAt: serverTimestamp(),
+            });
+          } catch (commErr) {
+            console.warn(`Skipped booster MLM ledger entry for ${u.uid}:`, commErr);
+          }
+        }
+
+        if (mentorBonusUsd > 0) {
+          try {
+            await setDoc(doc(db, 'mlmCommissions', makeId('mentorB')), {
+              beneficiaryUid: u.uid,
+              fromUid: authUser.uid,
+              fromName: capturedBuyerName,
+              level: 1,
+              commissionType: 'mentor',
+              investmentAmount: tier.capital,
+              ratePercent: Math.min(50, Number(mentorCfg.mentorCommissionPercent) || 1),
+              commissionUsd: mentorBonusUsd,
+              createdAt: serverTimestamp(),
+            });
+          } catch (mentorErr) {
+            console.warn(`Skipped booster Mentor commission entry for ${u.uid}:`, mentorErr);
+          }
+        }
+
+        try {
+          const refLinkRef = doc(db, 'referrals', `${authUser.uid}_L${u.level}`);
+          const rSnap = await getDoc(refLinkRef);
+          if (rSnap.exists()) {
+            const rData = rSnap.data() as ReferralLinkRecord;
+            await updateDoc(refLinkRef, {
+              totalInvestedUsd: Number(((rData.totalInvestedUsd || 0) + tier.capital).toFixed(2)),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (refErr) {
+          console.warn(`Skipped booster referral volume update for L${u.level}:`, refErr);
+        }
+      }
+    }
   };
 
   const claimBoosterProfit = async (node: BoosterNode): Promise<number> => {
     if (!authUser || !userProfile) throw new Error('Authentication required.');
+    if (userProfile.suspended) {
+      throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact compliance support.'}`);
+    }
     assertKycPolicyAllowed('claims', userProfile);
 
-    const metrics = computeInvestmentMetrics(
-      {
-        id: node.id,
-        uid: node.uid,
-        packageNumber: 1,
-        packageId: node.tierId,
-        packageName: node.tierName,
-        capital: node.capital,
-        dailyPercent: node.dailyPercent,
-        aiMode: node.boostPowerLabel,
-        totalProfitDays: node.totalProfitDays,
-        capitalLockDays: node.capitalLockDays,
-        isMentorGifted: false,
-        claimedProfit: node.claimedProfit,
-        status: node.status,
-        startedAtMs: node.startedAtMs,
-      },
-      platformConfig.globalPaused
-    );
-
-    if (metrics.unclaimedProfit < 0.01) {
-      throw new Error('No weekday rewards ready to claim yet. Settlements accrue Monday–Friday.');
+    const preCheck = evaluateProfitClaimEligibility({
+      investment: boosterNodeToInvestment(node),
+      globalPaused: platformConfig.globalPaused,
+      hasPurchasedPackage: true,
+      packages: platformConfig.packages,
+      boosterTiers: platformConfig.boosterConfig?.tiers,
+    });
+    if (!preCheck.eligible) {
+      throw new Error(
+        preCheck.reason || 'No weekday rewards ready to claim yet. Settlements accrue Monday–Friday.'
+      );
     }
 
     let claimedNow = 0;
@@ -7741,34 +7917,23 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const [userSnap, nodeSnap] = await Promise.all([tx.get(userRef), tx.get(nodeRef)]);
         if (!userSnap.exists() || !nodeSnap.exists()) throw new Error('Booster record missing.');
         const curUser = userSnap.data() as UserProfile;
-        const curNode = nodeSnap.data() as BoosterNode;
+        const curNode = { id: node.id, ...(nodeSnap.data() as Omit<BoosterNode, 'id'>) } as BoosterNode;
 
-        const freshMetrics = computeInvestmentMetrics(
-          {
-            id: node.id,
-            uid: curNode.uid,
-            packageNumber: 1,
-            packageId: curNode.tierId,
-            packageName: curNode.tierName,
-            capital: curNode.capital,
-            dailyPercent: curNode.dailyPercent,
-            aiMode: curNode.boostPowerLabel,
-            totalProfitDays: curNode.totalProfitDays,
-            capitalLockDays: curNode.capitalLockDays,
-            isMentorGifted: false,
-            claimedProfit: curNode.claimedProfit,
-            status: curNode.status,
-            startedAtMs: curNode.startedAtMs,
-          },
-          platformConfig.globalPaused
-        );
+        const txCheck = evaluateProfitClaimEligibility({
+          investment: boosterNodeToInvestment(curNode),
+          globalPaused: platformConfig.globalPaused,
+          hasPurchasedPackage: true,
+          packages: platformConfig.packages,
+          boosterTiers: platformConfig.boosterConfig?.tiers,
+        });
+        if (!txCheck.eligible || txCheck.claimableAmount < 0.01) {
+          throw new Error(txCheck.reason || 'No accrued weekday profit available.');
+        }
 
-        claimedNow = Number(freshMetrics.unclaimedProfit.toFixed(2));
-        if (claimedNow < 0.01) throw new Error('No accrued weekday profit available.');
-
+        claimedNow = Number(txCheck.claimableAmount.toFixed(2));
         const nextClaimed = Number((curNode.claimedProfit + claimedNow).toFixed(2));
         const nextStatus: BoosterNode['status'] =
-          freshMetrics.completedProfitDays >= curNode.totalProfitDays ? 'completed' : 'active';
+          txCheck.metrics.completedProfitDays >= curNode.totalProfitDays ? 'completed' : 'active';
 
         tx.update(nodeRef, {
           claimedProfit: nextClaimed,

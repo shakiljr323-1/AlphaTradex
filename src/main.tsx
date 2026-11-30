@@ -8,9 +8,11 @@ const isExtensionError = (source?: string, message?: string): boolean => {
   const src = String(source || '');
   const msg = String(message || '');
   return (
-    src.startsWith('chrome-extension://') ||
-    src.startsWith('moz-extension://') ||
-    src.startsWith('safari-web-extension://') ||
+    src.includes('chrome-extension://') ||
+    src.includes('moz-extension://') ||
+    src.includes('safari-web-extension://') ||
+    msg.includes('chrome-extension://') ||
+    msg.includes('chrome.runtime.sendMessage') ||
     msg.includes('Could not establish connection. Receiving end does not exist')
   );
 };
