@@ -963,7 +963,7 @@ export async function downloadAccountStatementPdf(params: {
     doc.text(`Page ${p} of ${totalPages}`, pageW - marginX, pageH - 22, { align: 'right' });
   }
 
-  const safeCompany = companyName.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'AlphaTradex';
+  const safeCompany = companyName.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Alphatrdx.com';
   const fileTag = summary.periodKey === 'ALL' ? `AllTime-${new Date().toISOString().slice(0, 10)}` : summary.periodKey;
   const fileName = `${safeCompany}-Monthly-Statement-${fileTag}.pdf`;
   doc.save(fileName);

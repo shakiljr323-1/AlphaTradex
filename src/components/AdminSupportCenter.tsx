@@ -37,7 +37,7 @@ import {
 } from '../types/platform';
 
 const ADMIN_QUICK_REPLIES = [
-  'Hello! Thank you for contacting Alphatradex Support. How can I assist you today?',
+  'Hello! Thank you for contacting Alphatrdx.com Support. How can I assist you today?',
   'Your crypto deposit has been verified and credited to your Deposit Wallet.',
   'Your KYC identity and phone verification have been approved.',
   'Your withdrawal payout has been processed. Please check the TXID note in your wallet history.',
@@ -482,7 +482,7 @@ export const AdminSupportCenter: React.FC<AdminSupportCenterProps> = ({
                       type="button"
                       onClick={() =>
                         requestGoogleChatPost(
-                          `[Alphatradex Live Chat Summary]\nClient: ${activeThread.userName} (${activeThread.userHandle} / ${activeThread.userEmail})\nStatus: ${activeThread.status}\nLatest Message: ${activeThread.lastMessage}`
+                          `[Alphatrdx.com Live Chat Summary]\nClient: ${activeThread.userName} (${activeThread.userHandle} / ${activeThread.userEmail})\nStatus: ${activeThread.status}\nLatest Message: ${activeThread.lastMessage}`
                         )
                       }
                       className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold"
@@ -784,7 +784,7 @@ export const AdminSupportCenter: React.FC<AdminSupportCenterProps> = ({
             .replace(/\{\{referenceId\}\}/g, 'TX9984210')
             .replace(/\{\{referenceLine\}\}/g, ' · Ref: TX9984210')
             .replace(/\{\{sla\}\}/g, autoDraft.slaHigh || 'Within 6 hours')
-            .replace(/\{\{companyName\}\}/g, platformConfig.companyName || 'Alphatradex');
+            .replace(/\{\{companyName\}\}/g, platformConfig.companyName || 'Alphatrdx.com');
 
         return (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -905,7 +905,7 @@ export const AdminSupportCenter: React.FC<AdminSupportCenterProps> = ({
                 </div>
                 <textarea
                   rows={7}
-                  maxLength={2000}
+                  maxLength={5000}
                   value={autoDraft.bodyTemplate}
                   onChange={(e) =>
                     setAutoDraft((prev) => ({ ...prev, bodyTemplate: e.target.value }))

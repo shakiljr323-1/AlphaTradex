@@ -187,7 +187,7 @@ export const UserRewardsMissionsPanel: React.FC<UserRewardsMissionsPanelProps> =
               Daily Check-In Streak &amp; Platform Missions
             </h2>
             <p className="text-xs text-slate-300 max-w-xl">
-              Check in every day to build your streak, unlock official AlphaTradex profile badges,
+              Check in every day to build your streak, unlock official Alphatrdx.com profile badges,
               and earn XP points toward your account rank tier.
             </p>
           </div>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1325" />
+      <stop offset="100%" stop-color="#050914" />
+    </linearGradient>
+    <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="trendGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <path d="M256 44L440 150V362L256 468L72 362V150L256 44Z" fill="url(#goldRim)" />
+  <path d="M256 68L418 161.5V350.5L256 444L94 350.5V161.5L256 68Z" fill="#080E1E" />
+  <rect x="180" y="272" width="32" height="58" rx="8" fill="#10B981" />
+  <rect x="240" y="224" width="32" height="82" rx="8" fill="#10B981" />
+  <rect x="300" y="176" width="32" height="90" rx="8" fill="#FBBF24" />
+  <path d="M256 116L362 360H314L291 304H221L198 360H150L256 116ZM256 184L233 262H279L256 184Z" fill="url(#goldRim)" />
+  <path d="M144 304L232 240L272 264L374 146" stroke="url(#trendGrad)" stroke-width="18" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

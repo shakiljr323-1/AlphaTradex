@@ -266,7 +266,55 @@ export interface PlatformConfig {
   boosterBrandName?: string;
   boosterConfig?: BoosterConfig;
   roadmapConfig?: RoadmapConfig;
+  exchangerConfig?: ExchangerConfig;
+  liveOverrides?: LiveContentOverrides;
   updatedAt?: unknown;
+}
+
+export type LiveEditableConfigField =
+  | 'companyName'
+  | 'companyTagline'
+  | 'companyDescription'
+  | 'companyGoal'
+  | 'riskDisclosure'
+  | 'boosterBrandName'
+  | 'brandLogoUrl';
+
+export interface LiveContentOverrides {
+  text: Record<string, string>;
+  images: Record<string, string>;
+  brandLogoUrl?: string;
+  brandSubtitle?: string;
+  updatedAtIso?: string;
+}
+
+export type ExchangerCategoryId = 'e-wallets' | 'crypto' | 'gift-cards' | 'instant-payouts';
+export type ExchangerStatusMode = 'soon' | 'live' | 'maintenance';
+
+export interface ExchangerAssetOverride {
+  usdRate: number;
+  feePercent: number;
+  minUsd: number;
+  maxUsd: number;
+  enabled: boolean;
+  settlementWindow?: string;
+}
+
+export interface ExchangerConfig {
+  status: ExchangerStatusMode;
+  showNavBadge: boolean;
+  customNavBadgeText: string;
+  globalFeePercent: number;
+  waitlistEnabled: boolean;
+  maintenanceMessage?: string;
+  assets: Record<string, ExchangerAssetOverride>;
+}
+
+export interface ExchangerWaitlistEntry {
+  email: string;
+  preferredCategory: string;
+  preferredPair: string;
+  registeredAtIso: string;
 }
 
 export type PlatformConfigSectionId =
@@ -277,7 +325,8 @@ export type PlatformConfigSectionId =
   | 'trading'
   | 'boosters'
   | 'launchpad'
-  | 'roadmap';
+  | 'roadmap'
+  | 'exchanger';
 
 export type MemeLaunchpadChain = 'BSC' | 'Solana';
 export type MemeLaunchpadStatus = 'live' | 'upcoming' | 'graduated' | 'delisted';
@@ -816,10 +865,18 @@ export interface UserProfile {
   whitelistStrictMode?: boolean;
   whitelist24hLockEnabled?: boolean;
   autoCompoundConfig?: AutoCompoundConfig;
+  twoFactorEnabled?: boolean;
+  twoFactorRequireForWithdrawals?: boolean;
+  twoFactorRequireForSensitiveChanges?: boolean;
+  twoFactorEnrolledAtMs?: number;
+  twoFactorBackupCodesRemaining?: number;
   suspended?: boolean;
   suspensionReason?: string;
   usdBalance: number;
   profitBalance: number;
+  tradingBalance?: number;
+  ultraProAccountActive?: boolean;
+  ultraProActivatedAtMs?: number;
   totalInvested: number;
   totalWithdrawn: number;
   isMentor: boolean;
@@ -993,13 +1050,20 @@ export interface P2PTransfer {
   createdAt?: unknown;
 }
 
+export type WalletTransferDirection =
+  | 'income_to_deposit'
+  | 'deposit_to_trading'
+  | 'trading_to_deposit'
+  | 'trading_to_income'
+  | 'ultra_pro_activation';
+
 export interface WalletTransfer {
   id: string;
   uid: string;
   userName: string;
-  direction: 'income_to_deposit';
-  fromWallet: 'Income Wallet';
-  toWallet: 'Deposit Wallet';
+  direction: WalletTransferDirection;
+  fromWallet: 'Income Wallet' | 'Deposit Wallet' | 'Trading Wallet';
+  toWallet: 'Deposit Wallet' | 'Trading Wallet' | 'Income Wallet' | 'Ultra Pro Account';
   amountUsd: number;
   note: string;
   status: 'approved';
@@ -1194,7 +1258,8 @@ export interface SupportTicket {
 export type UserNotificationType =
   | 'ticket_received'
   | 'ticket_status_update'
-  | 'support_reply';
+  | 'support_reply'
+  | 'deposit_gift';
 
 export interface UserNotification {
   id: string;
@@ -1235,6 +1300,8 @@ export type NavSection =
   | 'home'
   | 'how-it-works'
   | 'plans'
+  | 'exchanger'
+  | 'virtual-cards'
   | 'meme-launchpad'
   | 'booster'
   | 'roadmap'

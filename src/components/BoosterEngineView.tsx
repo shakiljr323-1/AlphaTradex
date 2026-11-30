@@ -19,11 +19,13 @@ import { usePlatform } from '../context/PlatformContext';
 import { BoosterNode, BoosterTierConfig, PackageFundingSource } from '../types/platform';
 import { computeInvestmentMetrics } from '../utils/investmentMath';
 import { BoosterWalkthroughMotion } from './BoosterWalkthroughMotion';
+import { InstitutionalBitcoinMining3D } from './InstitutionalBitcoinMining3D';
 
 interface BoosterEngineViewProps {
   compactPreview?: boolean;
   onOpenFullPage?: () => void;
   onRequireAuth?: () => void;
+  onAccessMiningPortal?: () => void;
 }
 
 const ACCENT_RING: Record<
@@ -60,6 +62,7 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
   compactPreview = false,
   onOpenFullPage,
   onRequireAuth,
+  onAccessMiningPortal,
 }) => {
   const {
     authUser,
@@ -229,13 +232,28 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
 
   return (
     <section className="space-y-6">
+      {/* Luxury 3D Institutional Bitcoin & ATX Combined Mining Showcase */}
+      <InstitutionalBitcoinMining3D
+        boosterName={boosterName}
+        turboMode={turboMode}
+        onAccessMiningPortal={() => {
+          if (onAccessMiningPortal) {
+            onAccessMiningPortal();
+          } else if (onOpenFullPage) {
+            onOpenFullPage();
+          } else {
+            onRequireAuth?.();
+          }
+        }}
+      />
+
       {/* Main 360° Booster Core Visualizer & Telemetry Console */}
       <div className="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-5 sm:p-7 overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-800/80">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
               <Cpu className="h-3.5 w-3.5" />
-              <span>AlphaTradex Proprietary Compute Engine · alphatradex.pro</span>
+              <span>Alphatrdx.com Dual-Hash Compute · BTC + ATX Combined Mining</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
               {boosterName} 360° Core Matrix

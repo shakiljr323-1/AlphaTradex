@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   Award,
   Bot,
@@ -9,7 +10,9 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  Compass,
   Copy,
+  Cpu,
   CreditCard,
   ExternalLink,
   Eye,
@@ -19,7 +22,10 @@ import {
   IdCard,
   Layers,
   Lock,
+  Newspaper,
   Phone,
+  PlayCircle,
+  Rocket,
   Shield,
   ShieldCheck,
   Star,
@@ -35,13 +41,13 @@ import {
   normalizeRemainingPhoneDigits,
   validateCountryPhoneNumber,
 } from '../constants/countries';
+import { resolveExchangerNavBadge } from '../constants/exchangerAssets';
 import { confirmFirebasePhoneOtp, sendFirebasePhoneOtp } from '../lib/firebase';
 import { IdType, NavSection } from '../types/platform';
 import { compressImageToDataUrl, isWeekendDate } from '../utils/investmentMath';
 import { AlphatradexCoinHub, BannerAdSlot } from './AlphatradexCoinHub';
 import { ForexMarketView } from './ForexMarketView';
 import { ForexNewsHub } from './ForexNewsHub';
-import { HomepageMarketNewsModule } from './HomepageMarketNewsModule';
 import { HomepageFaqAccordion } from './HomepageFaqAccordion';
 import { HowItWorksGuideModule } from './HowItWorksGuideModule';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
@@ -50,6 +56,9 @@ import { MemeLaunchpadView } from './MemeLaunchpadView';
 import { BoosterEngineView } from './BoosterEngineView';
 import { BoosterWalkthroughMotion } from './BoosterWalkthroughMotion';
 import { PlatformRoadmapView } from './PlatformRoadmapView';
+import { CorporateRoadmapSection } from './CorporateRoadmapSection';
+import { MultiCurrencyExchangerView } from './MultiCurrencyExchangerView';
+import { VirtualCardsEcosystemSection } from './VirtualCardsEcosystemSection';
 
 interface FrontPageProps {
   activeSection: NavSection;
@@ -1595,297 +1604,366 @@ export const FrontPage: React.FC<FrontPageProps> = ({
         }}
       />
 
-      {/* 1. DEDICATED HOME / OVERVIEW PAGE */}
-      {activeSection === 'home' && (
-        <div className="space-y-8">
-          <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              <div className="lg:col-span-6 space-y-4">
-                <div className="space-y-3.5">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-amber-400">
-                    <span>Sovereign Multi-Asset Custody</span>
+      {/* 1. COMPACT HOME / OVERVIEW HUB (Full details open on each dedicated page) */}
+      {activeSection === 'home' && (() => {
+        const exchangerBadge = resolveExchangerNavBadge(platformConfig.exchangerConfig);
+        const boosterLabel =
+          platformConfig.boosterBrandName?.trim() ||
+          platformConfig.boosterConfig?.brandName?.trim() ||
+          'ATXBooster';
+
+        const hubLinks: {
+          id: NavSection;
+          tag: string;
+          title: string;
+          summary: string;
+          badge?: string;
+          locked?: boolean;
+          accent: 'amber' | 'emerald' | 'sky';
+          Icon: React.ComponentType<{ className?: string }>;
+        }[] = [
+          {
+            id: 'exchanger',
+            tag: 'DIGITAL XCHANGE',
+            title: 'Multi-Currency Exchanger',
+            summary: 'E-Wallets (Skrill, PayPal, Wise), Crypto, Gift Cards & instant payouts.',
+            badge: exchangerBadge.text || undefined,
+            accent: 'amber',
+            Icon: ArrowLeftRight,
+          },
+          {
+            id: 'meme-launchpad',
+            tag: 'BSC · SOLANA',
+            title: 'Meme Coin Launchpad',
+            summary: 'Audited fair-launch bonding curves, locked liquidity & token creator.',
+            accent: 'emerald',
+            Icon: Rocket,
+          },
+          {
+            id: 'booster',
+            tag: 'BTC + ATX DUAL MINING',
+            title: `${boosterLabel} Engine`,
+            summary: '3D Institutional ASIC rig with BTC & ATX combined mining, 200-day yield & walkthrough.',
+            accent: 'amber',
+            Icon: Cpu,
+          },
+          {
+            id: 'ai-trading',
+            tag: 'ALGORITHMIC DESK',
+            title: 'AI Trading Desk',
+            summary: 'Automated Monday–Friday quantitative strategies with weekend preservation.',
+            locked: !authUser,
+            accent: 'emerald',
+            Icon: Bot,
+          },
+          {
+            id: 'forex',
+            tag: 'WEBTERMINAL',
+            title: 'Forex & Copy Trade',
+            summary: 'Live FX terminal, 3 institutional tiers & verified master copy strategies.',
+            locked: !authUser,
+            accent: 'sky',
+            Icon: Globe,
+          },
+          {
+            id: 'pump-fun',
+            tag: 'MINING & LIQUIDITY',
+            title: `${platformConfig.pumpFunToken.name} ($${platformConfig.pumpFunToken.ticker})`,
+            summary: '3D Quantum ASIC mining rig, tap-to-mine & Pump.fun Solana pool.',
+            locked: !authUser,
+            accent: 'amber',
+            Icon: TrendingUp,
+          },
+          {
+            id: 'mentor-referral',
+            tag: 'L1–L3 COMMISSIONS',
+            title: 'Referrals & Mentor Desk',
+            summary: `Instant ${platformConfig.mlmRates.level1}% / ${platformConfig.mlmRates.level2}% / ${platformConfig.mlmRates.level3}% referral payouts & mentor rewards.`,
+            accent: 'emerald',
+            Icon: Users,
+          },
+          {
+            id: 'forex-news',
+            tag: 'LIVE MARKET WIRE',
+            title: 'Forex & Crypto News',
+            summary: 'Real-time macro headlines, sentiment signals & market trend briefings.',
+            accent: 'sky',
+            Icon: Newspaper,
+          },
+        ];
+
+        return (
+          <div className="space-y-6">
+            {/* Compact Hero Card */}
+            <div className="bg-[#0B111E]/80 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="lg:col-span-6 space-y-4">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-amber-400">
+                    <span>Hybrid Assets</span>
                     <span aria-hidden="true">·</span>
-                    <span>Algorithmic Execution</span>
+                    <span>Live Trading &amp; Xchange</span>
                     <span aria-hidden="true">·</span>
                     <span className={isWeekend ? 'text-amber-300' : 'text-emerald-400'}>
-                      {isWeekend ? 'Weekend Rest (Sat–Sun)' : 'Mon–Fri Markets Open'}
+                      {isWeekend ? 'Weekend Rest' : 'Mon–Fri Open'}
                     </span>
                   </div>
-                  <div className="space-y-1">
-                    <div className="font-editorial italic text-xl sm:text-2xl text-amber-200/90 tracking-wide">
-                      Precision Wealth &amp; Quantitative Vault Architecture
-                    </div>
-                    <h1 className="font-display font-extrabold text-gold-gradient text-4xl sm:text-5xl tracking-tight leading-[1.08]">
+
+                  <div className="space-y-2">
+                    <h1
+                      data-edit-config="companyName"
+                      data-edit-label="Hero Brand Name"
+                      className="font-display font-extrabold text-gold-gradient text-3xl sm:text-5xl tracking-tight leading-[1.08]"
+                    >
                       {platformConfig.companyName}
                     </h1>
+                    <h2
+                      data-edit-config="companyTagline"
+                      data-edit-label="Hero Tagline"
+                      className="font-display font-bold text-white text-base sm:text-lg lg:text-xl leading-snug tracking-tight border-l-2 border-amber-400 pl-3 py-0.5"
+                    >
+                      {platformConfig.companyTagline}
+                    </h2>
                   </div>
-                  <p className="text-slate-100 text-base sm:text-lg font-medium leading-relaxed max-w-2xl">
-                    {platformConfig.companyTagline}
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed max-w-2xl">
+
+                  <p
+                    data-edit-config="companyDescription"
+                    data-edit-label="Hero Description"
+                    className="text-xs sm:text-sm text-slate-300/90 leading-relaxed max-w-xl line-clamp-2"
+                  >
                     {platformConfig.companyDescription}
                   </p>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onSelectSection('plans')}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-sm font-bold shadow-lg shadow-amber-950/30 transition-colors inline-flex items-center gap-2"
+                    >
+                      <span>View Plans</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectSection('exchanger')}
+                      className="px-4 py-2.5 rounded-xl border border-amber-500/35 bg-slate-900/85 hover:border-amber-400/70 text-amber-100 hover:text-white text-sm font-semibold transition-colors inline-flex items-center gap-2"
+                    >
+                      <ArrowLeftRight className="w-4 h-4 text-amber-400" />
+                      <span>Exchanger</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        authUser && onOpenDashboard
+                          ? onOpenDashboard('dashboard')
+                          : onOpenAuth('signup')
+                      }
+                      className="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900/70 hover:border-emerald-400/60 text-slate-200 hover:text-white text-sm font-semibold transition-colors"
+                    >
+                      {authUser ? 'Open Vault' : 'Create Account'}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onSelectSection('plans')}
-                    className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-sm font-bold shadow-lg shadow-amber-950/30 transition-colors inline-flex items-center gap-2"
-                  >
-                    <span>Explore Investment Plans</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectSection('forex')}
-                    className="px-4 py-3 rounded-xl border border-amber-500/35 bg-slate-900/85 hover:border-amber-400/70 text-amber-100 hover:text-white text-sm font-semibold transition-colors inline-flex items-center gap-2"
-                  >
-                    <Globe className="w-4 h-4 text-amber-400" />
-                    <span>Forex WebTerminal &amp; Copy Trade</span>
-                    {!authUser && <Lock className="w-3.5 h-3.5 text-amber-400/90" />}
-                  </button>
+                <div className="lg:col-span-6">
+                  <AlphatradexLogo3D
+                    variant="hero"
+                    companyName={platformConfig.companyName}
+                    companyGoal={platformConfig.companyGoal}
+                    tokenTicker={platformConfig.pumpFunToken.ticker}
+                    onSelectFeature={onSelectSection}
+                  />
                 </div>
               </div>
 
-              <div className="lg:col-span-6">
-                <AlphatradexLogo3D
-                  variant="hero"
-                  companyName={platformConfig.companyName}
-                  companyGoal={platformConfig.companyGoal}
-                  tokenTicker={platformConfig.pumpFunToken.ticker}
-                  onSelectFeature={onSelectSection}
-                />
+              {/* Compact 4-Tier Quick Strip (Click to open full Plans page) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-slate-800/80">
+                {platformConfig.packages.map((pkg) => (
+                  <button
+                    key={pkg.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlanId(pkg.id);
+                      onSelectSection('plans');
+                    }}
+                    className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-amber-500/60 text-left flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-300 truncate">{pkg.name}</div>
+                      <div className="font-mono font-bold text-lg text-white tabular-nums">
+                        ${pkg.capital.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-xs font-mono font-semibold text-emerald-400 tabular-nums">
+                        {pkg.dailyPercent}%/day
+                      </div>
+                      <div className="text-[10px] text-slate-400">200 days →</div>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2">
-              {platformConfig.packages.map((pkg) => (
+            {/* Compact Platform Ecosystem Hub (Click any card for full page) */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <h2 className="font-display font-bold text-white text-base sm:text-lg">
+                  Explore Platform Modules
+                </h2>
+                <span className="text-xs text-slate-400">
+                  Select any desk to view full features &amp; live data
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {hubLinks.map(({ id, tag, title, summary, badge, locked, accent, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSelectSection(id)}
+                    className="group p-4 rounded-2xl bg-[#0B111E]/80 backdrop-blur-md border border-slate-800 hover:border-amber-400/55 text-left flex flex-col justify-between gap-3 transition-all shadow-lg"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[10px] font-mono font-semibold tracking-wider ${
+                            accent === 'emerald'
+                              ? 'text-emerald-400'
+                              : accent === 'sky'
+                              ? 'text-sky-400'
+                              : 'text-amber-400'
+                          }`}
+                        >
+                          {tag}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          {badge && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold text-amber-200 bg-amber-500/20 border border-amber-400/50">
+                              {badge}
+                            </span>
+                          )}
+                          {locked && <Lock className="w-3.5 h-3.5 text-amber-300/80" />}
+                          <Icon className="w-4 h-4 text-slate-400 group-hover:text-amber-300 transition-colors" />
+                        </span>
+                      </div>
+                      <div className="font-display font-bold text-white text-sm sm:text-base tracking-tight">
+                        {title}
+                      </div>
+                      <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                        {summary}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300/90 group-hover:text-amber-200 pt-1 border-t border-slate-800/80">
+                      <span>{locked ? 'Sign Up to Unlock' : 'Open Full Page'}</span>
+                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Quick Secondary Links: Roadmap & Guide/FAQ */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
-                  key={pkg.id}
                   type="button"
-                  onClick={() => {
-                    setSelectedPlanId(pkg.id);
-                    onSelectSection('plans');
-                  }}
-                  className="p-4 rounded-xl bg-slate-900/75 border border-slate-700/70 hover:border-amber-500/60 text-left space-y-1 transition-colors"
+                  onClick={() => onSelectSection('roadmap')}
+                  className="px-4 py-3 rounded-xl bg-[#0B111E]/75 border border-slate-800 hover:border-amber-400/50 flex items-center justify-between gap-3 text-left transition-colors"
                 >
-                  <div className="text-xs font-semibold text-slate-300">{pkg.name}</div>
-                  <div className="font-mono font-bold text-xl text-white tabular-nums">
-                    ${pkg.capital.toLocaleString()}
-                  </div>
-                  <div className="text-xs font-mono font-semibold text-emerald-400 tabular-nums">
-                    {pkg.dailyPercent}% / profit day
-                  </div>
-                  <div className="text-[11px] text-slate-400 truncate">{pkg.aiMode}</div>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Compass className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-display font-bold text-white">
+                        Canada Institutional Roadmap
+                      </span>
+                      <span className="block text-xs text-slate-400 truncate">
+                        Toronto governance, FINTRAC alignment, hydro mining &amp; Proof-of-Reserves
+                      </span>
+                    </span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
-              ))}
+
+                <button
+                  type="button"
+                  onClick={() => onSelectSection('how-it-works')}
+                  className="px-4 py-3 rounded-xl bg-[#0B111E]/75 border border-slate-800 hover:border-emerald-400/50 flex items-center justify-between gap-3 text-left transition-colors"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <PlayCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-display font-bold text-white">
+                        How It Works, Video Guide &amp; FAQ
+                      </span>
+                      <span className="block text-xs text-slate-400 truncate">
+                        Step-by-step onboarding, motion walkthrough &amp; answers
+                      </span>
+                    </span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Gemini-Powered Daily Crypto, AI Trading & Forex Market Trends Ticker & Module */}
-          <HomepageMarketNewsModule
-            onOpenForexNews={() => onSelectSection('forex-news')}
-          />
+            {/* Luxury ALPHATRDX Virtual Cards & Upcoming Ecosystem Showcase */}
+            <VirtualCardsEcosystemSection mode="section" onSelectSection={onSelectSection} />
 
-          {/* Dedicated Feature Navigation Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <button
-              type="button"
-              onClick={() => onSelectSection('ai-trading')}
-              className="p-5 rounded-2xl bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 hover:border-amber-500/60 text-left space-y-2 transition-colors shadow-xl"
-            >
-              <div className="flex items-center justify-between text-xs font-mono text-amber-400">
-                <span>ALGORITHMIC EXECUTION</span>
-                <span className="inline-flex items-center gap-1.5">
-                  {!authUser && <Lock className="w-3.5 h-3.5 text-amber-300" />}
-                  <Bot className="w-4 h-4" />
-                </span>
+            {/* Canadian-Institutional Corporate Roadmap (Canada-Headquartered Global Operations) */}
+            <CorporateRoadmapSection onSelectSection={onSelectSection} />
+
+            {/* Compact Trust Strip */}
+            <div className="bg-[#0B111E]/76 backdrop-blur-md border border-slate-800 rounded-2xl p-4 shadow-xl">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
+                  <Star className="w-4 h-4 text-emerald-400 fill-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-slate-400 truncate">Trustpilot</div>
+                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                      {platformConfig.trustpilotScore.toFixed(1)}/5★
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
+                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-slate-400 truncate">Norton Secured</div>
+                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                      {platformConfig.nortonScore.toFixed(1)}/5 TLS
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
+                  <Award className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-slate-400 truncate">ISO 27001</div>
+                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                      {platformConfig.isoScore.toFixed(1)}/5 Audit
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
+                  <Lock className="w-4 h-4 text-orange-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-slate-400 truncate">CertiK Web3</div>
+                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                      {platformConfig.certikScore.toFixed(1)}/5 Vault
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="font-display font-bold text-white text-lg tracking-tight">
-                Mon–Fri AI Trading Desk
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Dedicated 200-profit-day algorithmic execution running Monday to Friday with automatic Weekend Rest preservation.
+            </div>
+
+            <div className="bg-amber-950/45 backdrop-blur-md border border-amber-600/35 rounded-xl px-4 py-3 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <p
+                data-edit-config="riskDisclosure"
+                data-edit-label="Risk Disclosure"
+                className="text-[11px] text-amber-100/85 leading-relaxed"
+              >
+                {platformConfig.riskDisclosure}
               </p>
-              {!authUser && (
-                <div className="pt-1 text-[11px] font-mono font-semibold text-amber-300">
-                  Sign Up Required to Open →
-                </div>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelectSection('pump-fun')}
-              className="p-5 rounded-2xl bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 hover:border-amber-400/70 text-left space-y-2 transition-colors shadow-xl"
-            >
-              <div className="flex items-center justify-between text-xs font-mono text-amber-400">
-                <span>3D QUANTUM ASIC RIG</span>
-                <span className="inline-flex items-center gap-1.5">
-                  {!authUser && <Lock className="w-3.5 h-3.5 text-amber-300" />}
-                  <TrendingUp className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="font-display font-bold text-white text-lg tracking-tight">
-                {platformConfig.pumpFunToken.name} (${platformConfig.pumpFunToken.ticker})
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Live 3D ASIC mining stage, Pump.fun Solana liquidity tracking, and Upcoming Crypto Mining Bot roadmap.
-              </p>
-              {!authUser && (
-                <div className="pt-1 text-[11px] font-mono font-semibold text-amber-300">
-                  Sign Up Required to Open →
-                </div>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelectSection('mentor-referral')}
-              className="p-5 rounded-2xl bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 hover:border-emerald-500/60 text-left space-y-2 transition-colors shadow-xl"
-            >
-              <div className="flex items-center justify-between text-xs font-mono text-emerald-400">
-                <span>LEVELS 1–3 PAYOUTS</span>
-                <Users className="w-4 h-4" />
-              </div>
-              <div className="font-display font-bold text-white text-lg tracking-tight">
-                All-Plan Referral Program
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Instant {platformConfig.mlmRates.level1}% / {platformConfig.mlmRates.level2}% /{' '}
-                {platformConfig.mlmRates.level3}% referral commissions active across all investment packages.
-              </p>
-            </button>
-          </div>
-
-          {/* Company Details & Goal */}
-          <div className="bg-[#0B111E]/76 backdrop-blur-md border border-slate-700/70 rounded-2xl p-6 space-y-4 shadow-xl">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <h2 className="font-display font-bold text-white text-sm mb-1.5">
-                  About {platformConfig.companyName}
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  {platformConfig.companyDescription}
-                </p>
-              </div>
-              <div>
-                <h2 className="font-display font-bold text-white text-sm mb-1.5">
-                  Institutional Company Goal
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  {platformConfig.companyGoal}
-                </p>
-              </div>
             </div>
           </div>
-
-          {/* Trust & Security Ratings */}
-          <div className="bg-[#0B111E]/76 backdrop-blur-md border border-slate-700/70 rounded-2xl p-6 space-y-4 shadow-xl">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display font-bold text-white text-sm">
-                Independent Trust &amp; Security Verification
-              </h2>
-              <span className="text-xs text-slate-400 font-mono">Audited Custody &amp; Controls</span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-900/75 border border-slate-700/70 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                  <Star className="w-4 h-4 text-emerald-400 fill-emerald-400" />
-                  <span>Trustpilot</span>
-                </div>
-                <div className="font-mono font-bold text-lg text-white tabular-nums">
-                  {platformConfig.trustpilotScore.toFixed(1)} / 5★
-                </div>
-                <div className="text-[11px] text-slate-400 tabular-nums">
-                  {platformConfig.trustpilotReviews.toLocaleString()} verified reviews
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-900/75 border border-slate-700/70 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                  <ShieldCheck className="w-4 h-4 text-amber-400" />
-                  <span>Norton Secured</span>
-                </div>
-                <div className="font-mono font-bold text-lg text-white tabular-nums">
-                  {platformConfig.nortonScore.toFixed(1)} / 5
-                </div>
-                <div className="text-[11px] text-slate-400">256-Bit TLS Seal</div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-900/75 border border-slate-700/70 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                  <Award className="w-4 h-4 text-sky-400" />
-                  <span>ISO/IEC 27001</span>
-                </div>
-                <div className="font-mono font-bold text-lg text-white tabular-nums">
-                  {platformConfig.isoScore.toFixed(1)} / 5
-                </div>
-                <div className="text-[11px] text-slate-400">InfoSec Certified</div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-900/75 border border-slate-700/70 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                  <Lock className="w-4 h-4 text-orange-400" />
-                  <span>CertiK Web3</span>
-                </div>
-                <div className="font-mono font-bold text-lg text-white tabular-nums">
-                  {platformConfig.certikScore.toFixed(1)} / 5
-                </div>
-                <div className="text-[11px] text-slate-400">Smart Vault Audit</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Featured Meme Launchpad Showcase */}
-          <MemeLaunchpadView
-            compactPreview
-            onOpenFullPage={() => onSelectSection('meme-launchpad')}
-            onRequireAuth={() => onOpenAuth('signin')}
-          />
-
-          {/* Original Booster 360° Core Engine + Interactive 4-Language Motion Walkthrough */}
-          <BoosterEngineView
-            compactPreview
-            onOpenFullPage={() => onSelectSection('booster')}
-            onRequireAuth={() => onOpenAuth('signin')}
-          />
-          <BoosterWalkthroughMotion
-            onActionCta={() =>
-              authUser && onOpenDashboard ? onOpenDashboard('booster') : onSelectSection('booster')
-            }
-          />
-
-          {/* Clear AlphaTradex Platform Roadmap */}
-          <PlatformRoadmapView compact />
-
-          {/* Interactive 3-Step Onboarding & Motion Video Guide */}
-          <HowItWorksGuideModule
-            platformConfig={platformConfig}
-            mode="homepage"
-            isSignedIn={Boolean(authUser)}
-            onSelectSection={onSelectSection}
-            onOpenAuth={onOpenAuth}
-            onOpenDashboard={onOpenDashboard}
-          />
-
-          {/* Dynamic Self-Service FAQ Accordion (Vault Deposits & AI Packages) */}
-          <HomepageFaqAccordion
-            platformConfig={platformConfig}
-            isSignedIn={Boolean(authUser)}
-            onSelectSection={onSelectSection}
-            onOpenAuth={onOpenAuth}
-            onOpenDashboard={onOpenDashboard}
-          />
-
-          <div className="bg-amber-950/55 backdrop-blur-md border border-amber-600/40 rounded-xl p-4 flex items-start gap-3">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-100/90 leading-relaxed">{platformConfig.riskDisclosure}</p>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* 1B. DEDICATED HOW IT WORKS & MOTION VIDEO GUIDE PAGE */}
       {activeSection === 'how-it-works' && (
@@ -2140,7 +2218,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
         </div>
       )}
 
-      {/* 4. DEDICATED ALPHATRADEX PROPRIETARY FOREX WEBTERMINAL & COPY TRADE PAGE */}
+      {/* 4. DEDICATED ALPHATRDX.COM PROPRIETARY FOREX WEBTERMINAL & COPY TRADE PAGE */}
       {(authUser || platformConfig.moduleControls?.requireSignupForTradingModules === false) &&
         platformConfig.moduleControls?.forexMarketEnabled !== false &&
         activeSection === 'forex' && (
@@ -2149,7 +2227,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
             <div className="space-y-1">
               <div className="inline-flex items-center gap-2 text-xs font-mono text-orange-400 font-semibold">
                 <Globe className="w-4 h-4" />
-                ALPHATRADEX LIVE WEBTERMINAL · 3 ACCOUNT CATEGORIES · COPY TRADE
+                ALPHATRDX.COM LIVE WEBTERMINAL · 3 ACCOUNT CATEGORIES · COPY TRADE
               </div>
               <h1 className="font-display font-extrabold text-white text-2xl sm:text-3xl tracking-tight">
                 {platformConfig.companyName} Forex WebTerminal &amp; Copy Trading
@@ -2174,7 +2252,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
         </div>
       )}
 
-      {/* 5. DEDICATED ALPHATRADEX COIN + 3D QUANTUM MINING PAGE */}
+      {/* 5. DEDICATED ALPHATRDX.COM COIN + 3D QUANTUM MINING PAGE */}
       {(authUser || platformConfig.moduleControls?.requireSignupForTradingModules === false) &&
         platformConfig.moduleControls?.coinMiningEnabled !== false &&
         activeSection === 'pump-fun' && (
@@ -2378,6 +2456,29 @@ export const FrontPage: React.FC<FrontPageProps> = ({
       {/* 7. DEDICATED FOREX & CRYPTO NEWS HUB (Myfxbook-Style Auto-Publishing Desk) */}
       {activeSection === 'forex-news' && <ForexNewsHub />}
 
+      {/* 7A. DEDICATED MULTI-CURRENCY & E-WALLET EXCHANGER PREVIEW PAGE */}
+      {activeSection === 'exchanger' && <MultiCurrencyExchangerView />}
+
+      {/* 7A-2. DEDICATED ALPHATRDX VIRTUAL CARDS & UPCOMING ECOSYSTEM PAGE */}
+      {activeSection === 'virtual-cards' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => onSelectSection('home')}
+              className="inline-flex items-center gap-2 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors border text-amber-200 hover:text-white bg-[#0B111E]/85 border-slate-700/90 hover:border-amber-400/70"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Home Overview
+            </button>
+            <span className="text-xs font-mono text-amber-300/90">
+              ALPHATRDX Private Issuance · Virtual Cards
+            </span>
+          </div>
+          <VirtualCardsEcosystemSection mode="page" onSelectSection={onSelectSection} />
+        </div>
+      )}
+
       {/* 7B. DEDICATED MEME LAUNCHPAD PAGE */}
       {activeSection === 'meme-launchpad' && (
         <MemeLaunchpadView onRequireAuth={() => onOpenAuth('signin')} />
@@ -2385,7 +2486,21 @@ export const FrontPage: React.FC<FrontPageProps> = ({
 
       {/* 7C. DEDICATED BOOSTER ENGINE & WALKTHROUGH PAGE */}
       {activeSection === 'booster' && (
-        <BoosterEngineView onRequireAuth={() => onOpenAuth('signin')} />
+        <div className="space-y-6">
+          <BoosterEngineView
+            onRequireAuth={() => onOpenAuth('signin')}
+            onAccessMiningPortal={() =>
+              authUser && onOpenDashboard
+                ? onOpenDashboard('pump-fun')
+                : onSelectSection('pump-fun')
+            }
+          />
+          <BoosterWalkthroughMotion
+            onActionCta={() =>
+              authUser && onOpenDashboard ? onOpenDashboard('booster') : onOpenAuth('signup')
+            }
+          />
+        </div>
       )}
 
       {/* 7D. DEDICATED PLATFORM ROADMAP PAGE */}

@@ -124,7 +124,7 @@ export const AdminHowItWorksPanel: React.FC<AdminHowItWorksPanelProps> = ({
           videoTitle: activeStudioVideo.title.en,
           existingScript: activeStudioVideo.script,
           visualPreset: activeStudioVideo.visualPreset,
-          companyName: draftConfig.companyName || 'AlphaTradex',
+          companyName: draftConfig.companyName || 'Alphatrdx.com',
         }),
       });
       const data = (await res.json()) as {
@@ -346,7 +346,7 @@ export const AdminHowItWorksPanel: React.FC<AdminHowItWorksPanelProps> = ({
               <MotionVideoPlayer
                 video={activeStudioVideo}
                 language={editLang}
-                companyName={draftConfig.companyName || 'AlphaTradex'}
+                companyName={draftConfig.companyName || 'Alphatrdx.com'}
                 disclaimerText={hiw.disclaimerText}
                 packages={draftConfig.packages || []}
                 localPreviewBlobUrl={localVideoPreviews[activeStudioVideo.id] || ''}

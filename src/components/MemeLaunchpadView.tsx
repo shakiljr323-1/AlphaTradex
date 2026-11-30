@@ -36,7 +36,7 @@ type DiscoveryFilter = 'trending' | 'new' | 'graduating' | 'completed';
 const ACCENT_PRESETS = ['#f59e0b', '#10b981', '#38bdf8', '#a855f7', '#fb7185', '#14b8a6'];
 
 function shortenAddress(addr: string): string {
-  if (!addr) return 'alphatradex.pro';
+  if (!addr) return 'Alphatrdx.com';
   if (addr.length <= 14) return addr;
   return `${addr.slice(0, 6)}...${addr.slice(-5)}`;
 }
@@ -286,7 +286,7 @@ export const MemeLaunchpadView: React.FC<MemeLaunchpadViewProps> = ({
       });
       setLaunchFeedback({
         type: 'ok',
-        msg: `$${created.ticker} (${created.name}) deployed live on ${created.chain} via alphatradex.pro.`,
+        msg: `$${created.ticker} (${created.name}) deployed live on ${created.chain} via Alphatrdx.com.`,
       });
       setTokenName('');
       setTokenTicker('');
@@ -377,7 +377,7 @@ export const MemeLaunchpadView: React.FC<MemeLaunchpadViewProps> = ({
     return (
       <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center">
         <p className="text-sm text-slate-400">
-          AlphaTradex Meme Launchpad is currently in scheduled maintenance.
+          Alphatrdx.com Meme Launchpad is currently in scheduled maintenance.
         </p>
       </div>
     );
@@ -391,13 +391,13 @@ export const MemeLaunchpadView: React.FC<MemeLaunchpadViewProps> = ({
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 text-xs font-medium tracking-wider uppercase text-amber-400">
               <Rocket className="h-3.5 w-3.5" />
-              <span>AlphaTradex Meme Launchpad · alphatradex.pro</span>
+              <span>Alphatrdx.com Meme Launchpad · Alphatrdx.com</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
               Fair-Launch Meme Tokens on BSC &amp; Solana
             </h2>
             <p className="text-sm text-slate-400 leading-relaxed">
-              Discover audited bonding-curve launches with locked liquidity proofs or deploy your own community meme token in minutes directly from your AlphaTradex vault.
+              Discover audited bonding-curve launches with locked liquidity proofs or deploy your own community meme token in minutes directly from your Alphatrdx.com vault.
             </p>
           </div>
 
@@ -717,7 +717,7 @@ export const MemeLaunchpadView: React.FC<MemeLaunchpadViewProps> = ({
                 <span>Verified On-Chain Contract Registry (BSC &amp; Solana)</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Official smart contract addresses and external DEX deployment statuses published by AlphaTradex administration.
+                Official smart contract addresses and external DEX deployment statuses published by Alphatrdx.com administration.
               </p>
             </div>
             <span className="font-mono text-[11px] px-2.5 py-1 rounded-md border border-slate-700 bg-slate-950 text-slate-300">
@@ -1041,7 +1041,7 @@ export const MemeLaunchpadView: React.FC<MemeLaunchpadViewProps> = ({
                       <span>External DEX Listing: Pending</span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Trading is currently active on the AlphaTradex internal bonding curve. The verified {activeModalToken.chain} smart contract address &amp; external DEX listing ({activeModalToken.chain === 'BSC' ? 'PancakeSwap' : 'Raydium'}) will be linked here by AlphaTradex Admin once deployed on-chain.
+                      Trading is currently active on the Alphatrdx.com internal bonding curve. The verified {activeModalToken.chain} smart contract address &amp; external DEX listing ({activeModalToken.chain === 'BSC' ? 'PancakeSwap' : 'Raydium'}) will be linked here by Alphatrdx.com Admin once deployed on-chain.
                     </p>
                   </div>
                 </div>
@@ -1184,7 +1184,7 @@ export const MemeLaunchpadView: React.FC<MemeLaunchpadViewProps> = ({
               <div>
                 <h3 className="text-base font-bold text-white">Create &amp; Launch Meme Token</h3>
                 <p className="text-xs text-slate-400">
-                  Fair-launch deployment on BSC or Solana via alphatradex.pro
+                  Fair-launch deployment on BSC or Solana via Alphatrdx.com
                 </p>
               </div>
               <button

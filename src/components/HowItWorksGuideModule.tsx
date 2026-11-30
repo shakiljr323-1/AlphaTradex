@@ -128,7 +128,7 @@ export const HowItWorksGuideModule: React.FC<HowItWorksGuideModuleProps> = ({
             <span>STEP-BY-STEP ONBOARDING · MOTION VIDEO GUIDE</span>
           </div>
           <h2 className="font-display font-extrabold text-white text-2xl sm:text-3xl tracking-tight text-balance">
-            How {platformConfig.companyName || 'AlphaTradex'} Works
+            How {platformConfig.companyName || 'Alphatrdx.com'} Works
           </h2>
           <p className="text-sm text-slate-300 leading-relaxed">
             Follow three clear steps from verified registration to structured Mon–Fri packages and
@@ -300,7 +300,7 @@ export const HowItWorksGuideModule: React.FC<HowItWorksGuideModuleProps> = ({
               <MotionVideoPlayer
                 video={activeVideo}
                 language={language}
-                companyName={platformConfig.companyName || 'AlphaTradex'}
+                companyName={platformConfig.companyName || 'Alphatrdx.com'}
                 disclaimerText={guideConfig.disclaimerText}
                 packages={platformConfig.packages || []}
                 presetOverride={presetMode === 'auto' ? null : presetMode}

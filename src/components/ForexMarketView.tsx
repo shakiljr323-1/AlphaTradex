@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowRightLeft,
   Award,
   CheckCircle2,
   Copy,
@@ -13,14 +14,16 @@ import {
   Search,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   TrendingDown,
   TrendingUp,
+  Unlock,
   Users,
   Wallet,
   XCircle,
 } from 'lucide-react';
 import { DEFAULT_PLATFORM_CONFIG } from '../constants/defaults';
-import { usePlatform } from '../context/PlatformContext';
+import { ULTRA_PRO_ACTIVATION_USD, usePlatform } from '../context/PlatformContext';
 import {
   CopyTraderProfile,
   CopyTradeSubscription,
@@ -173,9 +176,11 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
     authUser,
     userProfile,
     platformConfig,
-    investments,
     forexTrades,
     copyTradeSubscriptions,
+    activateUltraProAccount,
+    transferDepositToTradingWallet,
+    transferTradingWalletOut,
     openForexTrade,
     closeForexTrade,
     startCopyTrade,
@@ -194,14 +199,17 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
     [forexCfg.copyTraders]
   );
 
-  const incomeBalance = userProfile?.profitBalance ?? vaultBalanceUsd ?? 0;
+  const tradingBalance = userProfile?.tradingBalance ?? vaultBalanceUsd ?? 0;
   const depositBalance = userProfile?.usdBalance ?? 0;
-  const effectiveBalance = incomeBalance;
+  const effectiveBalance = tradingBalance;
   const isAuthenticated = Boolean(authUser && userProfile && mode === 'vault');
-  const hasPurchasedPackage = useMemo(
-    () => investments.length > 0 || (userProfile?.totalInvested ?? 0) > 0,
-    [investments.length, userProfile?.totalInvested]
-  );
+  const isUltraPro = Boolean(userProfile?.ultraProAccountActive);
+
+  const [confirmUltraProStep, setConfirmUltraProStep] = useState(false);
+  const [transferDirection, setTransferDirection] = useState<
+    'deposit_to_trading' | 'trading_to_deposit' | 'trading_to_income'
+  >('deposit_to_trading');
+  const [transferAmountUsd, setTransferAmountUsd] = useState<string>('100');
 
   const [terminalTab, setTerminalTab] = useState<TerminalTab>('terminal');
   const [selectedSymbol, setSelectedSymbol] = useState<string>('EUR/USD');
@@ -347,7 +355,7 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
           })}`
         );
       } else {
-        setLastSyncLabel('Alphatradex Live Stream');
+        setLastSyncLabel('Alphatrdx.com Live Stream');
       }
     } finally {
       window.clearTimeout(timeout);
@@ -520,15 +528,71 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
     });
   }, [enabledTraders, copyRiskFilter, copySearch]);
 
+  const handleActivateUltraPro = async () => {
+    if (!isAuthenticated) {
+      onRequireAuth?.();
+      return;
+    }
+    setBusyAction(true);
+    setLocalBanner(null);
+    try {
+      await activateUltraProAccount();
+      setConfirmUltraProStep(false);
+      emitToast(
+        'ok',
+        `Ultra Pro Trading Account activated ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()}). You can now transfer directly from Deposit Wallet to Trading Wallet and trade live!`
+      );
+    } catch (err) {
+      emitToast('err', (err as Error).message);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleTradingWalletTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthenticated) {
+      onRequireAuth?.();
+      return;
+    }
+    const amt = Number(transferAmountUsd);
+    if (!Number.isFinite(amt) || amt < 1) {
+      emitToast('err', 'Enter at least $1.00 USD to transfer.');
+      return;
+    }
+    setBusyAction(true);
+    setLocalBanner(null);
+    try {
+      if (transferDirection === 'deposit_to_trading') {
+        await transferDepositToTradingWallet(amt);
+        emitToast(
+          'ok',
+          `Transferred $${amt.toFixed(2)} directly from Deposit Wallet to Trading Wallet.`
+        );
+      } else if (transferDirection === 'trading_to_deposit') {
+        await transferTradingWalletOut(amt, 'deposit');
+        emitToast('ok', `Transferred $${amt.toFixed(2)} from Trading Wallet back to Deposit Wallet.`);
+      } else {
+        await transferTradingWalletOut(amt, 'income');
+        emitToast('ok', `Transferred $${amt.toFixed(2)} from Trading Wallet to Income Wallet.`);
+      }
+      setTransferAmountUsd('100');
+    } catch (err) {
+      emitToast('err', (err as Error).message);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleExecuteTrade = async (direction: 'BUY' | 'SELL') => {
     if (!isAuthenticated) {
       onRequireAuth?.();
       return;
     }
-    if (!hasPurchasedPackage) {
+    if (!isUltraPro) {
       emitToast(
         'err',
-        'Buy an AI Trading package from your Deposit Wallet first. Forex trading only uses earned Income Wallet profits (Direct Deposit Trade is Upcoming).'
+        `Trading is locked. Open an Ultra Pro Account ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()} from Deposit Wallet) first, then transfer dollars from Deposit Wallet to Trading Wallet.`
       );
       return;
     }
@@ -625,10 +689,10 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
       onRequireAuth?.();
       return;
     }
-    if (!hasPurchasedPackage) {
+    if (!isUltraPro) {
       emitToast(
         'err',
-        'Buy an AI Trading package from your Deposit Wallet first. Copy Trading unlocks strictly with earned Income Wallet balance (Direct Deposit Trade is Upcoming).'
+        `Copy Trading is locked. Open an Ultra Pro Account ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()} from Deposit Wallet) and fund your Trading Wallet first.`
       );
       return;
     }
@@ -667,7 +731,7 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* 1. Live Alphatradex FX Ticker Tape */}
+      {/* 1. Live Alphatrdx.com FX Ticker Tape */}
       <div className="bg-[#0B111E]/90 backdrop-blur-md border border-slate-700/70 rounded-2xl px-2 py-1 shadow-xl overflow-hidden">
         <AlphatradexTickerTape
           onSelectSymbol={(sym) => {
@@ -732,16 +796,21 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
           <div>
-            <span className="text-slate-400">Income Wallet: </span>
-            <strong className="text-emerald-400">${incomeBalance.toFixed(2)}</strong>
+            <span className="text-slate-400">Trading Wallet: </span>
+            <strong className="text-amber-300">${tradingBalance.toFixed(2)}</strong>
           </div>
           {isAuthenticated && (
             <div>
               <span className="text-slate-400">Deposit Wallet: </span>
               <strong className="text-sky-300">${depositBalance.toFixed(2)}</strong>
-              <span className="text-[10px] text-slate-500 ml-1">(Plans Only)</span>
             </div>
           )}
+          <div>
+            <span className="text-slate-400">Ultra Pro: </span>
+            <strong className={isUltraPro ? 'text-emerald-400' : 'text-amber-400'}>
+              {isUltraPro ? 'ACTIVE' : 'LOCKED'}
+            </strong>
+          </div>
           <div>
             <span className="text-slate-400">Open Orders: </span>
             <strong className="text-white">{openTrades.length}</strong>
@@ -763,99 +832,208 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
         </div>
       </div>
 
-      {/* Wallet Mode Strip: Income Wallet Trading (LIVE) vs Direct Deposit Trading (Upcoming) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="bg-[#0B111E]/90 backdrop-blur-md border border-emerald-500/40 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-lg">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-              <Wallet className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-display font-bold text-white">
-                  Income Wallet Trading (Profit &amp; Commission)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-bold uppercase">
-                  Active
-                </span>
+      {/* Ultra Pro Account ($1,000) Gate OR Active Ultra Pro Direct Deposit -> Trading Wallet Panel */}
+      {!isUltraPro ? (
+        <div className="bg-gradient-to-br from-[#0F172A] via-[#17121E] to-[#0B111E] border border-amber-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
               </div>
-              <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                Deposit into Deposit Wallet → Buy a Plan → Trade Forex strictly with earned Profit &amp; Commission USD to grow your Income Wallet.
-              </p>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm sm:text-base font-display font-bold text-white">
+                    Ultra Pro Trading Account Required ($1,000 Activation)
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-bold uppercase">
+                    Trading Locked
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                  Live Forex WebTerminal &amp; Copy Trading are exclusively open to{' '}
+                  <strong className="text-amber-300">Ultra Pro Account</strong> holders. Open your Ultra Pro Account for{' '}
+                  <strong className="text-white">${ULTRA_PRO_ACTIVATION_USD.toLocaleString()}</strong> from your Deposit Wallet — once unlocked, you can transfer dollars directly from your{' '}
+                  <strong className="text-sky-300">Deposit Wallet → Trading Wallet</strong> and trade immediately.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+              {isAuthenticated ? (
+                depositBalance >= ULTRA_PRO_ACTIVATION_USD ? (
+                  confirmUltraProStep ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={handleActivateUltraPro}
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shadow-lg"
+                      >
+                        <Sparkles className="w-4 h-4" />
+                        {busyAction ? 'Activating...' : 'Confirm $1,000 Activation'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => setConfirmUltraProStep(false)}
+                        className="px-3 py-2.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => setConfirmUltraProStep(true)}
+                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-all shadow-lg shadow-orange-950/50"
+                    >
+                      <Unlock className="w-4 h-4" />
+                      Open Ultra Pro Account ($1,000)
+                    </button>
+                  )
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-[11px] font-mono text-amber-300">
+                      Deposit Wallet: ${depositBalance.toFixed(2)} / $1,000.00
+                    </div>
+                    {onNavigateToDeposit && (
+                      <button
+                        type="button"
+                        onClick={onNavigateToDeposit}
+                        className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold transition-colors"
+                      >
+                        Deposit ${Math.max(0, ULTRA_PRO_ACTIVATION_USD - depositBalance).toFixed(2)} More
+                      </button>
+                    )}
+                  </div>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRequireAuth?.()}
+                  className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold transition-colors"
+                >
+                  Sign In to Open Ultra Pro ($1,000)
+                </button>
+              )}
+              {onNavigateToPackages && (
+                <button
+                  type="button"
+                  onClick={onNavigateToPackages}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-900/80 hover:border-slate-500 text-slate-200 text-xs font-semibold transition-colors"
+                >
+                  View AI Packages
+                </button>
+              )}
             </div>
           </div>
-          {isAuthenticated && (
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          {/* Active Ultra Pro Status Card */}
+          <div className="lg:col-span-5 bg-[#0B111E]/95 border border-emerald-500/45 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-lg">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-display font-bold text-white">
+                    Ultra Pro Trading Account
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-bold uppercase">
+                    Unlocked
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                  Direct Deposit → Trading Wallet transfers enabled. All Forex &amp; Copy Trades settle directly on your Trading Wallet.
+                </p>
+              </div>
+            </div>
             <div className="text-right font-mono shrink-0">
-              <div className="text-[10px] text-slate-400">Available</div>
-              <div className="text-sm font-bold text-emerald-400 tabular-nums">
-                ${incomeBalance.toFixed(2)}
+              <div className="text-[10px] text-slate-400">Trading Wallet</div>
+              <div className="text-base font-bold text-amber-300 tabular-nums">
+                ${tradingBalance.toFixed(2)}
               </div>
             </div>
-          )}
-        </div>
+          </div>
 
-        <div className="bg-[#0B111E]/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-lg opacity-90">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-display font-bold text-white">
-                  Direct Deposit Trade
+          {/* Inline Deposit Wallet <-> Trading Wallet Quick Transfer */}
+          <form
+            onSubmit={handleTradingWalletTransfer}
+            className="lg:col-span-7 bg-[#0B111E]/95 border border-sky-500/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 shadow-lg"
+          >
+            <div className="flex-1 min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-display font-bold text-white inline-flex items-center gap-1.5">
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-sky-400" />
+                  Instant Deposit ↔ Trading Transfer
                 </span>
-                <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-bold uppercase">
-                  Upcoming
-                </span>
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: 'deposit_to_trading', label: 'Deposit → Trading' },
+                      { id: 'trading_to_deposit', label: 'Trading → Deposit' },
+                      { id: 'trading_to_income', label: 'Trading → Income' },
+                    ] as const
+                  ).map((dir) => (
+                    <button
+                      key={dir.id}
+                      type="button"
+                      onClick={() => setTransferDirection(dir.id)}
+                      className={`px-2 py-1 rounded-md text-[10px] font-semibold transition-colors ${
+                        transferDirection === dir.id
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                      }`}
+                    >
+                      {dir.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                Direct Forex trading with Deposit Wallet funds is upcoming. Deposit Wallet is currently for purchasing plans.
-              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  step="0.01"
+                  required
+                  value={transferAmountUsd}
+                  onChange={(e) => setTransferAmountUsd(e.target.value)}
+                  placeholder="Amount USD"
+                  className="w-32 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-white font-mono text-xs font-bold tabular-nums focus:border-sky-500 focus:outline-none"
+                />
+                <div className="flex items-center gap-1">
+                  {[0.25, 0.5, 1].map((pct) => {
+                    const sourceBal =
+                      transferDirection === 'deposit_to_trading' ? depositBalance : tradingBalance;
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() =>
+                          setTransferAmountUsd(
+                            Math.max(1, Number((sourceBal * pct).toFixed(2))).toString()
+                          )
+                        }
+                        className="px-2 py-1.5 rounded-md bg-slate-900 border border-slate-700 hover:border-sky-400 text-[10px] font-mono text-slate-300"
+                      >
+                        {pct === 1 ? 'MAX' : `${pct * 100}%`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyAction}
+                  className="ml-auto px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold whitespace-nowrap transition-colors"
+                >
+                  {busyAction ? 'Moving...' : 'Transfer'}
+                </button>
+              </div>
             </div>
-          </div>
-          {isAuthenticated && onNavigateToPackages && !hasPurchasedPackage && (
-            <button
-              type="button"
-              onClick={onNavigateToPackages}
-              className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
-            >
-              Buy Plan
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Package Required Notice if authenticated without any package yet */}
-      {isAuthenticated && !hasPurchasedPackage && (
-        <div className="px-4 py-3.5 rounded-xl border border-amber-500/50 bg-amber-950/55 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="font-semibold text-amber-200">
-              Package Activation Required Before Forex Trading
-            </div>
-            <p className="text-[11px] text-amber-200/85">
-              Direct trading from Deposit Wallet is Upcoming. First fund your Deposit Wallet, purchase an AI Trading plan, and trade Forex strictly using earned Profit &amp; Commission dollars in your Income Wallet.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {onNavigateToDeposit && (
-              <button
-                type="button"
-                onClick={onNavigateToDeposit}
-                className="px-3 py-1.5 rounded-lg border border-sky-500/50 bg-sky-950/60 hover:bg-sky-900/70 text-sky-200 text-xs font-semibold transition-colors"
-              >
-                1. Deposit Funds
-              </button>
-            )}
-            {onNavigateToPackages && (
-              <button
-                type="button"
-                onClick={onNavigateToPackages}
-                className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold transition-colors"
-              >
-                2. Buy Package
-              </button>
-            )}
-          </div>
+          </form>
         </div>
       )}
 
@@ -990,7 +1168,7 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
           {/* Main Split WebTerminal: 8-col Chart + 4-col Live Order Execution Desk */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-            {/* LEFT: Live Alphatradex Proprietary Chart */}
+            {/* LEFT: Live Alphatrdx.com Proprietary Chart */}
             <div className="xl:col-span-8 bg-[#0B111E]/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 flex flex-col justify-between shadow-xl space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-slate-800">
                 <div className="space-y-1">
@@ -1115,7 +1293,7 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
                   <span className="font-mono text-emerald-400">{lastSyncLabel}</span>
                 </div>
                 <span className="font-mono text-slate-400">
-                  Alphatradex Live WebTerminal · Real-time Order &amp; SL/TP Engine
+                  Alphatrdx.com Live WebTerminal · Real-time Order &amp; SL/TP Engine
                 </span>
               </div>
             </div>
@@ -1129,15 +1307,15 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
                       <SlidersHorizontal className="w-3.5 h-3.5" />
                       {selectedTier.name} WebTerminal
                     </span>
-                    <span className="text-[11px] font-mono text-emerald-300 tabular-nums">
-                      Income: ${effectiveBalance.toFixed(2)}
+                    <span className="text-[11px] font-mono text-amber-300 tabular-nums">
+                      Trading: ${effectiveBalance.toFixed(2)}
                     </span>
                   </div>
                   <h3 className="font-display font-bold text-lg text-white">
                     Market Order · {activePair.symbol}
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Orders trade strictly using Profit &amp; Commission USD in your Income Wallet after package purchase; P&amp;L grows your Income Wallet. (Direct Deposit Trade: Upcoming)
+                    Ultra Pro Trading Account ($1,000) executes directly from your Trading Wallet. Transfer funds anytime from your Deposit Wallet → Trading Wallet.
                   </p>
                 </div>
 
@@ -1250,10 +1428,10 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
-                    <span className="text-slate-200 font-semibold">Total Income Outlay</span>
+                    <span className="text-slate-200 font-semibold">Total Trading Outlay</span>
                     <span
                       className={`font-mono font-bold tabular-nums ${
-                        vaultCoversTotal && meetsTierMin && hasPurchasedPackage
+                        vaultCoversTotal && meetsTierMin && isUltraPro
                           ? 'text-emerald-400'
                           : 'text-amber-400'
                       }`}
@@ -1278,15 +1456,15 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
               {/* Execution Buttons */}
               <div className="space-y-2.5 pt-3 border-t border-slate-800">
-                {isAuthenticated && !hasPurchasedPackage ? (
+                {isAuthenticated && !isUltraPro ? (
                   <div className="p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-[11px] text-amber-200">
-                    Buy a package from Deposit Wallet first to unlock Income Wallet trading. Direct Deposit Trade is Upcoming.
+                    Open an Ultra Pro Account ($1,000) above to unlock Live Trading &amp; Direct Deposit-to-Trading Wallet transfers.
                   </div>
                 ) : (
                   !meetsTierMin &&
                   isAuthenticated && (
                     <div className="p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-[11px] text-amber-200">
-                      {selectedTier.name} tier requires min ${selectedTier.minDepositUsd} in Income Wallet. Switch to Standard ($10 min) or earn more package profit.
+                      {selectedTier.name} tier requires min ${selectedTier.minDepositUsd} in your Trading Wallet. Transfer directly from your Deposit Wallet above.
                     </div>
                   )
                 )}
@@ -1294,9 +1472,9 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    disabled={busyAction}
+                    disabled={busyAction || (isAuthenticated && !isUltraPro)}
                     onClick={() => handleExecuteTrade('SELL')}
-                    className="py-3 px-3 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white flex flex-col items-center justify-center transition-colors shadow-lg shadow-red-950/40"
+                    className="py-3 px-3 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-45 disabled:cursor-not-allowed text-white flex flex-col items-center justify-center transition-colors shadow-lg shadow-red-950/40"
                   >
                     <span className="text-[10px] font-mono uppercase tracking-wider opacity-90 inline-flex items-center gap-1">
                       <TrendingDown className="w-3 h-3" />
@@ -1309,9 +1487,9 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
                   <button
                     type="button"
-                    disabled={busyAction}
+                    disabled={busyAction || (isAuthenticated && !isUltraPro)}
                     onClick={() => handleExecuteTrade('BUY')}
-                    className="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white flex flex-col items-center justify-center transition-colors shadow-lg shadow-emerald-950/40"
+                    className="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white flex flex-col items-center justify-center transition-colors shadow-lg shadow-emerald-950/40"
                   >
                     <span className="text-[10px] font-mono uppercase tracking-wider opacity-90 inline-flex items-center gap-1">
                       <TrendingUp className="w-3 h-3" />
@@ -1325,7 +1503,7 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
                 {!isAuthenticated && (
                   <p className="text-[11px] text-slate-400 text-center">
-                    Sign in, deposit to buy a plan, and trade live using your Income Wallet Profit &amp; Commission USD (Direct Deposit Trade: Upcoming).
+                    Sign in, activate an Ultra Pro Account ($1,000), and transfer directly from your Deposit Wallet to your Trading Wallet to trade live.
                   </p>
                 )}
               </div>
@@ -1702,10 +1880,10 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
               <div>
                 <h2 className="font-display font-bold text-white text-lg flex items-center gap-2">
                   <Users className="w-5 h-5 text-orange-400" />
-                  Alphatradex Copy Trade · Verified Master Strategy Providers
+                  Alphatrdx.com Copy Trade · Verified Master Strategy Providers
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Mirror institutional FX &amp; Gold desks automatically using earned Profit &amp; Commission USD in your Income Wallet. Direct Deposit Trade is Upcoming.
+                  Mirror institutional FX &amp; Gold desks automatically using your Ultra Pro Trading Wallet ($1,000 account activation, funded directly from Deposit Wallet).
                 </p>
               </div>
 
@@ -1938,7 +2116,7 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <div className="text-xs font-mono text-slate-300 tabular-nums">
-                    Income Wallet: <strong className="text-emerald-400">${effectiveBalance.toFixed(2)}</strong> ·
+                    Trading Wallet: <strong className="text-amber-300">${effectiveBalance.toFixed(2)}</strong> ·
                     Est. Net Daily Yield:{' '}
                     <strong className="text-emerald-400">
                       +$
@@ -1954,11 +2132,15 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
 
                   <button
                     type="submit"
-                    disabled={busyAction}
-                    className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                    disabled={busyAction || (isAuthenticated && !isUltraPro)}
+                    className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    {isAuthenticated ? 'Activate Copy Trade' : 'Sign In to Copy'}
+                    {!isAuthenticated
+                      ? 'Sign In to Copy'
+                      : !isUltraPro
+                      ? 'Requires Ultra Pro ($1,000)'
+                      : 'Activate Copy Trade'}
                   </button>
                 </div>
               </form>
@@ -1977,7 +2159,7 @@ export const ForexMarketView: React.FC<ForexMarketViewProps> = ({
               <div>
                 <h2 className="font-display font-bold text-white text-lg flex items-center gap-2">
                   <Shield className="w-5 h-5 text-orange-400" />
-                  Alphatradex Forex Account Categories (3 Institutional Tiers)
+                  Alphatrdx.com Forex Account Categories (3 Institutional Tiers)
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
                   Choose between Standard zero-commission accounts, Pro tight-spread accounts, or Raw Spread interbank ECN pricing — all editable by administration.

@@ -66,6 +66,20 @@ interface WithdrawalManagementViewProps {
     otpVerificationToken: string;
     expiresAtIso: string;
   }>;
+  onVerifyWithdrawalTotp?: (params: {
+    code: string;
+    amountUsd: number;
+    network: string;
+    destinationAddress: string;
+  }) => Promise<{
+    ok: boolean;
+    verified: boolean;
+    method: 'totp';
+    usedBackupCode: boolean;
+    backupCodesRemaining: number;
+    otpVerificationToken: string;
+    expiresAtIso: string;
+  }>;
   onRequestPayout: (params: {
     amountUsd: number;
     network: string;
@@ -94,6 +108,7 @@ interface WithdrawalManagementViewProps {
   whitelistedWallets?: WhitelistedWallet[];
   onOpenPaymentMethods: () => void;
   onOpenSecurityCenter?: () => void;
+  onOpenProfileSecurity?: () => void;
   onOpenCapitalWithdraw: () => void;
   onInspectBreakdown: (w: Withdrawal) => void;
   onNotify: (type: 'ok' | 'err', text: string) => void;
@@ -145,10 +160,12 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
   busyAction,
   onRequestWithdrawalOtp,
   onVerifyWithdrawalOtp,
+  onVerifyWithdrawalTotp,
   onRequestPayout,
   onValidatePromoCode,
   onOpenPaymentMethods,
   onOpenSecurityCenter,
+  onOpenProfileSecurity,
   onOpenCapitalWithdraw,
   onInspectBreakdown,
   onNotify,
@@ -278,7 +295,12 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
     }
   };
 
-  const require2fa = Boolean(web3Config.require2faForWithdrawals);
+  const userHasTotpForWithdrawals = Boolean(
+    userProfile.twoFactorEnabled === true &&
+      userProfile.twoFactorRequireForWithdrawals !== false &&
+      onVerifyWithdrawalTotp
+  );
+  const require2fa = userHasTotpForWithdrawals || Boolean(web3Config.require2faForWithdrawals);
   const currentRequestSig = `${(Number.isFinite(parsedAmount) ? parsedAmount : 0).toFixed(2)}|${activeNetworkId}|${destinationAddress.trim()}`;
   const isOtpVerifiedForCurrent =
     Boolean(verifiedOtpToken) && verifiedOtpSig === currentRequestSig;
@@ -486,11 +508,50 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
 
   const handleVerifyOtp = async () => {
     const cleanCode = otpCodeInput.trim();
+    const amt = Number(amountInput);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      onNotify('err', 'Enter a valid withdrawal USD amount before verifying 2FA.');
+      return;
+    }
+    if (!destinationAddress.trim() || destinationAddress.trim().length < 10) {
+      onNotify('err', 'Enter your destination wallet address before verifying 2FA.');
+      return;
+    }
+
+    if (userHasTotpForWithdrawals && onVerifyWithdrawalTotp) {
+      if (cleanCode.length < 6) {
+        onNotify('err', 'Enter your 6-digit Google Authenticator code (or 8-character backup code).');
+        return;
+      }
+      setOtpVerifying(true);
+      try {
+        const res = await onVerifyWithdrawalTotp({
+          code: cleanCode,
+          amountUsd: amt,
+          network: activeNetworkId,
+          destinationAddress: destinationAddress.trim(),
+        });
+        setVerifiedOtpToken(res.otpVerificationToken);
+        setVerifiedOtpSig(currentRequestSig);
+        setOtpCodeInput('');
+        onNotify(
+          'ok',
+          res.usedBackupCode
+            ? `Recovery backup code accepted (${res.backupCodesRemaining} remaining). You can now submit your withdrawal.`
+            : 'Google Authenticator 2FA confirmed. You can now submit your safe withdrawal request.'
+        );
+      } catch (err) {
+        onNotify('err', (err as Error).message);
+      } finally {
+        setOtpVerifying(false);
+      }
+      return;
+    }
+
     if (!/^\d{6}$/.test(cleanCode)) {
       onNotify('err', 'Enter the 6-digit numeric verification code.');
       return;
     }
-    const amt = Number(amountInput);
     setOtpVerifying(true);
     try {
       const res = await onVerifyWithdrawalOtp({
@@ -1082,13 +1143,25 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
               </div>
             </div>
 
-            {/* Step 5: Mandatory Email OTP / 2FA Anti-Drain Verification */}
+            {/* Step 5: Mandatory Authenticator 2FA or Email OTP Anti-Drain Verification */}
             {require2fa && (
-              <div className="p-3.5 rounded-xl bg-slate-900/90 border border-sky-500/35 space-y-3">
+              <div
+                className={`p-3.5 rounded-xl bg-slate-900/90 border space-y-3 ${
+                  userHasTotpForWithdrawals ? 'border-emerald-500/40' : 'border-sky-500/35'
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                  <div
+                    className={`text-xs font-bold flex items-center gap-1.5 ${
+                      userHasTotpForWithdrawals ? 'text-emerald-300' : 'text-sky-300'
+                    }`}
+                  >
                     <KeyRound className="w-3.5 h-3.5" />
-                    <span>5. Email OTP / 2FA Security Check</span>
+                    <span>
+                      {userHasTotpForWithdrawals
+                        ? '5. Google Authenticator 2FA Check'
+                        : '5. Email OTP / 2FA Security Check'}
+                    </span>
                   </div>
                   {isOtpVerifiedForCurrent ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-emerald-400">
@@ -1105,10 +1178,42 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
 
                 {isOtpVerifiedForCurrent ? (
                   <p className="text-[11px] text-emerald-300/90 leading-relaxed">
-                    2FA verified for ${parsedAmount.toFixed(2)} to{' '}
+                    {userHasTotpForWithdrawals ? 'Google Authenticator 2FA' : '2FA'} verified for $
+                    {parsedAmount.toFixed(2)} to{' '}
                     <span className="font-mono">{destinationAddress.trim().slice(0, 14)}...</span>.
                     Editing amount or address will require a fresh code.
                   </p>
+                ) : userHasTotpForWithdrawals ? (
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Open Google Authenticator (or Authy / 1Password) and enter your live 6-digit
+                      code bound to this exact withdrawal amount and address.
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        inputMode="text"
+                        maxLength={12}
+                        value={otpCodeInput}
+                        onChange={(e) => setOtpCodeInput(e.target.value.slice(0, 12))}
+                        placeholder="6-digit code or backup code"
+                        className="flex-1 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 text-white font-mono text-sm tracking-widest placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          otpVerifying ||
+                          otpCodeInput.trim().length < 6 ||
+                          Boolean(platformConfig.withdrawalsPaused) ||
+                          kycBlockedForWithdrawals
+                        }
+                        onClick={() => void handleVerifyOtp()}
+                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shrink-0"
+                      >
+                        {otpVerifying ? 'Checking...' : 'Verify 2FA'}
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   <>
                     <div className="flex flex-col sm:flex-row gap-2">
@@ -1165,6 +1270,19 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
                             {otpVerifying ? 'Checking...' : 'Verify Code'}
                           </button>
                         </div>
+                      </div>
+                    )}
+
+                    {onOpenProfileSecurity && (
+                      <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <span>Want instant hardware-app 2FA without waiting for email?</span>
+                        <button
+                          type="button"
+                          onClick={onOpenProfileSecurity}
+                          className="text-emerald-400 hover:text-emerald-300 font-semibold underline underline-offset-2 shrink-0"
+                        >
+                          Enable in Profile → Security
+                        </button>
                       </div>
                     )}
                   </>

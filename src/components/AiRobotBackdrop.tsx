@@ -504,7 +504,7 @@ export const AiRobotBackdrop: React.FC = () => {
 
       {/* Subtle corner horizon label */}
       <div className="hidden lg:flex items-center justify-between absolute bottom-4 left-6 right-6 text-[10px] font-mono tracking-widest uppercase text-slate-500/65 select-none">
-        <span>ALPHATRADEX QUANT EXECUTION DESK</span>
+        <span>ALPHATRDX.COM QUANT EXECUTION DESK</span>
         <span>MON–FRI ALGORITHMIC ROUTING · USDT / SOL SETTLEMENT</span>
       </div>
     </div>

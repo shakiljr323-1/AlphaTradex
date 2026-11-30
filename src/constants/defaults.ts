@@ -7,8 +7,11 @@ import {
   Web3ChainKey,
   Web3PaymentConfig,
 } from '../types/platform';
+import { DEFAULT_EXCHANGER_CONFIG } from './exchangerAssets';
 
-export const SUPER_ADMIN_EMAIL = 'shakiljr323@gmail.com';
+export { DEFAULT_EXCHANGER_CONFIG };
+
+export const SUPER_ADMIN_EMAIL = 'alphatrdx@gmail.com';
 
 export const DEFAULT_DEPOSIT_WALLETS: DepositWallets = {
   usdtTrc20: 'TXvanguard8TRC20VaultSettlementAddress9921',
@@ -159,7 +162,7 @@ export function buildDefaultPaymentMethods(wallets: DepositWallets = DEFAULT_DEP
 export const DEFAULT_SUPPORT_AUTO_RESPONDER: SupportAutoResponderConfig = {
   enabled: true,
   notifyOnStatusChange: true,
-  senderName: 'Alphatradex Support Desk',
+  senderName: 'Alphatrdx.com Support Desk',
   subjectTemplate: 'Ticket Received [{{ticketNumber}}]: {{subject}}',
   bodyTemplate:
     'Hello {{userName}},\n\nWe have received your support complaint and registered it under Ticket ID {{ticketNumber}}.\n\nCategory: {{category}} · Priority: {{priority}}{{referenceLine}}\nEstimated Response Time: {{sla}}\n\nOur compliance and support specialists have queued your case for review. You can monitor real-time progress (Pending → In Progress → Resolved) anytime inside the Track Ticket section of your dashboard using Ticket ID {{ticketNumber}}.\n\nRegards,\n{{companyName}} Client Support Desk',
@@ -183,10 +186,10 @@ export const DEFAULT_GLOBAL_KYC_SETTINGS: GlobalKycSettings = {
 };
 
 export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
-  companyName: 'Alphatradex',
-  companyTagline: 'Institutional Multi-Asset Crypto Vault, AI Quantitative Execution & Solana Launchpad',
+  companyName: 'Alphatrdx.com',
+  companyTagline: 'ALPHATRDX | All-in-one Live Platform for Hybrid Assets • Trading & Digital Xchange',
   companyDescription:
-    'Alphatradex combines disciplined Monday-to-Friday algorithmic liquidity strategies with transparent on-chain settlement across USDT (TRC20/ERC20) and Solana, multi-tier referral desks, and native Pump.fun ecosystem allocations.',
+    'Alphatrdx.com combines disciplined Monday-to-Friday algorithmic liquidity strategies with transparent on-chain settlement across USDT (TRC20/ERC20) and Solana, multi-tier referral desks, digital asset exchange rails, and native Pump.fun ecosystem allocations.',
   companyGoal:
     'Deliver structured 200 profit-day quantitative vaults with verifiable custody, strict weekday execution cycles, instant profit liquidity, and institutional-grade risk controls.',
   riskDisclosure:
@@ -276,14 +279,14 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   depositWallets: DEFAULT_DEPOSIT_WALLETS,
   paymentMethods: buildDefaultPaymentMethods(DEFAULT_DEPOSIT_WALLETS),
   pumpFunToken: {
-    name: 'Alphatradex',
+    name: 'Alphatrdx.com',
     ticker: 'ATX',
-    mintAddress: 'ATX9xPumpFunSolanaOfficialMint7741alphatradex88',
+    mintAddress: 'ATX9xPumpFunSolanaOfficialMint7741alphatrdx88',
     pumpFunUrl: 'https://pump.fun',
     priceUsd: 0.0042,
     marketCapUsd: 420000,
     change24hPercent: 18.4,
-    description: 'Official Alphatradex ecosystem meme asset deployed on Pump.fun with direct vault & SOL allocation.'
+    description: 'Official Alphatrdx.com ecosystem meme asset deployed on Pump.fun with direct vault & SOL allocation.'
   },
   dashboardAnnouncement: {
     enabled: true,
@@ -297,7 +300,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
     {
       id: 'atx_coin_launch_banner',
       enabled: true,
-      title: 'Alphatradex ($ATX) Dual Mining & Tap-to-Earn Live',
+      title: 'Alphatrdx.com ($ATX) Dual Mining & Tap-to-Earn Live',
       subtitle:
         'Stake USD in Quantum ASIC Mining Rigs for daily interest claims or tap the golden $ATX coin daily to earn free token & USD rewards.',
       badgeText: 'Sponsored Highlight',
@@ -472,7 +475,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
     allowReferralCode: true,
     allowRankBadge: true,
     allowPackageBadge: true,
-    defaultHeadline: 'Proud Member of AlphaTradex',
+    defaultHeadline: 'Proud Member of Alphatrdx.com',
     defaultTagline: 'Institutional AI Trading, Forex & Digital Asset Ecosystem',
     disclaimerText: 'Trading & digital assets involve risk. Join via official referral.',
     templates: [
@@ -481,7 +484,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         name: 'Official Member Card',
         category: 'member',
         enabled: true,
-        headline: 'Proud Member of AlphaTradex',
+        headline: 'Proud Member of Alphatrdx.com',
         subheadline: 'Institutional AI Trading, Gold & Digital Asset Vault Platform',
         badgeText: 'OFFICIAL MEMBER',
         ctaText: 'Join via Official Referral',
@@ -515,7 +518,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         category: 'referral',
         enabled: true,
         headline: 'Join My Global Trading Network',
-        subheadline: 'Register directly with my official AlphaTradex Referral Code & QR',
+        subheadline: 'Register directly with my official Alphatrdx.com Referral Code & QR',
         badgeText: 'OFFICIAL TEAM INVITE',
         ctaText: 'Scan QR to Register',
         defaultTheme: 'navy_gold',
@@ -537,7 +540,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         category: 'launchpad',
         enabled: true,
         headline: 'Solana Launchpad & Airdrop Hub',
-        subheadline: 'Explore AlphaTradex Coin Liquidity, Tap-to-Mine & Ecosystem Rewards',
+        subheadline: 'Explore Alphatrdx.com Coin Liquidity, Tap-to-Mine & Ecosystem Rewards',
         badgeText: 'LAUNCHPAD & AIRDROP',
         ctaText: 'Scan to Claim Access',
         defaultTheme: 'cyber_cyan',
@@ -561,9 +564,9 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
           es: 'Registro y Configuración de Cuenta',
         },
         description: {
-          en: 'Register your AlphaTradex account, verify your email and profile details, optionally enter a referral code, and unlock full access to your user vault dashboard.',
-          hi: 'अपना AlphaTradex अकाउंट रजिस्टर करें, ईमेल और प्रोफ़ाइल विवरण सत्यापित करें, रेफ़रल कोड (यदि हो) दर्ज करें और यूज़र डैशबोर्ड एक्सेस करें।',
-          es: 'Registra tu cuenta AlphaTradex, verifica tu correo y perfil, ingresa un código de referido si tienes uno y accede a tu panel de bóveda.',
+          en: 'Register your Alphatrdx.com account, verify your email and profile details, optionally enter a referral code, and unlock full access to your user vault dashboard.',
+          hi: 'अपना Alphatrdx.com अकाउंट रजिस्टर करें, ईमेल और प्रोफ़ाइल विवरण सत्यापित करें, रेफ़रल कोड (यदि हो) दर्ज करें और यूज़र डैशबोर्ड एक्सेस करें।',
+          es: 'Registra tu cuenta Alphatrdx.com, verifica tu correo y perfil, ingresa un código de referido si tienes uno y accede a tu panel de bóveda.',
         },
         highlights: [
           'Fast email or Google onboarding with profile verification',
@@ -624,9 +627,9 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         stepNumber: 1,
         enabled: true,
         title: {
-          en: 'How AlphaTradex Works',
-          hi: 'AlphaTradex कैसे काम करता है',
-          es: 'Cómo Funciona AlphaTradex',
+          en: 'How Alphatrdx.com Works',
+          hi: 'Alphatrdx.com कैसे काम करता है',
+          es: 'Cómo Funciona Alphatrdx.com',
         },
         subtitle: {
           en: 'Complete 3-step ecosystem overview from onboarding to transparent ledger tracking.',
@@ -639,7 +642,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
           es: 'Mira el ciclo de 3 pasos: registro y verificación, depósito y selección de paquete Lun–Vie, y seguimiento en tiempo real.',
         },
         script:
-          'Welcome to AlphaTradex. Step 1: Create your account and complete profile verification. Step 2: Deposit funds and activate Starter, Growth, Pro, or Elite under our 200 weekday cycle rules. Step 3: Monitor progress, market sentiment tools, referrals, and every wallet record transparently. Demo visuals are illustrative only.',
+          'Welcome to Alphatrdx.com. Step 1: Create your account and complete profile verification. Step 2: Deposit funds and activate Starter, Growth, Pro, or Elite under our 200 weekday cycle rules. Step 3: Monitor progress, market sentiment tools, referrals, and every wallet record transparently. Demo visuals are illustrative only.',
         visualPreset: 'overview',
         customVideoUrl: '',
         isDemoVisual: true,
@@ -648,7 +651,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
             title: '01 · Ecosystem Overview',
             headline: 'Unified Vault, AI & Market Tools',
             caption:
-              'AlphaTradex brings account security, structured packages, market intelligence, and referral tools into one dashboard.',
+              'Alphatrdx.com brings account security, structured packages, market intelligence, and referral tools into one dashboard.',
             metricLabel: 'PLATFORM STRUCTURE',
             metricValue: '3 Core Steps',
             durationSec: 4.5,
@@ -719,7 +722,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
             title: '01 · Open Registration',
             headline: 'Click Register in the Top Bar',
             caption:
-              'Choose standard email registration or quick Google sign-in directly from the AlphaTradex portal.',
+              'Choose standard email registration or quick Google sign-in directly from the Alphatrdx.com portal.',
             metricLabel: 'STEP 1 OF 4',
             metricValue: 'Account Form',
             durationSec: 4.5,
@@ -859,7 +862,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   boosterConfig: {
     enabled: true,
     brandName: 'ATXBooster',
-    tagline: 'Precision 360° Compute Matrix & Mon–Fri Yield Architecture on AlphaTradex',
+    tagline: 'Precision 360° Compute Matrix & Mon–Fri Yield Architecture on Alphatrdx.com',
     turboBonusLabel: 'Harmonic Overclock Telemetry',
     tiers: [
       {
@@ -872,7 +875,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         capitalLockDays: 70,
         thermalEfficiency: '96.4%',
         description:
-          'Entry compute allocation synced to the AlphaTradex harmonic relay with automatic Mon–Fri profit settlement.',
+          'Entry compute allocation synced to the Alphatrdx.com harmonic relay with automatic Mon–Fri profit settlement.',
         accent: 'sky',
         enabled: true,
       },
@@ -922,67 +925,73 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   },
   roadmapConfig: {
     enabled: true,
-    title: 'AlphaTradex Platform Roadmap',
-    subtitle: 'Structured engineering milestones across alphatradex.pro — from non-custodial verification to cross-chain governance.',
+    title: 'Alphatrdx.com Canada Institutional Roadmap',
+    subtitle:
+      'Engineered to Canadian financial-sector standards — uniting Toronto corporate governance, Quebec & Alberta hydro-powered BTC + ATX mining corridors, audited Proof-of-Reserves, and global hybrid-asset rails.',
     phases: [
       {
         id: 'phase-1',
         phaseLabel: 'Phase 01',
-        quarter: 'Q1 – Q2 · Completed',
-        title: 'Core Web3 Architecture, Non-Custodial Deposit Verification & Security Engine',
+        quarter: '2026 · Completed',
+        title: 'Canadian Core Architecture, KYC/AML Security & Live Hybrid Platform',
         status: 'completed',
         description:
-          'Established the alphatradex.pro vault ledger, on-chain BEP20/Polygon confirmation verifier, withdrawal whitelisting, and multi-layer KYC & 2FA protection.',
+          'Established Alphatrdx.com institutional trading infrastructure in Canada with PIPEDA-aligned privacy controls, multi-layer KYC/AML verification, and live BTC + ATX dual-hash mining.',
         milestones: [
-          'Core Web3 wallet architecture & automated on-chain deposit verification',
-          'Non-custodial transaction ledger with immutable security audit trail',
-          'Withdrawal address whitelisting, Email OTP, and Super Admin security controls',
+          'Live multi-asset Alphatrdx.com terminal (Crypto, Forex, Copy Trading & Vault Dashboard) built to Canadian PIPEDA data-protection standards',
+          'Mandatory identity KYC verification, 24-hour withdrawal whitelist lock, device alerts & automated USDT (TRC20/ERC20) / SOL settlement',
+          '{BOOSTER} Dual-Hash Engine live — simultaneous Bitcoin (BTC) & ALPHATRDX (ATX) mining synced with real-time portfolio analytics',
+          'Immutable vault ledger with automated on-chain deposit confirmation verifier and downloadable investor statements',
         ],
       },
       {
         id: 'phase-2',
         phaseLabel: 'Phase 02',
-        quarter: 'Q3 · Active Now',
-        title: '{BOOSTER} Engine Launch, Automated Trading & 200-Day Profit Settlement',
+        quarter: 'Q1 2027 · Active Now',
+        title: 'Independent Security Audits, Proof-of-Reserves & Canadian Utility Rollout',
         status: 'active',
         description:
-          'Live deployment of the proprietary {BOOSTER} compute matrix, AI trading vaults, and deterministic 200 Mon–Fri weekday settlement cycles.',
+          'Publishing verifiable third-party audits and real-time reserve attestations while expanding Quebec & Alberta hydro-cooled compute clusters and ALPHATRDX virtual card rails.',
         milestones: [
-          '{BOOSTER} 360° telemetry core with Spark Core through Sovereign Cluster tiers',
-          'Automated Mon–Fri 200 profit-day settlement & auto-compounding engine',
-          'Forex & Crypto price alerts, promo fee-waivers, and investor PDF statements',
+          'Independent third-party smart contract & platform security audit publication for full investor verifiability',
+          'Public Proof-of-Reserves (PoR) transparency dashboard with verifiable cold-wallet treasury custody addresses',
+          'Quebec & Alberta clean hydro-powered institutional colocation expansion for low-carbon BTC + ATX mining efficiency',
+          'ALPHATRDX Virtual Cards (Black Visa & Platinum Mastercard, Apple Pay & Google Pay ready) & Multi-Currency Exchanger rollout',
         ],
       },
       {
         id: 'phase-3',
         phaseLabel: 'Phase 03',
-        quarter: 'Q4 · Upcoming',
-        title: 'AlphaTradex Meme Launchpad, Bonding Curve DEX & Community Airdrops',
+        quarter: 'Q2 – Q3 2027 · Upcoming',
+        title: 'FINTRAC MSB Alignment, CAD Interac Rails & Autonomous Execution',
         status: 'upcoming',
         description:
-          'Expanding fair-launch meme token infrastructure on BSC and Solana with transparent bonding curves, locked liquidity proofs, and community reward drops.',
+          'Advancing Canadian regulatory alignment under FINTRAC MSB & CSA/CIRO governance frameworks while launching native Canadian Dollar settlement rails and automated trading tools.',
         milestones: [
-          'AlphaTradex Meme Launchpad with BSC & Solana fair-launch deployment',
-          'Automated bonding curve graduation to DEX liquidity pools with anti-rug locks',
-          'Holder airdrops and creator fee-sharing incentives for active ecosystem members',
+          'Canadian FINTRAC Money Services Business (MSB) compliance filing & CSA/CIRO-aligned institutional governance disclosures',
+          'Direct Canadian Dollar (CAD) Interac e-Transfer & North American EFT settlement bridge alongside global crypto rails',
+          'ALPHATRDX Telegram Mini-App for instant trade execution, real-time security alerts & virtual card controls',
+          'AI Autonomous Trading & Mining Bot plus 365-day locked-liquidity DEX/CEX expansion for ATX',
         ],
       },
       {
         id: 'phase-4',
         phaseLabel: 'Phase 04',
-        quarter: '2026+ · Upcoming',
-        title: 'Cross-Chain Expansion, Mobile App & Ecosystem Governance',
+        quarter: 'Q4 2027 – 2028 · Upcoming',
+        title: 'Segregated Custody, Client Protection Fund & Global Institutional Scale',
         status: 'upcoming',
         description:
-          'Scaling AlphaTradex globally with native mobile clients, multi-chain liquidity routing, and community governance over ecosystem parameters.',
+          'Scaling from Toronto across North America and global markets with segregated cold custody, quarterly audited reserve reports, Metal VIP cards, and native mobile terminals.',
         milestones: [
-          'Cross-chain liquidity bridge spanning BSC, Solana, Polygon, and Arbitrum',
-          'Native iOS & Android AlphaTradex Vault & Trading Terminal apps',
-          'Decentralized ecosystem governance proposals and community treasury voting',
+          'Segregated institutional cold-wallet custody & dedicated Client Protection Reserve Fund',
+          'Physical ALPHATRDX Metal VIP Cards with global SEPA, SWIFT & North American banking settlement',
+          'Quarterly audited transparency reports covering Canadian mining farm hashrate uptime, reserve ratios & ecosystem growth',
+          'Native iOS & Android Alphatrdx.com Institutional Terminal apps with biometric hardware-key security',
         ],
       },
     ],
   },
+  exchangerConfig: DEFAULT_EXCHANGER_CONFIG,
 };
 
 export const DEFAULT_MEME_LAUNCHPAD_CONFIG = DEFAULT_PLATFORM_CONFIG.memeLaunchpadConfig!;
@@ -996,14 +1005,14 @@ export const CURATED_SHOWCASE_LAUNCHPAD_TOKENS: import('../types/platform').Meme
     ticker: 'ACAT',
     chain: 'Solana',
     description:
-      'Community-driven Solana meme asset incubated on alphatradex.pro with verified 365-day liquidity lock and transparent bonding curve graduation.',
+      'Community-driven Solana meme asset incubated on Alphatrdx.com with verified 365-day liquidity lock and transparent bonding curve graduation.',
     logoUrl: '',
     accentColor: '#f59e0b',
-    telegramUrl: 'https://t.me/alphatradexpro',
-    twitterUrl: 'https://x.com/alphatradexpro',
-    websiteUrl: 'https://alphatradex.pro',
+    telegramUrl: 'https://t.me/alphatrdx',
+    twitterUrl: 'https://x.com/alphatrdx',
+    websiteUrl: 'https://alphatrdx.com',
     creatorUid: 'platform_incubator',
-    creatorHandle: 'ALPHATRADEX',
+    creatorHandle: 'ALPHATRDX.COM',
     creatorAddress: '7xK9pV2mN4qR8sL1wE6tY3uB9cF5hJ2dP8aW4mZ1kX9v',
     status: 'live',
     featured: true,
@@ -1028,9 +1037,9 @@ export const CURATED_SHOWCASE_LAUNCHPAD_TOKENS: import('../types/platform').Meme
       'Fair-launch BSC meme token engineered with zero team pre-mint, automated PancakeSwap graduation at 100% curve fill, and renounced mint authority.',
     logoUrl: '',
     accentColor: '#10b981',
-    telegramUrl: 'https://t.me/alphatradexpro',
-    twitterUrl: 'https://x.com/alphatradexpro',
-    websiteUrl: 'https://alphatradex.pro',
+    telegramUrl: 'https://t.me/alphatrdx',
+    twitterUrl: 'https://x.com/alphatrdx',
+    websiteUrl: 'https://alphatrdx.com',
     creatorUid: 'platform_incubator',
     creatorHandle: 'BSC_FORGE',
     creatorAddress: '0x84A9c31E7b290F52dA104839fB7E2a14C6E5290d',
@@ -1054,12 +1063,12 @@ export const CURATED_SHOWCASE_LAUNCHPAD_TOKENS: import('../types/platform').Meme
     ticker: 'TFROG',
     chain: 'Solana',
     description:
-      'High-velocity meme liquidity pool graduated from AlphaTradex Launchpad with 100% LP burn proof and active community staking rewards.',
+      'High-velocity meme liquidity pool graduated from Alphatrdx.com Launchpad with 100% LP burn proof and active community staking rewards.',
     logoUrl: '',
     accentColor: '#38bdf8',
-    telegramUrl: 'https://t.me/alphatradexpro',
-    twitterUrl: 'https://x.com/alphatradexpro',
-    websiteUrl: 'https://alphatradex.pro',
+    telegramUrl: 'https://t.me/alphatrdx',
+    twitterUrl: 'https://x.com/alphatrdx',
+    websiteUrl: 'https://alphatrdx.com',
     creatorUid: 'platform_incubator',
     creatorHandle: 'SOL_LABS',
     creatorAddress: '9pT4mQ7vK2sW8nL5xC3bR6jH1yD9fG4eA2uM7cN8vP3q',
@@ -1083,12 +1092,12 @@ export const CURATED_SHOWCASE_LAUNCHPAD_TOKENS: import('../types/platform').Meme
     ticker: 'NSHIB',
     chain: 'BSC',
     description:
-      'Upcoming verified BSC meme launch featuring anti-bot fair window, locked LP vault, and AlphaTradex holder whitelist allocation.',
+      'Upcoming verified BSC meme launch featuring anti-bot fair window, locked LP vault, and Alphatrdx.com holder whitelist allocation.',
     logoUrl: '',
     accentColor: '#a855f7',
-    telegramUrl: 'https://t.me/alphatradexpro',
-    twitterUrl: 'https://x.com/alphatradexpro',
-    websiteUrl: 'https://alphatradex.pro',
+    telegramUrl: 'https://t.me/alphatrdx',
+    twitterUrl: 'https://x.com/alphatrdx',
+    websiteUrl: 'https://alphatrdx.com',
     creatorUid: 'platform_incubator',
     creatorHandle: 'ORBIT_MEME',
     creatorAddress: '0x31F8e92B6c4A018dE75290aC4b17D38E6f924A11',

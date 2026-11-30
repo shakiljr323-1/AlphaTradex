@@ -821,7 +821,7 @@ export const MotionVideoPlayer: React.FC<MotionVideoPlayerProps> = ({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${video.id || 'alphatradex-guide'}-motion.webm`;
+        a.download = `${video.id || 'alphatrdx-guide'}-motion.webm`;
         document.body.appendChild(a);
         a.click();
         a.remove();

@@ -23,14 +23,10 @@ export interface NotificationHubDeps {
   verifySuperAdminCaller: (caller: VerifiedCallerRef) => Promise<void>;
   fsGetDoc: (
     idToken: string,
-    docPath: string,
-    transaction?: string
+    docPath: string
   ) => Promise<Record<string, unknown> | null>;
-  fsBeginTransaction: (idToken: string) => Promise<string>;
-  fsRollbackTransaction: (idToken: string, transaction: string) => Promise<void>;
-  fsCommitTransaction: (
+  fsCommitWrites: (
     idToken: string,
-    transaction: string,
     writes: unknown[]
   ) => Promise<void>;
   buildCreateWrite: (
@@ -1093,13 +1089,7 @@ export function registerNotificationHubRoutes(
         return;
       }
 
-      const txHandle = await deps.fsBeginTransaction(caller.idToken);
-      try {
-        const existingDoc = await deps.fsGetDoc(
-          caller.idToken,
-          'adminSecrets/emailConfig',
-          txHandle
-        );
+      const existingDoc = await deps.fsGetDoc(caller.idToken, 'adminSecrets/emailConfig');
 
         const prevResendKey = String(existingDoc?.resendApiKey || '').trim();
         const prevResendFrom = String(existingDoc?.resendFromEmail || '').trim();
@@ -1223,49 +1213,45 @@ export function registerNotificationHubRoutes(
           updatedAtIso: nowIso,
         };
 
-        await deps.fsCommitTransaction(caller.idToken, txHandle, [
-          deps.buildUpsertWrite('adminSecrets/emailConfig', nextRecord, ['updatedAt']),
-          deps.buildCreateWrite(
-            `auditLogs/${audId}`,
-            {
-              actorUid: caller.uid,
-              actorEmail: caller.email,
-              actorRole: 'admin',
-              eventType: 'EMAIL_API_CONFIG_UPDATED',
-              targetUid: caller.uid,
-              network: 'EMAIL_ENGINE',
-              txHash: '',
-              amountUsd: 0,
-              details: auditDetails,
-            },
-            ['createdAt']
-          ),
-          deps.buildCreateWrite(
-            `adminLogs/${adminLogId}`,
-            {
-              adminUid: caller.uid,
-              adminEmail: caller.email,
-              action: 'EMAIL_API_CONFIG_UPDATED',
-              targetUid: 'emailConfig',
-              targetLabel: 'Email, Company SMTP & Alerts',
-              details: auditDetails,
-              amountUsd: 0,
-            },
-            ['createdAt']
-          ),
-        ]);
+      await deps.fsCommitWrites(caller.idToken, [
+        deps.buildUpsertWrite('adminSecrets/emailConfig', nextRecord, ['updatedAt']),
+        deps.buildCreateWrite(
+          `auditLogs/${audId}`,
+          {
+            actorUid: caller.uid,
+            actorEmail: caller.email,
+            actorRole: 'admin',
+            eventType: 'EMAIL_API_CONFIG_UPDATED',
+            targetUid: caller.uid,
+            network: 'EMAIL_ENGINE',
+            txHash: '',
+            amountUsd: 0,
+            details: auditDetails,
+          },
+          ['createdAt']
+        ),
+        deps.buildCreateWrite(
+          `adminLogs/${adminLogId}`,
+          {
+            adminUid: caller.uid,
+            adminEmail: caller.email,
+            action: 'EMAIL_API_CONFIG_UPDATED',
+            targetUid: 'emailConfig',
+            targetLabel: 'Email, Company SMTP & Alerts',
+            details: auditDetails,
+            amountUsd: 0,
+          },
+          ['createdAt']
+        ),
+      ]);
 
-        hydrateEmailConfigCache(nextRecord);
+      hydrateEmailConfigCache(nextRecord);
 
-        res.json(
-          buildMaskedEmailStatus(
-            'Email, Company SMTP & automation settings saved and activated live without redeploying.'
-          )
-        );
-      } catch (txErr) {
-        await deps.fsRollbackTransaction(caller.idToken, txHandle);
-        throw txErr;
-      }
+      res.json(
+        buildMaskedEmailStatus(
+          'Email, Company SMTP & automation settings saved and activated live without redeploying.'
+        )
+      );
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       res.status(e.statusCode || 500).json({
@@ -1340,9 +1326,8 @@ export function registerNotificationHubRoutes(
       }
 
       try {
-        const txHandle = await deps.fsBeginTransaction(caller.idToken);
         const audId = deps.makeServerDocId('aud');
-        await deps.fsCommitTransaction(caller.idToken, txHandle, [
+        await deps.fsCommitWrites(caller.idToken, [
           deps.buildCreateWrite(
             `auditLogs/${audId}`,
             {
@@ -1470,14 +1455,13 @@ export function registerNotificationHubRoutes(
 
       // Log campaign in auditLogs & adminLogs
       try {
-        const txHandle = await deps.fsBeginTransaction(caller.idToken);
         const audId = deps.makeServerDocId('aud');
         const adminLogId = deps.makeServerDocId('alog');
         const details = `Broadcast "${subject}" to ${segmentLabel}: ${sentCount} sent, ${failedCount} failed via ${eff.activeProvider.toUpperCase()}.`.slice(
           0,
           490
         );
-        await deps.fsCommitTransaction(caller.idToken, txHandle, [
+        await deps.fsCommitWrites(caller.idToken, [
           deps.buildCreateWrite(
             `auditLogs/${audId}`,
             {
@@ -1592,13 +1576,7 @@ export function registerNotificationHubRoutes(
         return;
       }
 
-      const txHandle = await deps.fsBeginTransaction(caller.idToken);
-      try {
-        const existingDoc = await deps.fsGetDoc(
-          caller.idToken,
-          'adminSecrets/telegramConfig',
-          txHandle
-        );
+      const existingDoc = await deps.fsGetDoc(caller.idToken, 'adminSecrets/telegramConfig');
         const prevToken = String(existingDoc?.botToken || '').trim();
         const nextToken = body.clearDatabaseBotToken ? '' : incomingToken || prevToken;
         const nextLast4 = nextToken.length >= 4 ? nextToken.slice(-4) : '';
@@ -1654,46 +1632,42 @@ export function registerNotificationHubRoutes(
           nextToken ? maskSecretValue(nextToken, nextLast4) : 'Cleared/Env'
         }, Deposit Threshold: $${nextThreshold}.`.slice(0, 490);
 
-        await deps.fsCommitTransaction(caller.idToken, txHandle, [
-          deps.buildUpsertWrite('adminSecrets/telegramConfig', nextRecord, ['updatedAt']),
-          deps.buildCreateWrite(
-            `auditLogs/${audId}`,
-            {
-              actorUid: caller.uid,
-              actorEmail: caller.email,
-              actorRole: 'admin',
-              eventType: 'TELEGRAM_CONFIG_UPDATED',
-              targetUid: caller.uid,
-              network: 'TELEGRAM_BOT',
-              txHash: '',
-              amountUsd: 0,
-              details: auditDetails,
-            },
-            ['createdAt']
-          ),
-          deps.buildCreateWrite(
-            `adminLogs/${adminLogId}`,
-            {
-              adminUid: caller.uid,
-              adminEmail: caller.email,
-              action: 'TELEGRAM_CONFIG_UPDATED',
-              targetUid: 'telegramConfig',
-              targetLabel: 'Telegram Admin Bot Alerts',
-              details: auditDetails,
-              amountUsd: 0,
-            },
-            ['createdAt']
-          ),
-        ]);
+      await deps.fsCommitWrites(caller.idToken, [
+        deps.buildUpsertWrite('adminSecrets/telegramConfig', nextRecord, ['updatedAt']),
+        deps.buildCreateWrite(
+          `auditLogs/${audId}`,
+          {
+            actorUid: caller.uid,
+            actorEmail: caller.email,
+            actorRole: 'admin',
+            eventType: 'TELEGRAM_CONFIG_UPDATED',
+            targetUid: caller.uid,
+            network: 'TELEGRAM_BOT',
+            txHash: '',
+            amountUsd: 0,
+            details: auditDetails,
+          },
+          ['createdAt']
+        ),
+        deps.buildCreateWrite(
+          `adminLogs/${adminLogId}`,
+          {
+            adminUid: caller.uid,
+            adminEmail: caller.email,
+            action: 'TELEGRAM_CONFIG_UPDATED',
+            targetUid: 'telegramConfig',
+            targetLabel: 'Telegram Admin Bot Alerts',
+            details: auditDetails,
+            amountUsd: 0,
+          },
+          ['createdAt']
+        ),
+      ]);
 
-        hydrateTelegramConfigCache(nextRecord);
-        res.json(
-          buildMaskedTelegramStatus('Telegram Admin Bot settings saved and activated live.')
-        );
-      } catch (txErr) {
-        await deps.fsRollbackTransaction(caller.idToken, txHandle);
-        throw txErr;
-      }
+      hydrateTelegramConfigCache(nextRecord);
+      res.json(
+        buildMaskedTelegramStatus('Telegram Admin Bot settings saved and activated live.')
+      );
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       res.status(e.statusCode || 500).json({
@@ -1729,9 +1703,8 @@ export function registerNotificationHubRoutes(
       }
 
       try {
-        const txHandle = await deps.fsBeginTransaction(caller.idToken);
         const audId = deps.makeServerDocId('aud');
-        await deps.fsCommitTransaction(caller.idToken, txHandle, [
+        await deps.fsCommitWrites(caller.idToken, [
           deps.buildCreateWrite(
             `auditLogs/${audId}`,
             {

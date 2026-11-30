@@ -44,10 +44,12 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Star,
   Trash2,
   TrendingUp,
   Trophy,
+  Unlock,
   Upload,
   UserCheck,
   Users,
@@ -56,7 +58,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { LanguageSwitcher, useLanguage } from '../context/LanguageContext';
-import { usePlatform } from '../context/PlatformContext';
+import { ULTRA_PRO_ACTIVATION_USD, usePlatform } from '../context/PlatformContext';
 import {
   CryptoNetwork,
   IdType,
@@ -100,6 +102,7 @@ import { BoosterEngineView } from './BoosterEngineView';
 import { PlatformRoadmapView } from './PlatformRoadmapView';
 import { MonthlyStatementPanel } from './MonthlyStatementPanel';
 import { InvestorToolsHub } from './InvestorToolsHub';
+import { D3MarketPerformanceWidget } from './D3MarketPerformanceWidget';
 import {
   downloadProfitCertificatePdf,
 } from '../utils/pdfStatementGenerator';
@@ -199,8 +202,18 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     verifyWeb3AutoDeposit,
     requestWithdrawalOtp,
     verifyWithdrawalOtp,
+    setupTotp2fa,
+    enableTotp2fa,
+    verifyWithdrawalTotp,
+    verifyTotpAction,
+    updateTotpPolicies,
+    regenerateTotpBackupCodes,
+    disableTotp2fa,
     activatePackage,
     transferIncomeToDepositWallet,
+    activateUltraProAccount,
+    transferDepositToTradingWallet,
+    transferTradingWalletOut,
     claimInvestmentProfit,
     withdrawInstantProfit,
     requestManualCapitalWithdrawal,
@@ -226,6 +239,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
   const { t } = useLanguage();
 
   const [activeNav, setActiveNav] = useState<SidebarSection>(initialSection);
+  const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'security'>('profile');
   const [investorToolsSubTab, setInvestorToolsSubTab] = useState<
     'calculator' | 'auto-reinvest' | 'price-alerts'
   >('calculator');
@@ -276,7 +290,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
           if (alert.notifyEmail && !alert.emailSent) {
             try {
-              const idToken = await authUser.getIdToken();
+              const idToken = await authUser.getIdToken(true);
               await fetch('/api/alerts/price-triggered', {
                 method: 'POST',
                 headers: {
@@ -317,7 +331,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
   const [packageFundingSource, setPackageFundingSource] =
     useState<PackageFundingSource>('deposit_wallet');
   const [walletTransferAmount, setWalletTransferAmount] = useState('10');
+  const [walletTransferMode, setWalletTransferMode] = useState<
+    'income_to_deposit' | 'deposit_to_trading' | 'trading_to_deposit' | 'trading_to_income'
+  >('income_to_deposit');
   const [showWalletTransferBar, setShowWalletTransferBar] = useState(false);
+  const [confirmUltraProDash, setConfirmUltraProDash] = useState(false);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [depositMode, setDepositMode] = useState<'web3' | 'manual'>('web3');
   const [copiedText, setCopiedText] = useState('');
@@ -1554,7 +1572,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       className="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/85 hover:border-emerald-500/60 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
                     >
                       <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Transfer Income → Deposit</span>
+                      <span>Wallet Transfer</span>
                     </button>
                     <button
                       type="button"
@@ -1576,84 +1594,163 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   </div>
                 </div>
 
-                {showWalletTransferBar && (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const amt = Number(walletTransferAmount);
-                      if (!Number.isFinite(amt) || amt < 1) {
-                        notify('err', 'Enter at least $1.00 USD to transfer.');
-                        return;
-                      }
-                      setBusyAction(true);
-                      try {
-                        await transferIncomeToDepositWallet(amt);
-                        notify(
-                          'ok',
-                          `Transferred $${amt.toFixed(2)} from Income Wallet to Deposit Wallet.`
-                        );
-                        setShowWalletTransferBar(false);
-                      } catch (err) {
-                        notify('err', (err as Error).message);
-                      } finally {
-                        setBusyAction(false);
-                      }
-                    }}
-                    className="bg-[#0B111E]/90 backdrop-blur-md border border-emerald-500/40 rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3 shadow-xl"
-                  >
-                    <div className="space-y-1 flex-1 min-w-[220px]">
-                      <div className="text-xs font-semibold text-white">
-                        Internal Wallet Transfer: Income Wallet → Deposit Wallet
+                {showWalletTransferBar && (() => {
+                  const isUltraPro = Boolean(userProfile.ultraProAccountActive);
+                  const tradingBal = Number(userProfile.tradingBalance || 0);
+                  const requiresUltraPro = walletTransferMode !== 'income_to_deposit';
+                  const sourceBal =
+                    walletTransferMode === 'income_to_deposit'
+                      ? userProfile.profitBalance
+                      : walletTransferMode === 'deposit_to_trading'
+                      ? userProfile.usdBalance
+                      : tradingBal;
+                  const sourceLabel =
+                    walletTransferMode === 'income_to_deposit'
+                      ? 'Income Wallet'
+                      : walletTransferMode === 'deposit_to_trading'
+                      ? 'Deposit Wallet'
+                      : 'Trading Wallet';
+                  const targetLabel =
+                    walletTransferMode === 'income_to_deposit' || walletTransferMode === 'trading_to_deposit'
+                      ? 'Deposit Wallet'
+                      : walletTransferMode === 'deposit_to_trading'
+                      ? 'Trading Wallet'
+                      : 'Income Wallet';
+                  return (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (requiresUltraPro && !isUltraPro) {
+                          notify(
+                            'err',
+                            `Open an Ultra Pro Account ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()}) first to transfer with your Trading Wallet.`
+                          );
+                          return;
+                        }
+                        const amt = Number(walletTransferAmount);
+                        if (!Number.isFinite(amt) || amt < 1) {
+                          notify('err', 'Enter at least $1.00 USD to transfer.');
+                          return;
+                        }
+                        setBusyAction(true);
+                        try {
+                          if (walletTransferMode === 'income_to_deposit') {
+                            await transferIncomeToDepositWallet(amt);
+                          } else if (walletTransferMode === 'deposit_to_trading') {
+                            await transferDepositToTradingWallet(amt);
+                          } else if (walletTransferMode === 'trading_to_deposit') {
+                            await transferTradingWalletOut(amt, 'deposit');
+                          } else {
+                            await transferTradingWalletOut(amt, 'income');
+                          }
+                          notify(
+                            'ok',
+                            `Transferred $${amt.toFixed(2)} from ${sourceLabel} to ${targetLabel}.`
+                          );
+                          setShowWalletTransferBar(false);
+                        } catch (err) {
+                          notify('err', (err as Error).message);
+                        } finally {
+                          setBusyAction(false);
+                        }
+                      }}
+                      className="bg-[#0B111E]/95 backdrop-blur-md border border-emerald-500/40 rounded-2xl p-4 space-y-3 shadow-xl"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-semibold text-white">
+                          Internal Wallet Transfer: {sourceLabel} → {targetLabel}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(
+                            [
+                              { id: 'income_to_deposit', label: 'Income → Deposit' },
+                              { id: 'deposit_to_trading', label: 'Deposit → Trading' },
+                              { id: 'trading_to_deposit', label: 'Trading → Deposit' },
+                              { id: 'trading_to_income', label: 'Trading → Income' },
+                            ] as const
+                          ).map((modeOpt) => (
+                            <button
+                              key={modeOpt.id}
+                              type="button"
+                              onClick={() => setWalletTransferMode(modeOpt.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                walletTransferMode === modeOpt.id
+                                  ? 'bg-emerald-600 text-white border-emerald-500'
+                                  : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-500/50'
+                              }`}
+                            >
+                              {modeOpt.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <p className="text-[11px] text-slate-400">
-                        Available Income Wallet:{' '}
-                        <strong className="font-mono text-emerald-400">
-                          ${userProfile.profitBalance.toFixed(2)}
-                        </strong>{' '}
-                        · Move profits into Deposit Wallet to fund AI Trading &amp; Mining packages.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex items-center gap-1">
-                        {[0.25, 0.5, 1].map((ratio) => (
-                          <button
-                            key={ratio}
-                            type="button"
-                            onClick={() =>
-                              setWalletTransferAmount(
-                                Math.max(0, Number((userProfile.profitBalance * ratio).toFixed(2))).toString()
-                              )
-                            }
-                            className="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-[11px] font-mono text-slate-300 hover:border-emerald-500/60"
-                          >
-                            {ratio === 1 ? 'MAX' : `${ratio * 100}%`}
-                          </button>
-                        ))}
-                      </div>
-                      <input
-                        type="number"
-                        min={1}
-                        step="0.01"
-                        required
-                        value={walletTransferAmount}
-                        onChange={(e) => setWalletTransferAmount(e.target.value)}
-                        aria-label="Transfer amount USD"
-                        className="w-28 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 text-white font-mono text-xs tabular-nums"
-                      />
-                      <button
-                        type="submit"
-                        disabled={busyAction || userProfile.profitBalance < 1}
-                        className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
-                      >
-                        Transfer to Deposit
-                      </button>
-                    </div>
-                  </form>
-                )}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {requiresUltraPro && !isUltraPro ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-xs text-amber-100">
+                          <div>
+                            <strong className="text-amber-300">Ultra Pro Account Required ($1,000):</strong>{' '}
+                            Open an Ultra Pro Account from your Deposit Wallet (${userProfile.usdBalance.toFixed(2)} available) to unlock direct Deposit → Trading Wallet transfers and live trading.
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => selectNav('forex-market')}
+                            className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold whitespace-nowrap"
+                          >
+                            Open Ultra Pro ($1,000)
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                          <p className="text-[11px] text-slate-400">
+                            Available {sourceLabel}:{' '}
+                            <strong className="font-mono text-emerald-400">
+                              ${sourceBal.toFixed(2)}
+                            </strong>
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex items-center gap-1">
+                              {[0.25, 0.5, 1].map((ratio) => (
+                                <button
+                                  key={ratio}
+                                  type="button"
+                                  onClick={() =>
+                                    setWalletTransferAmount(
+                                      Math.max(0, Number((sourceBal * ratio).toFixed(2))).toString()
+                                    )
+                                  }
+                                  className="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-[11px] font-mono text-slate-300 hover:border-emerald-500/60"
+                                >
+                                  {ratio === 1 ? 'MAX' : `${ratio * 100}%`}
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="number"
+                              min={1}
+                              step="0.01"
+                              required
+                              value={walletTransferAmount}
+                              onChange={(e) => setWalletTransferAmount(e.target.value)}
+                              aria-label="Transfer amount USD"
+                              className="w-28 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 text-white font-mono text-xs tabular-nums"
+                            />
+                            <button
+                              type="submit"
+                              disabled={busyAction || sourceBal < 1}
+                              className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
+                            >
+                              Transfer to {targetLabel.replace(' Wallet', '')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </form>
+                  );
+                })()}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                   {/* Deposit Wallet Card */}
-                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-sky-500/35 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[136px] shadow-xl">
+                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-sky-500/35 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl">
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
@@ -1664,11 +1761,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           {userProfile.usdBalance.toFixed(2)} <span className="text-sky-400 text-base">₮</span>
                         </div>
                         <div className="text-[10px] text-slate-400 mt-1">
-                          For AI Plans &amp; Mining · Direct FX: <span className="text-amber-300 font-semibold">Upcoming</span>
+                          Buy AI Plans · Ultra Pro ($1,000) · Transfer to Trading
                         </div>
                       </div>
                       <div className="w-10 h-10 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 flex items-center justify-center shrink-0">
-                        <Lock className="w-4 h-4" />
+                        <Wallet className="w-4 h-4" />
                       </div>
                     </div>
                     <div className="flex items-center justify-between pt-3 text-xs border-t border-slate-800/70 mt-3">
@@ -1687,13 +1784,13 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         }}
                         className="text-slate-200 hover:text-orange-400 font-semibold"
                       >
-                        Fund AI Package
+                        Buy Package
                       </button>
                     </div>
                   </div>
 
                   {/* Income Wallet Card */}
-                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-emerald-500/35 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[136px] shadow-xl">
+                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-emerald-500/35 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl">
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
@@ -1705,11 +1802,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           <span className="text-emerald-400 text-base">₮</span>
                         </div>
                         <div className="text-[10px] text-slate-400 mt-1">
-                          Profit &amp; Commission · Fund AI Plans, Trade Forex or Withdraw
+                          Profit &amp; Commission · Fund AI Plans or Withdraw
                         </div>
                       </div>
                       <div className="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
-                        <Wallet className="w-4 h-4" />
+                        <TrendingUp className="w-4 h-4" />
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs border-t border-slate-800/70 mt-3">
@@ -1720,30 +1817,150 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       >
                         Withdraw (${platformConfig.minWithdrawalUsd} Min) <ArrowRight className="w-3 h-3" />
                       </button>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPackageFundingSource('income_wallet');
-                            selectNav('activate-trading');
-                          }}
-                          className="text-slate-200 hover:text-orange-400 font-semibold"
-                        >
-                          Fund Plan
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectNav('forex-market')}
-                          className="text-orange-400 hover:underline font-semibold"
-                        >
-                          Forex Trade
-                        </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPackageFundingSource('income_wallet');
+                          selectNav('activate-trading');
+                        }}
+                        className="text-slate-200 hover:text-orange-400 font-semibold"
+                      >
+                        Fund Plan
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Trading Wallet (Ultra Pro $1,000) Card */}
+                  <div
+                    className={`bg-[#0B111E]/85 backdrop-blur-md rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl border ${
+                      userProfile.ultraProAccountActive
+                        ? 'border-amber-500/50'
+                        : 'border-amber-500/30'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5 flex-wrap">
+                          {userProfile.ultraProAccountActive ? (
+                            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5 text-amber-400" />
+                          )}
+                          <span>Trading Wallet</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
+                              userProfile.ultraProAccountActive
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            }`}
+                          >
+                            {userProfile.ultraProAccountActive ? 'ULTRA PRO' : '$1,000 LOCKED'}
+                          </span>
+                        </div>
+                        <div className="font-mono font-extrabold text-2xl text-white tabular-nums mt-2">
+                          {(userProfile.tradingBalance || 0).toFixed(2)}{' '}
+                          <span className="text-amber-400 text-base">₮</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-1">
+                          {userProfile.ultraProAccountActive
+                            ? 'Ultra Pro Active · Direct Deposit → Trading Trade'
+                            : 'Open Ultra Pro ($1,000) to unlock Live Trading'}
+                        </div>
                       </div>
+                      <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                        {userProfile.ultraProAccountActive ? (
+                          <Unlock className="w-4 h-4" />
+                        ) : (
+                          <Lock className="w-4 h-4" />
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs border-t border-slate-800/70 mt-3">
+                      {userProfile.ultraProAccountActive ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWalletTransferMode('deposit_to_trading');
+                              setShowWalletTransferBar(true);
+                            }}
+                            className="text-sky-400 font-semibold hover:underline inline-flex items-center gap-1"
+                          >
+                            Deposit → Trading
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selectNav('forex-market')}
+                            className="text-amber-300 hover:underline font-semibold inline-flex items-center gap-1"
+                          >
+                            Trade Now <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </>
+                      ) : userProfile.usdBalance >= ULTRA_PRO_ACTIVATION_USD ? (
+                        confirmUltraProDash ? (
+                          <div className="flex items-center gap-2 w-full justify-between">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={async () => {
+                                setBusyAction(true);
+                                try {
+                                  await activateUltraProAccount();
+                                  setConfirmUltraProDash(false);
+                                  notify(
+                                    'ok',
+                                    'Ultra Pro Trading Account unlocked ($1,000)! Transfer from Deposit Wallet to Trading Wallet to trade.'
+                                  );
+                                } catch (err) {
+                                  notify('err', (err as Error).message);
+                                } finally {
+                                  setBusyAction(false);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                            >
+                              {busyAction ? 'Opening...' : 'Confirm $1,000'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmUltraProDash(false)}
+                              className="text-slate-400 hover:text-white text-[11px]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmUltraProDash(true)}
+                            className="text-amber-300 hover:text-amber-200 font-bold inline-flex items-center gap-1"
+                          >
+                            Open Ultra Pro ($1,000) <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setShowDepositModal(true)}
+                            className="text-amber-300 font-semibold hover:underline"
+                          >
+                            Deposit for Ultra Pro
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => selectNav('forex-market')}
+                            className="text-slate-300 hover:text-white font-semibold"
+                          >
+                            Preview Desk
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
                   {/* Pump.fun Coin Wallet Card */}
-                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[136px] shadow-xl">
+                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl">
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -1790,6 +2007,19 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   walletTransfers={walletTransfers}
                   forexTrades={forexTrades}
                   copyTradeSubscriptions={copyTradeSubscriptions}
+                />
+
+                {/* D3 Real-Time Market Performance & Asset Growth Visualization */}
+                <D3MarketPerformanceWidget
+                  depositBalance={userProfile.usdBalance}
+                  incomeBalance={userProfile.profitBalance}
+                  activeCapital={activeCapital}
+                  totalProfitGenerated={totalProfitGeneratedAll}
+                  atxTokenQuantity={totalMemeTokens}
+                  pumpFunToken={platformConfig.pumpFunToken}
+                  investments={investments}
+                  onQuickDeposit={() => setShowDepositModal(true)}
+                  onQuickActivate={() => selectNav('activate-trading')}
                 />
               </section>
 
@@ -2626,6 +2856,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               busyAction={busyAction}
               onRequestWithdrawalOtp={requestWithdrawalOtp}
               onVerifyWithdrawalOtp={verifyWithdrawalOtp}
+              onVerifyWithdrawalTotp={verifyWithdrawalTotp}
               onValidatePromoCode={validatePromoCode}
               onRequestPayout={async ({
                 amountUsd,
@@ -2679,6 +2910,10 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               }}
               onOpenPaymentMethods={() => selectNav('payment-methods')}
               onOpenSecurityCenter={() => selectNav('security-center')}
+              onOpenProfileSecurity={() => {
+                setProfileInitialTab('security');
+                selectNav('profile-kyc');
+              }}
               onOpenCapitalWithdraw={() => selectNav('capital-withdraw')}
               onInspectBreakdown={(w) => setSelectedBreakdown(w)}
               onNotify={notify}
@@ -2796,14 +3031,22 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     </div>
                   )}
 
-                  {platformConfig.web3PaymentConfig?.require2faForWithdrawals !== false ? (
+                  {platformConfig.web3PaymentConfig?.require2faForWithdrawals !== false ||
+                  (userProfile.twoFactorEnabled === true &&
+                    userProfile.twoFactorRequireForWithdrawals !== false) ? (
                     <div className="p-4 rounded-xl bg-slate-900/90 border border-sky-500/35 space-y-3 text-xs">
                       <div className="font-semibold text-sky-300 flex items-center gap-1.5">
                         <ShieldCheck className="w-4 h-4 shrink-0" />
-                        <span>2FA Email OTP &amp; Admin-Approved Safe Withdrawal Enabled</span>
+                        <span>
+                          {userProfile.twoFactorEnabled
+                            ? 'Google Authenticator 2FA & Safe Withdrawal Enabled'
+                            : '2FA Email OTP & Admin-Approved Safe Withdrawal Enabled'}
+                        </span>
                       </div>
                       <p className="text-slate-300 leading-relaxed">
-                        To protect your account against unauthorized drainage, all withdrawals require 6-digit Email OTP verification and manual Super Admin review in the dedicated Withdrawal Management desk.
+                        {userProfile.twoFactorEnabled
+                          ? 'Your account is protected with Google Authenticator 2FA. Complete your 6-digit code verification in the dedicated Withdrawal Management desk.'
+                          : 'To protect your account against unauthorized drainage, all withdrawals require 6-digit Email OTP verification and manual Super Admin review in the dedicated Withdrawal Management desk.'}
                       </p>
                       <button
                         type="button"
@@ -3162,12 +3405,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           {activeNav === 'meme-launchpad' && <MemeLaunchpadView />}
 
           {/* VIEW: PROPRIETARY BOOSTER ENGINE & WALKTHROUGH */}
-          {activeNav === 'booster' && <BoosterEngineView />}
+          {activeNav === 'booster' && (
+            <BoosterEngineView onAccessMiningPortal={() => selectNav('pump-fun')} />
+          )}
 
           {/* VIEW: PLATFORM ROADMAP */}
           {activeNav === 'roadmap' && <PlatformRoadmapView />}
 
-          {/* VIEW: ALPHATRADEX COIN MINING, TAP-TO-MINE, BANNER ADS & PUMP.FUN */}
+          {/* VIEW: ALPHATRDX.COM COIN MINING, TAP-TO-MINE, BANNER ADS & PUMP.FUN */}
           {activeNav === 'pump-fun' && (
             <section className="space-y-6">
               <AlphatradexCoinHub
@@ -3412,7 +3657,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           {/* VIEW: FOREX MARKET WEBTERMINAL & COPY TRADE */}
           {activeNav === 'forex-market' && (
             <ForexMarketView
-              vaultBalanceUsd={userProfile.profitBalance}
+              vaultBalanceUsd={userProfile.tradingBalance || 0}
               mode="vault"
               onNotify={notify}
               onNavigateToDeposit={() => selectNav('deposit')}
@@ -3757,11 +4002,19 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               usesPasswordProvider={Boolean(
                 authUser?.providerData?.some((p) => p.providerId === 'password')
               )}
+              initialTab={profileInitialTab}
               onUpdateProfileAvatar={updateProfileAvatar}
               onUpdateUserPhone={updateUserPhone}
               onUpdateAccountEmail={updateAccountEmail}
               onSubmitKyc={submitKycUpdate}
+              onSetupTotp2fa={setupTotp2fa}
+              onEnableTotp2fa={enableTotp2fa}
+              onVerifyTotpAction={verifyTotpAction}
+              onUpdateTotpPolicies={updateTotpPolicies}
+              onRegenerateTotpBackupCodes={regenerateTotpBackupCodes}
+              onDisableTotp2fa={disableTotp2fa}
               onOpenKycVerification={() => selectNav('kyc-verification')}
+              onOpenSecurityCenter={() => selectNav('security-center')}
               onNotify={notify}
             />
           )}
@@ -3802,7 +4055,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               userProfile={userProfile}
               whitelistedWallets={whitelistedWallets}
               loginActivities={loginActivities}
-              getIdToken={() => authUser.getIdToken()}
+              getIdToken={() => authUser.getIdToken(true)}
               onToggleStrictMode={toggleWhitelistStrictMode}
               onToggle24hLock={toggleWhitelist24hLock}
               onNotify={notify}
@@ -3902,7 +4155,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 </a>
               )}
             </div>
-            <span>Domain: alphatradex.pro · Crypto Settlement Only</span>
+            <span>Domain: Alphatrdx.com · Crypto Settlement Only</span>
           </footer>
         </main>
       </div>

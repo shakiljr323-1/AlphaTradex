@@ -3,15 +3,42 @@ import {
   ConfirmationResult,
   getAuth,
   GoogleAuthProvider,
+  onAuthStateChanged,
   RecaptchaVerifier,
   signInWithPhoneNumber,
   signOut,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  Firestore,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
+
+function createFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        // Force long-polling immediately so buffering proxies/iframes never stall
+        // waiting ~10s for streaming WebChannel proxy detection.
+        // Note: Never call enableNetwork(db) while already online — in Firebase v13.4.0
+        // calling enableNetwork while a Watch stream is open resets PersistentStream state
+        // without closing the old stream and triggers INTERNAL ASSERTION FAILED (ID: ca9).
+        experimentalForceLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -135,14 +162,50 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+function waitForInitialAuthHydration(timeoutMs = 2000): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let unsub: (() => void) | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsub?.();
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    unsub = onAuthStateChanged(auth, finish, finish);
+  });
+}
+
 export async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
+  // Wait for Firebase Auth persistence to hydrate before opening the first Watch stream
+  // so CredentialChange does not tear down and restart the stream mid-handshake.
+  await waitForInitialAuthHydration();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
+  const probe = () => getDocFromServer(doc(db, 'test', 'connection'));
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await probe();
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      try {
+        await probe();
+      } catch (retryError) {
+        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
+          console.error('Please check your Firebase configuration.');
+        }
+      }
     }
   }
 }
 
-testConnection();
+void testConnection();

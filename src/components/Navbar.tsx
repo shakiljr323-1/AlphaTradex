@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowRight,
   Bot,
   ChevronRight,
   Coins,
   Compass,
   Cpu,
+  CreditCard,
   FileText,
   Globe,
   Home,
@@ -21,8 +23,10 @@ import {
   X,
 } from 'lucide-react';
 import { LanguageSwitcher, useLanguage } from '../context/LanguageContext';
-import { AdminModuleControls, NavSection } from '../types/platform';
+import { resolveExchangerNavBadge } from '../constants/exchangerAssets';
+import { AdminModuleControls, ExchangerConfig, NavSection } from '../types/platform';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   companyName: string;
@@ -38,6 +42,7 @@ interface NavbarProps {
   isMentor?: boolean;
   requireSignupForModules?: boolean;
   moduleControls?: AdminModuleControls;
+  exchangerConfig?: ExchangerConfig;
   onOpenDashboard?: () => void;
   onOpenMentorDashboard?: () => void;
 }
@@ -56,22 +61,86 @@ export const Navbar: React.FC<NavbarProps> = ({
   isMentor = false,
   requireSignupForModules = true,
   moduleControls,
+  exchangerConfig,
   onOpenDashboard,
   onOpenMentorDashboard,
 }) => {
   const [slideBarOpen, setSlideBarOpen] = useState(false);
   const { t } = useLanguage();
 
-  const publicNavItems: { id: NavSection; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'home', label: t('nav.home', 'Home'), Icon: Home },
-    { id: 'plans', label: t('nav.plans', 'Plans'), Icon: Layers },
-    { id: 'meme-launchpad', label: 'Meme Launchpad', Icon: Rocket },
-    { id: 'booster', label: boosterName, Icon: Cpu },
-    { id: 'roadmap', label: 'Roadmap', Icon: Compass },
-    { id: 'how-it-works', label: t('nav.howItWorks', 'How It Works'), Icon: PlayCircle },
+  const exchangerBadge = resolveExchangerNavBadge(exchangerConfig);
+  const exchangerBadgeClass =
+    exchangerBadge.tone === 'live'
+      ? 'text-emerald-200 bg-gradient-to-r from-emerald-500/30 via-emerald-400/20 to-teal-500/25 border border-emerald-400/70 shadow-[0_0_12px_rgba(16,185,129,0.5)]'
+      : exchangerBadge.tone === 'maintenance'
+      ? 'text-rose-200 bg-rose-500/20 border border-rose-400/60'
+      : 'text-amber-200 bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/25 border border-amber-400/60 shadow-[0_0_12px_rgba(251,191,36,0.45)]';
+
+  const publicNavItems: {
+    id: NavSection;
+    label: string;
+    topLabel: string;
+    Icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+    badgeClassName?: string;
+    visibilityClass?: string;
+  }[] = [
+    { id: 'home', label: t('nav.home', 'Home'), topLabel: 'Home', Icon: Home },
+    { id: 'plans', label: t('nav.plans', 'Plans'), topLabel: 'Plans', Icon: Layers },
+    {
+      id: 'exchanger',
+      label: 'Exchanger',
+      topLabel: 'Exchanger',
+      Icon: ArrowLeftRight,
+      badge: exchangerBadge.text || undefined,
+      badgeClassName: exchangerBadgeClass,
+    },
+    {
+      id: 'virtual-cards',
+      label: 'Virtual Cards',
+      topLabel: 'Virtual Cards',
+      Icon: CreditCard,
+      badge: 'COMING SOON',
+      badgeClassName:
+        'text-amber-100 bg-gradient-to-r from-amber-500/35 via-yellow-400/25 to-emerald-500/35 border border-amber-400/80 shadow-[0_0_16px_rgba(251,191,36,0.65)]',
+    },
+    {
+      id: 'meme-launchpad',
+      label: 'Meme Launchpad',
+      topLabel: 'Launchpad',
+      Icon: Rocket,
+      visibilityClass: 'hidden xl:inline-flex',
+    },
+    {
+      id: 'booster',
+      label: boosterName,
+      topLabel: boosterName,
+      Icon: Cpu,
+      visibilityClass: 'hidden 2xl:inline-flex',
+    },
+    {
+      id: 'roadmap',
+      label: 'Roadmap',
+      topLabel: 'Roadmap',
+      Icon: Compass,
+      visibilityClass: 'hidden 2xl:inline-flex',
+    },
+    {
+      id: 'how-it-works',
+      label: t('nav.howItWorks', 'How It Works'),
+      topLabel: 'Guide',
+      Icon: PlayCircle,
+      visibilityClass: 'hidden 2xl:inline-flex',
+    },
   ];
 
-  const drawerExtraNavItems: { id: NavSection; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
+  const drawerExtraNavItems: {
+    id: NavSection;
+    label: string;
+    Icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+    badgeClassName?: string;
+  }[] = [
     { id: 'forex-news', label: t('nav.forexNews', 'Forex News'), Icon: Newspaper },
     {
       id: 'mentor-referral',
@@ -132,35 +201,42 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#080D19]/90 backdrop-blur-xl border-b border-slate-800/80 text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Left: Slide Bar Trigger + Brand */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+      <header className="sticky top-0 z-40 bg-[#080D19]/92 backdrop-blur-xl border-b border-slate-800/80 text-white">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Left: Slide Bar Trigger + Brand (never shrinks or overlaps) */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setSlideBarOpen(true)}
-              aria-label="Open Vault Navigation Slide Bar"
+              aria-label="Open Navigation Menu"
+              title="Open Navigation Menu"
               aria-expanded={slideBarOpen}
-              className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-lg border border-amber-500/35 bg-[#12192B] hover:bg-[#19233D] hover:border-amber-400/65 text-amber-200 hover:text-white text-xs font-semibold transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 p-2 sm:px-2.5 lg:p-2 rounded-lg border border-amber-500/35 bg-[#12192B] hover:bg-[#19233D] hover:border-amber-400/65 text-amber-200 hover:text-white text-xs font-semibold transition-colors shrink-0"
             >
               <Menu className="w-4 h-4 text-amber-400" />
-              <span className="hidden sm:inline">Menu</span>
+              <span className="hidden sm:inline lg:hidden">Menu</span>
             </button>
 
             <button
               type="button"
+              data-edit-kind="branding"
+              data-edit-key="brand_logo"
+              data-edit-label="Navbar Brand & Logo"
               onClick={() => onSelectSection('home')}
-              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg"
+              className="flex items-center gap-2 whitespace-nowrap shrink-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg"
             >
-              <AlphatradexLogo3D variant="mark" size="md" companyName={companyName} />
-              <span className="font-display font-bold text-base sm:text-lg tracking-tight text-white">
+              <AlphatradexLogo3D variant="mark" size="sm" companyName={companyName} />
+              <span className="font-display font-bold text-sm sm:text-base tracking-tight text-white">
                 {companyName}
               </span>
             </button>
           </div>
 
-          {/* Center: Clean Core Links + Slide-Bar Modules Button */}
-          <nav className="hidden lg:flex items-center gap-5">
+          {/* Center: Clean Single-Row Core Links */}
+          <nav
+            aria-label="Primary Navigation"
+            className="hidden lg:flex items-center justify-center gap-3.5 xl:gap-5 min-w-0"
+          >
             {publicNavItems.map((item) => {
               const isActive = activeSection === item.id;
               return (
@@ -168,13 +244,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectSection(item.id)}
-                  className={`text-sm font-medium whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
+                  className={`${
+                    item.visibilityClass || 'inline-flex'
+                  } items-center gap-1.5 text-[13px] xl:text-sm font-medium whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
                     isActive
                       ? 'text-amber-400 border-amber-400'
                       : 'text-slate-300 border-transparent hover:text-white hover:border-slate-600'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.topLabel}</span>
+                  {item.badge && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9px] leading-none font-mono font-bold tracking-wider ${
+                        item.badgeClassName ||
+                        'text-amber-200 bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/25 border border-amber-400/60 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -182,25 +270,28 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setSlideBarOpen(true)}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 isGatedModuleActive
                   ? 'border-amber-400/70 bg-amber-500/15 text-amber-300'
                   : 'border-slate-700/90 bg-slate-900/75 hover:border-amber-500/50 text-slate-200 hover:text-white'
               }`}
             >
               <PanelLeft className="w-3.5 h-3.5 text-amber-400" />
-              <span>AI · Forex · Coin</span>
+              <span>AI · FX · Coin</span>
               {requireSignupForModules && !isSignedIn && <Lock className="w-3 h-3 text-amber-400/80" />}
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             </button>
           </nav>
 
-          {/* Right: Language Switcher, Desk Status & Auth Actions */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Right: Language Switcher, Status (2xl+), & Auth Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="hidden 2xl:inline-flex">
+              <PWAInstallButton variant="header" companyName={companyName} />
+            </div>
             <LanguageSwitcher variant="dark" compact />
 
             <span
-              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-semibold whitespace-nowrap shrink-0 border ${
+              className={`hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold whitespace-nowrap shrink-0 border ${
                 globalPaused
                   ? 'bg-amber-950/60 text-amber-300 border-amber-700/60'
                   : 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
@@ -211,22 +302,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
 
             {isSignedIn && onOpenDashboard ? (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {isMentor && onOpenMentorDashboard && (
                   <button
                     type="button"
                     onClick={onOpenMentorDashboard}
-                    className="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-amber-200 border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
+                    className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-200 border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
                   >
-                    {t('nav.mentorDashboard', 'Mentor Dashboard')}
+                    Mentor
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onOpenDashboard}
-                  className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 transition-colors shadow-sm whitespace-nowrap shrink-0"
+                  className="px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 transition-colors shadow-sm whitespace-nowrap shrink-0"
                 >
-                  {t('nav.dashboard', 'Vault Dashboard')}
+                  Dashboard
                 </button>
               </div>
             ) : (
@@ -234,7 +325,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={onOpenSignIn}
-                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 border ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 border ${
                     isSignInActive
                       ? 'bg-slate-800 text-amber-300 border-amber-400'
                       : 'text-slate-200 border-slate-700 hover:bg-slate-800 hover:text-white'
@@ -246,11 +337,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={onOpenRegister}
-                  className={`px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white transition-colors shadow-sm whitespace-nowrap shrink-0 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 ${
+                  className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-white transition-colors shadow-sm whitespace-nowrap shrink-0 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 ${
                     isRegisterActive ? 'ring-2 ring-amber-400/60' : ''
                   }`}
                 >
-                  {t('nav.register', 'Register (KYC)')}
+                  {t('nav.register', 'Register')}
                 </button>
               </>
             )}
@@ -284,7 +375,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {companyName}
                 </div>
                 <div className="text-[11px] font-mono text-amber-400/90 truncate">
-                  Vault Navigation Desk
+                  Hybrid Assets · Trading &amp; Digital Xchange
                 </div>
               </div>
             </div>
@@ -303,7 +394,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="px-2 text-[11px] font-mono uppercase tracking-wider text-slate-400">
               Overview &amp; Packages
             </div>
-            {[...publicNavItems, ...drawerExtraNavItems].map(({ id, label, Icon }) => {
+            {[...publicNavItems, ...drawerExtraNavItems].map(({ id, label, Icon, badge, badgeClassName }) => {
               const isActive = activeSection === id;
               return (
                 <button
@@ -316,11 +407,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'bg-transparent border-transparent text-slate-300 hover:bg-slate-900/80 hover:text-white'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-amber-400' : 'text-slate-400'}`} />
-                    <span>{label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-400'}`} />
+                    <span className="truncate">{label}</span>
+                    {badge && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] leading-none font-mono font-bold tracking-wider shrink-0 ${
+                          badgeClassName ||
+                          'text-amber-200 bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/25 border border-amber-400/60 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
                   </span>
-                  <ChevronRight className="w-4 h-4 text-slate-500" />
+                  <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
                 </button>
               );
             })}
@@ -384,8 +485,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Compliance Link */}
-          <div className="pt-2 border-t border-slate-800/80">
+          {/* Install Mobile App + Compliance Link */}
+          <div className="pt-2 border-t border-slate-800/80 space-y-2">
+            <PWAInstallButton variant="drawer" companyName={companyName} />
             <button
               type="button"
               onClick={() => handleNavigateFromDrawer('terms')}

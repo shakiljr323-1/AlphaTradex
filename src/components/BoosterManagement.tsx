@@ -42,7 +42,7 @@ const ACCENT_BADGE: Record<BoosterTierConfig['accent'], string> = {
   violet: 'bg-violet-50 text-violet-700 border-violet-200',
 };
 
-const MAX_TIERS = 12;
+const MAX_TIERS = 100;
 
 function normalizeFetchedBooster(data?: Partial<PlatformConfig> | null): BoosterConfig {
   const raw = data?.boosterConfig;

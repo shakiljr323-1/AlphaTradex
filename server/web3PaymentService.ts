@@ -9,6 +9,7 @@ import {
   sendPlatformEmail,
   triggerAutomatedEventNotifications,
 } from './notificationHub.ts';
+import { registerTotpSecurityRoutes } from './totpService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -303,13 +304,11 @@ function toFsFields(obj: Record<string, unknown>): Record<string, FirestoreRestV
   return fields;
 }
 
-async function fsGetDoc(
+async function fsGetDocWithMeta(
   idToken: string,
-  relPath: string,
-  transaction?: string
-): Promise<Record<string, unknown> | null> {
-  const qs = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
-  const url = `${FIRESTORE_BASE_URL}/documents/${relPath}${qs}`;
+  relPath: string
+): Promise<{ data: Record<string, unknown>; updateTime?: string } | null> {
+  const url = `${FIRESTORE_BASE_URL}/documents/${relPath}`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${idToken}` },
     signal: AbortSignal.timeout(8000),
@@ -322,49 +321,39 @@ async function fsGetDoc(
       { statusCode: res.status === 403 ? 403 : 502 }
     );
   }
-  const json = (await res.json()) as { fields?: Record<string, FirestoreRestValue> };
-  return fromFsDoc(json);
+  const json = (await res.json()) as {
+    fields?: Record<string, FirestoreRestValue>;
+    updateTime?: string;
+  };
+  return {
+    data: fromFsDoc(json),
+    updateTime: typeof json.updateTime === 'string' ? json.updateTime : undefined,
+  };
 }
 
-async function fsBeginTransaction(idToken: string): Promise<string> {
-  const res = await fetch(`${FIRESTORE_BASE_URL}/documents:beginTransaction`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ options: { readWrite: {} } }),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw Object.assign(
-      new Error(`Unable to start atomic database transaction: ${text.slice(0, 200)}`),
-      { statusCode: 502 }
-    );
-  }
-  const json = (await res.json()) as { transaction?: string };
-  if (!json.transaction) {
-    throw Object.assign(new Error('Database transaction handle missing.'), { statusCode: 502 });
-  }
-  return json.transaction;
-}
-
-async function fsRollbackTransaction(idToken: string, transaction: string): Promise<void> {
-  await fetch(`${FIRESTORE_BASE_URL}/documents:rollback`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ transaction }),
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => {});
-}
-
-async function fsCommitTransaction(
+async function fsGetDoc(
   idToken: string,
-  transaction: string,
+  relPath: string
+): Promise<Record<string, unknown> | null> {
+  const meta = await fsGetDocWithMeta(idToken, relPath);
+  return meta ? meta.data : null;
+}
+
+async function loadMergedPlatformCfg(idToken: string): Promise<Record<string, unknown>> {
+  const [generalSec, paymentsSec, legacyCfg] = await Promise.all([
+    fsGetDoc(idToken, 'platform_config/general').catch(() => null),
+    fsGetDoc(idToken, 'platform_config/payments').catch(() => null),
+    fsGetDoc(idToken, 'config/platform').catch(() => null),
+  ]);
+  return {
+    ...(legacyCfg || {}),
+    ...(generalSec || {}),
+    ...(paymentsSec || {}),
+  };
+}
+
+async function fsCommitWrites(
+  idToken: string,
   writes: unknown[]
 ): Promise<void> {
   const res = await fetch(`${FIRESTORE_BASE_URL}/documents:commit`, {
@@ -373,7 +362,7 @@ async function fsCommitTransaction(
       Authorization: `Bearer ${idToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ transaction, writes }),
+    body: JSON.stringify({ writes }),
     signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) {
@@ -384,8 +373,14 @@ async function fsCommitTransaction(
         { statusCode: 409, code: 'TX_ALREADY_CREDITED' }
       );
     }
+    if (res.status === 412 || text.includes('FAILED_PRECONDITION')) {
+      throw Object.assign(
+        new Error('Account state changed during commit. Please retry your request.'),
+        { statusCode: 409, code: 'CONCURRENT_UPDATE' }
+      );
+    }
     throw Object.assign(
-      new Error(`Atomic ledger commit failed (${res.status}): ${text.slice(0, 280)}`),
+      new Error(`Database commit failed (${res.status}): ${text.slice(0, 280)}`),
       { statusCode: res.status === 403 ? 403 : 502 }
     );
   }
@@ -412,7 +407,8 @@ function buildCreateWrite(
 function buildUpdateWrite(
   relPath: string,
   data: Record<string, unknown>,
-  serverTimeFields: string[]
+  serverTimeFields: string[],
+  expectedUpdateTime?: string
 ) {
   const maskFields = [...Object.keys(data)];
   return {
@@ -423,7 +419,7 @@ function buildUpdateWrite(
     updateMask: {
       fieldPaths: maskFields,
     },
-    currentDocument: { exists: true },
+    currentDocument: expectedUpdateTime ? { updateTime: expectedUpdateTime } : { exists: true },
     updateTransforms: serverTimeFields.map((fieldPath) => ({
       fieldPath,
       setToServerValue: 'REQUEST_TIME',
@@ -570,6 +566,7 @@ interface ValidatedPromoResult {
   currentUses: number;
   maxTotalUses: number;
   maxUsesPerUser: number;
+  updateTime?: string;
 }
 
 async function validatePromoForCaller(params: {
@@ -577,7 +574,6 @@ async function validatePromoForCaller(params: {
   rawCode: string;
   context: 'withdrawal' | 'bonus';
   amountUsd?: number;
-  txHandle?: string;
 }): Promise<ValidatedPromoResult> {
   const code = normalizePromoCode(params.rawCode);
   if (!/^[A-Z0-9_-]{3,24}$/.test(code)) {
@@ -586,7 +582,8 @@ async function validatePromoForCaller(params: {
     });
   }
 
-  const promoDoc = await fsGetDoc(params.caller.idToken, `promoCodes/${code}`, params.txHandle);
+  const promoMeta = await fsGetDocWithMeta(params.caller.idToken, `promoCodes/${code}`);
+  const promoDoc = promoMeta?.data || null;
   if (!promoDoc) {
     throw Object.assign(new Error(`Promo code "${code}" does not exist.`), { statusCode: 404 });
   }
@@ -662,6 +659,7 @@ async function validatePromoForCaller(params: {
     currentUses,
     maxTotalUses,
     maxUsesPerUser,
+    updateTime: promoMeta?.updateTime,
   };
 }
 
@@ -788,16 +786,18 @@ function makeServerDocId(prefix: string): string {
   return `${prefix}_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`;
 }
 
-const SUPER_ADMIN_PRIMARY_EMAIL = 'shakiljr323@gmail.com';
+const SUPER_ADMIN_PRIMARY_EMAIL = (process.env.SUPER_ADMIN_EMAIL || 'alphatrdx@gmail.com')
+  .trim()
+  .toLowerCase();
 
 async function verifySuperAdminCaller(caller: VerifiedCaller): Promise<void> {
-  if (caller.email.toLowerCase() === SUPER_ADMIN_PRIMARY_EMAIL) {
+  if (caller.email.trim().toLowerCase() === SUPER_ADMIN_PRIMARY_EMAIL) {
     return;
   }
   const adminDoc = await fsGetDoc(caller.idToken, `admins/${caller.uid}`).catch(() => null);
   if (!adminDoc) {
     throw Object.assign(
-      new Error('Super Admin authorization is required to manage email API settings.'),
+      new Error('Super Admin authorization is required to manage admin settings.'),
       { statusCode: 403, code: 'FORBIDDEN_ADMIN_ONLY' }
     );
   }
@@ -917,6 +917,7 @@ function signWithdrawalAuthToken(params: {
   bindingHash: string;
   expMs: number;
   nonce: string;
+  method?: 'email' | 'totp';
 }): string {
   const payloadStr = Buffer.from(
     JSON.stringify({
@@ -924,6 +925,7 @@ function signWithdrawalAuthToken(params: {
       b: params.bindingHash,
       exp: params.expMs,
       n: params.nonce,
+      m: params.method === 'totp' ? 'totp' : 'email',
     })
   ).toString('base64url');
   const sig = computeHmac(`wd_tok:${payloadStr}`);
@@ -933,19 +935,22 @@ function signWithdrawalAuthToken(params: {
 function verifyAndConsumeWithdrawalAuthToken(
   token: string,
   expectedUid: string,
-  expectedBindingHash: string
-): boolean {
+  expectedBindingHash: string,
+  requireTotpMethod = false
+): { ok: boolean; method?: 'email' | 'totp'; reason?: string } {
   const now = Date.now();
   for (const [k, v] of usedOtpTokens.entries()) {
     if (v.expiresAtMs < now) usedOtpTokens.delete(k);
   }
   const parts = String(token || '').split('.');
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return { ok: false, reason: 'MISSING_OR_MALFORMED' };
   const [payloadStr, sig] = parts;
   const expectedSig = computeHmac(`wd_tok:${payloadStr}`);
   const a = Buffer.from(sig, 'utf-8');
   const b = Buffer.from(expectedSig, 'utf-8');
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { ok: false, reason: 'INVALID_SIGNATURE' };
+  }
 
   try {
     const parsed = JSON.parse(Buffer.from(payloadStr, 'base64url').toString('utf-8')) as {
@@ -953,7 +958,9 @@ function verifyAndConsumeWithdrawalAuthToken(
       b?: string;
       exp?: number;
       n?: string;
+      m?: 'email' | 'totp';
     };
+    const tokenMethod: 'email' | 'totp' = parsed.m === 'totp' ? 'totp' : 'email';
     if (
       parsed.uid !== expectedUid ||
       parsed.b !== expectedBindingHash ||
@@ -961,13 +968,16 @@ function verifyAndConsumeWithdrawalAuthToken(
       parsed.exp < now ||
       !parsed.n
     ) {
-      return false;
+      return { ok: false, reason: 'EXPIRED_OR_MISMATCHED' };
     }
-    if (usedOtpTokens.has(parsed.n)) return false;
+    if (requireTotpMethod && tokenMethod !== 'totp') {
+      return { ok: false, method: tokenMethod, reason: 'TOTP_REQUIRED' };
+    }
+    if (usedOtpTokens.has(parsed.n)) return { ok: false, reason: 'ALREADY_USED' };
     usedOtpTokens.set(parsed.n, { expiresAtMs: parsed.exp });
-    return true;
+    return { ok: true, method: tokenMethod };
   } catch {
-    return false;
+    return { ok: false, reason: 'PARSE_ERROR' };
   }
 }
 
@@ -1027,8 +1037,8 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       const normalizedTxHash = rawHash.toLowerCase();
       const txKey = `${chainKey}_${normalizedTxHash}`;
 
-      // Step 1: Read authoritative config/platform directly from Firestore (never trust client config)
-      const platformCfg = (await fsGetDoc(caller.idToken, 'config/platform')) || {};
+      // Step 1: Read authoritative platform configuration directly from Firestore (never trust client config)
+      const platformCfg = await loadMergedPlatformCfg(caller.idToken);
       const web3Cfg = (platformCfg.web3PaymentConfig || {}) as Record<string, unknown>;
       const depositWallets = (platformCfg.depositWallets || {}) as Record<string, unknown>;
       const kycSettings = (platformCfg.kycSettings || {}) as Record<string, unknown>;
@@ -1251,176 +1261,169 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         return;
       }
 
-      // Step 5: Atomic Firestore Transaction (Unique txKey lock + Balance Credit + Deposit + WalletTransaction + AuditLog)
-      const txHandle = await fsBeginTransaction(caller.idToken);
-      try {
-        const userDoc = await fsGetDoc(caller.idToken, `users/${caller.uid}`, txHandle);
-        if (!userDoc) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(404).json({ error: 'User vault profile not found.' });
-          return;
-        }
-        if (userDoc.suspended === true) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(403).json({
-            error: `Account suspended: ${String(userDoc.suspensionReason || 'Contact compliance support.')}`,
-          });
-          return;
-        }
-        if (kycSettings.requireKycForDeposits === true && userDoc.kycStatus !== 'approved') {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(403).json({
-            error: 'Approved KYC verification is required before deposits can be credited.',
-          });
-          return;
-        }
-
-        const currentUsdBalance = Number(userDoc.usdBalance || 0);
-        const nextUsdBalance = Number((currentUsdBalance + verifiedAmountUsd).toFixed(2));
-        const userName = String(userDoc.fullName || caller.email).slice(0, 120);
-        const senderAddr =
-          matchedSenderAddress && isAddress(matchedSenderAddress)
-            ? getAddress(matchedSenderAddress)
-            : receipt.from && isAddress(receipt.from)
-            ? getAddress(receipt.from)
-            : '0x0000000000000000000000000000000000000000';
-
-        const depId = makeServerDocId('depw3');
-        const wtId = makeServerDocId('wtx');
-        const audId = makeServerDocId('aud');
-        const nowIso = new Date().toISOString();
-
-        const writes = [
-          // 1. Unique Idempotency Lock (exists: false precondition prevents double-credit race conditions)
-          buildCreateWrite(
-            `web3VerifiedTxs/${txKey}`,
-            {
-              txKey,
-              txHash: normalizedTxHash,
-              network: chainKey,
-              chainId: chain.chainId,
-              uid: caller.uid,
-              userEmail: caller.email,
-              fromAddress: senderAddr,
-              toAddress: officialAdminAddress,
-              tokenContract: getAddress(chain.usdtContract),
-              amountUsd: verifiedAmountUsd,
-              confirmations,
-              blockNumber: receiptBlock,
-              depositId: depId,
-              verifiedAtIso: nowIso,
-            },
-            ['createdAt']
-          ),
-          // 2. Credit verified USDT amount to User's Deposit Wallet
-          buildUpdateWrite(
-            `users/${caller.uid}`,
-            {
-              usdBalance: nextUsdBalance,
-            },
-            ['updatedAt']
-          ),
-          // 3. Approved CryptoDeposit record bound atomically to web3VerifiedTxs/{txKey}
-          buildCreateWrite(
-            `cryptoDeposits/${depId}`,
-            {
-              uid: caller.uid,
-              userEmail: caller.email,
-              userName,
-              network: chain.paymentMethodId,
-              walletAddress: officialAdminAddress,
-              amountUsd: verifiedAmountUsd,
-              txId: normalizedTxHash,
-              status: 'approved',
-              adminNote: `Auto-Verified On-Chain (${chain.label} · ${confirmations} confs · Block #${receiptBlock})`,
-              verificationSource: 'web3_auto',
-              web3TxKey: txKey,
-              confirmations,
-              tokenContract: getAddress(chain.usdtContract),
-              senderAddress: senderAddr,
-            },
-            ['createdAt', 'updatedAt']
-          ),
-          // 4. Immutable WalletTransactions Ledger Entry
-          buildCreateWrite(
-            `walletTransactions/${wtId}`,
-            {
-              uid: caller.uid,
-              userEmail: caller.email,
-              userName,
-              type: 'web3_auto_deposit',
-              wallet: 'deposit_wallet',
-              direction: 'credit',
-              amountUsd: verifiedAmountUsd,
-              feeUsd: 0,
-              netAmountUsd: verifiedAmountUsd,
-              network: chain.paymentMethodId,
-              txHash: normalizedTxHash,
-              referenceId: depId,
-              status: 'confirmed',
-              details: `Verified ${chain.label} USDT deposit from ${senderAddr} (${confirmations} confirmations, Block #${receiptBlock})`,
-            },
-            ['createdAt']
-          ),
-          // 5. Immutable Security AuditLogs Entry
-          buildCreateWrite(
-            `auditLogs/${audId}`,
-            {
-              actorUid: caller.uid,
-              actorEmail: caller.email,
-              actorRole: 'system_web3_verifier',
-              eventType: 'WEB3_AUTO_DEPOSIT_CREDITED',
-              targetUid: caller.uid,
-              network: chain.paymentMethodId,
-              txHash: normalizedTxHash,
-              amountUsd: verifiedAmountUsd,
-              details: `Server RPC verified ${verifiedAmountUsd.toFixed(
-                2
-              )} USDT on ${chain.label} (${confirmations} confs, contract ${getAddress(
-                chain.usdtContract
-              )}) -> ${officialAdminAddress}`,
-            },
-            ['createdAt']
-          ),
-        ];
-
-        await fsCommitTransaction(caller.idToken, txHandle, writes);
-
-        // Non-blocking automated deposit receipt email + Telegram Admin Bot alert
-        void triggerAutomatedEventNotifications({
-          eventType: 'deposit_confirmed',
-          userEmail: caller.email,
-          userName: String(userDoc.fullName || caller.email),
-          amountUsd: verifiedAmountUsd,
-          network: chain.label,
-          txHash: normalizedTxHash,
-          sourceLabel: 'Web3 Auto-Deposit (On-Chain Verified)',
-        });
-
-        res.json({
-          status: 'credited',
-          depositId: depId,
-          walletTransactionId: wtId,
-          auditLogId: audId,
-          verifiedAmountUsd,
-          newDepositBalance: nextUsdBalance,
-          confirmations,
-          requiredConfirmations: minConfirmations,
-          blockNumber: receiptBlock,
-          fromAddress: senderAddr,
-          toAddress: officialAdminAddress,
-          tokenContract: getAddress(chain.usdtContract),
-          txHash: normalizedTxHash,
-          network: chainKey,
-          explorerUrl: `${chain.explorerTxBaseUrl}${normalizedTxHash}`,
-          message: `$${verifiedAmountUsd.toFixed(
-            2
-          )} USDT verified on ${chain.label} (${confirmations} confirmations) and credited to your Deposit Wallet.`,
-        });
-      } catch (txErr) {
-        await fsRollbackTransaction(caller.idToken, txHandle);
-        throw txErr;
+      // Step 5: Atomic Firestore Commit (Unique txKey lock + Optimistic User Balance Credit + Deposit + WalletTransaction + AuditLog)
+      const userMeta = await fsGetDocWithMeta(caller.idToken, `users/${caller.uid}`);
+      const userDoc = userMeta?.data || null;
+      if (!userDoc) {
+        res.status(404).json({ error: 'User vault profile not found.' });
+        return;
       }
+      if (userDoc.suspended === true) {
+        res.status(403).json({
+          error: `Account suspended: ${String(userDoc.suspensionReason || 'Contact compliance support.')}`,
+        });
+        return;
+      }
+      if (kycSettings.requireKycForDeposits === true && userDoc.kycStatus !== 'approved') {
+        res.status(403).json({
+          error: 'Approved KYC verification is required before deposits can be credited.',
+        });
+        return;
+      }
+
+      const currentUsdBalance = Number(userDoc.usdBalance || 0);
+      const nextUsdBalance = Number((currentUsdBalance + verifiedAmountUsd).toFixed(2));
+      const userName = String(userDoc.fullName || caller.email).slice(0, 120);
+      const senderAddr =
+        matchedSenderAddress && isAddress(matchedSenderAddress)
+          ? getAddress(matchedSenderAddress)
+          : receipt.from && isAddress(receipt.from)
+          ? getAddress(receipt.from)
+          : '0x0000000000000000000000000000000000000000';
+
+      const depId = makeServerDocId('depw3');
+      const wtId = makeServerDocId('wtx');
+      const audId = makeServerDocId('aud');
+      const nowIso = new Date().toISOString();
+
+      const writes = [
+        // 1. Unique Idempotency Lock (exists: false precondition prevents double-credit race conditions)
+        buildCreateWrite(
+          `web3VerifiedTxs/${txKey}`,
+          {
+            txKey,
+            txHash: normalizedTxHash,
+            network: chainKey,
+            chainId: chain.chainId,
+            uid: caller.uid,
+            userEmail: caller.email,
+            fromAddress: senderAddr,
+            toAddress: officialAdminAddress,
+            tokenContract: getAddress(chain.usdtContract),
+            amountUsd: verifiedAmountUsd,
+            confirmations,
+            blockNumber: receiptBlock,
+            depositId: depId,
+            verifiedAtIso: nowIso,
+          },
+          ['createdAt']
+        ),
+        // 2. Credit verified USDT amount to User's Deposit Wallet (optimistic concurrency lock via updateTime)
+        buildUpdateWrite(
+          `users/${caller.uid}`,
+          {
+            usdBalance: nextUsdBalance,
+          },
+          ['updatedAt'],
+          userMeta?.updateTime
+        ),
+        // 3. Approved CryptoDeposit record bound atomically to web3VerifiedTxs/{txKey}
+        buildCreateWrite(
+          `cryptoDeposits/${depId}`,
+          {
+            uid: caller.uid,
+            userEmail: caller.email,
+            userName,
+            network: chain.paymentMethodId,
+            walletAddress: officialAdminAddress,
+            amountUsd: verifiedAmountUsd,
+            txId: normalizedTxHash,
+            status: 'approved',
+            adminNote: `Auto-Verified On-Chain (${chain.label} · ${confirmations} confs · Block #${receiptBlock})`,
+            verificationSource: 'web3_auto',
+            web3TxKey: txKey,
+            confirmations,
+            tokenContract: getAddress(chain.usdtContract),
+            senderAddress: senderAddr,
+          },
+          ['createdAt', 'updatedAt']
+        ),
+        // 4. Immutable WalletTransactions Ledger Entry
+        buildCreateWrite(
+          `walletTransactions/${wtId}`,
+          {
+            uid: caller.uid,
+            userEmail: caller.email,
+            userName,
+            type: 'web3_auto_deposit',
+            wallet: 'deposit_wallet',
+            direction: 'credit',
+            amountUsd: verifiedAmountUsd,
+            feeUsd: 0,
+            netAmountUsd: verifiedAmountUsd,
+            network: chain.paymentMethodId,
+            txHash: normalizedTxHash,
+            referenceId: depId,
+            status: 'confirmed',
+            details: `Verified ${chain.label} USDT deposit from ${senderAddr} (${confirmations} confirmations, Block #${receiptBlock})`,
+          },
+          ['createdAt']
+        ),
+        // 5. Immutable Security AuditLogs Entry
+        buildCreateWrite(
+          `auditLogs/${audId}`,
+          {
+            actorUid: caller.uid,
+            actorEmail: caller.email,
+            actorRole: 'system_web3_verifier',
+            eventType: 'WEB3_AUTO_DEPOSIT_CREDITED',
+            targetUid: caller.uid,
+            network: chain.paymentMethodId,
+            txHash: normalizedTxHash,
+            amountUsd: verifiedAmountUsd,
+            details: `Server RPC verified ${verifiedAmountUsd.toFixed(
+              2
+            )} USDT on ${chain.label} (${confirmations} confs, contract ${getAddress(
+              chain.usdtContract
+            )}) -> ${officialAdminAddress}`,
+          },
+          ['createdAt']
+        ),
+      ];
+
+      await fsCommitWrites(caller.idToken, writes);
+
+      // Non-blocking automated deposit receipt email + Telegram Admin Bot alert
+      void triggerAutomatedEventNotifications({
+        eventType: 'deposit_confirmed',
+        userEmail: caller.email,
+        userName: String(userDoc.fullName || caller.email),
+        amountUsd: verifiedAmountUsd,
+        network: chain.label,
+        txHash: normalizedTxHash,
+        sourceLabel: 'Web3 Auto-Deposit (On-Chain Verified)',
+      });
+
+      res.json({
+        status: 'credited',
+        depositId: depId,
+        walletTransactionId: wtId,
+        auditLogId: audId,
+        verifiedAmountUsd,
+        newDepositBalance: nextUsdBalance,
+        confirmations,
+        requiredConfirmations: minConfirmations,
+        blockNumber: receiptBlock,
+        fromAddress: senderAddr,
+        toAddress: officialAdminAddress,
+        tokenContract: getAddress(chain.usdtContract),
+        txHash: normalizedTxHash,
+        network: chainKey,
+        explorerUrl: `${chain.explorerTxBaseUrl}${normalizedTxHash}`,
+        message: `$${verifiedAmountUsd.toFixed(
+          2
+        )} USDT verified on ${chain.label} (${confirmations} confirmations) and credited to your Deposit Wallet.`,
+      });
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       res.status(e.statusCode || 500).json({
@@ -1647,7 +1650,7 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       }
 
       // Read authoritative platform configuration from Firestore
-      const platformCfg = (await fsGetDoc(caller.idToken, 'config/platform')) || {};
+      const platformCfg = await loadMergedPlatformCfg(caller.idToken);
       const web3Cfg = (platformCfg.web3PaymentConfig || {}) as Record<string, unknown>;
       const kycSettings = (platformCfg.kycSettings || {}) as Record<string, unknown>;
 
@@ -1687,7 +1690,23 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         return;
       }
 
-      const require2fa = web3Cfg.require2faForWithdrawals !== false;
+      // Atomic Firestore Commit: Load User Profile First to Enforce Authenticator 2FA + Balance + KYC + Mentor Rule
+      const userMeta = await fsGetDocWithMeta(caller.idToken, `users/${caller.uid}`);
+      const userDoc = userMeta?.data || null;
+      if (!userDoc) {
+        res.status(404).json({ error: 'User profile not found.' });
+        return;
+      }
+      if (userDoc.suspended === true) {
+        res.status(403).json({
+          error: `Account suspended: ${String(userDoc.suspensionReason || 'Contact compliance support.')}`,
+        });
+        return;
+      }
+
+      const userRequiresTotp =
+        userDoc.twoFactorEnabled === true && userDoc.twoFactorRequireForWithdrawals !== false;
+      const require2fa = userRequiresTotp || web3Cfg.require2faForWithdrawals !== false;
       let twoFactorVerified = false;
       if (require2fa) {
         const bindingHash = buildWithdrawalBindingHash({
@@ -1696,16 +1715,19 @@ export function registerWeb3PaymentRoutes(app: Express): void {
           network,
           destinationAddress,
         });
-        const ok = verifyAndConsumeWithdrawalAuthToken(
+        const tokenCheck = verifyAndConsumeWithdrawalAuthToken(
           String(body.otpVerificationToken || ''),
           caller.uid,
-          bindingHash
+          bindingHash,
+          userRequiresTotp
         );
-        if (!ok) {
+        if (!tokenCheck.ok) {
           res.status(403).json({
             error:
-              'Valid Email OTP / 2FA verification is required before submitting a withdrawal request.',
-            code: 'TWO_FACTOR_REQUIRED',
+              tokenCheck.reason === 'TOTP_REQUIRED' || userRequiresTotp
+                ? 'Google Authenticator 2FA is active on your account. Verify your 6-digit Authenticator code before submitting.'
+                : 'Valid Email OTP / 2FA verification is required before submitting a withdrawal request.',
+            code: userRequiresTotp ? 'TOTP_TWO_FACTOR_REQUIRED' : 'TWO_FACTOR_REQUIRED',
           });
           return;
         }
@@ -1730,258 +1752,233 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         return;
       }
 
-      // Atomic Firestore Transaction: Validate Balance + KYC + Mentor Rule + Lock Funds + Create Pending Withdrawal + Ledger + Audit
-      const txHandle = await fsBeginTransaction(caller.idToken);
-      try {
-        const userDoc = await fsGetDoc(caller.idToken, `users/${caller.uid}`, txHandle);
-        if (!userDoc) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(404).json({ error: 'User profile not found.' });
-          return;
-        }
-        if (userDoc.suspended === true) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(403).json({
-            error: `Account suspended: ${String(userDoc.suspensionReason || 'Contact compliance support.')}`,
-          });
-          return;
-        }
-
-        const requireKyc =
-          web3Cfg.requireKycForWithdrawals === true || kycSettings.requireKycForWithdrawals === true;
-        if (requireKyc && userDoc.kycStatus !== 'approved') {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(403).json({
-            error: 'Verified KYC is mandatory before requesting withdrawals.',
-            code: 'KYC_REQUIRED',
-          });
-          return;
-        }
-
-        const isMentor = userDoc.isMentor === true;
-        const mentorGifted = Number(userDoc.mentorGiftedCapital || 0);
-        const mentorReq = Number(userDoc.mentorRequiredVolume || 0);
-        const mentorBrought = Number(userDoc.mentorBroughtVolume || 0);
-        if (isMentor && mentorGifted > 0 && mentorBrought < mentorReq) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(403).json({
-            error: `Mentor Volume Rule Active: Bring $${(mentorReq - mentorBrought).toFixed(
-              2
-            )} more in referred volume ($${mentorBrought.toFixed(2)} / $${mentorReq.toFixed(
-              2
-            )}) to unlock profit withdrawals.`,
-          });
-          return;
-        }
-
-        const currentProfitBalance = Number(userDoc.profitBalance || 0);
-        if (currentProfitBalance < amountUsd) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(400).json({
-            error: `Insufficient available balance ($${currentProfitBalance.toFixed(2)} USD).`,
-          });
-          return;
-        }
-
-        // Enforce server-side Withdrawal Address Whitelist & 24-Hour Security Lock Policy
-        try {
-          await checkWithdrawalWhitelistPolicy({
-            caller,
-            userDoc,
-            withdrawalNetwork: network,
-            destinationAddress,
-          });
-        } catch (wlErr) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          const e = wlErr as Error & { statusCode?: number; code?: string };
-          res.status(e.statusCode || 403).json({
-            error: e.message || 'Destination wallet is blocked by your Withdrawal Address Whitelist.',
-            code: e.code || 'WHITELIST_BLOCKED',
-          });
-          return;
-        }
-
-        // Validate optional withdrawal fee-waiver / fee-discount promo code inside transaction
-        if (requestedPromoCode) {
-          appliedPromo = await validatePromoForCaller({
-            caller,
-            rawCode: requestedPromoCode,
-            context: 'withdrawal',
-            amountUsd,
-            txHandle,
-          });
-          const effectiveDiscountPct =
-            appliedPromo.type === 'withdrawal_fee_waiver' ? 100 : appliedPromo.discountPercent;
-          feeDiscountUsd = Number(((rawFeeUsd * effectiveDiscountPct) / 100).toFixed(2));
-          feeUsd = Number(Math.max(0, rawFeeUsd - feeDiscountUsd).toFixed(2));
-          netPayoutUsd = Number((amountUsd - feeUsd).toFixed(2));
-        }
-
-        if (netPayoutUsd <= 0) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(400).json({
-            error: `Withdrawal amount ($${amountUsd.toFixed(
-              2
-            )}) must exceed the withdrawal fee ($${feeUsd.toFixed(2)}).`,
-          });
-          return;
-        }
-
-        const nextProfitBalance = Number((currentProfitBalance - amountUsd).toFixed(2));
-        const userName = String(userDoc.fullName || caller.email).slice(0, 120);
-        const wdId = makeServerDocId('wdp');
-        const wtId = makeServerDocId('wtx');
-        const audId = makeServerDocId('aud');
-
-        const writes = [
-          // 1. Atomic Balance Hold (deduct from available profitBalance so it cannot be double-spent)
-          buildUpdateWrite(
-            `users/${caller.uid}`,
-            {
-              profitBalance: nextProfitBalance,
-            },
-            ['updatedAt']
-          ),
-          // 2. Strictly Pending Admin-Approved Withdrawal Document (never auto-sent)
-          buildCreateWrite(
-            `withdrawals/${wdId}`,
-            {
-              uid: caller.uid,
-              userEmail: caller.email,
-              userName,
-              type: 'instant_profit',
-              source,
-              investmentId: '',
-              packageNumber: 0,
-              investmentDate: '',
-              principalCapital: 0,
-              totalProfitGenerated: 0,
-              amountUsd,
-              feeUsd,
-              feeDiscountUsd,
-              promoCode: appliedPromo ? appliedPromo.code : '',
-              netPayoutUsd,
-              network,
-              destinationAddress,
-              status: 'pending',
-              adminNote: appliedPromo
-                ? `Promo ${appliedPromo.code} applied (-$${feeDiscountUsd.toFixed(2)} fee saved)`
-                : '',
-              payoutTxHash: '',
-              twoFactorVerified,
-              reviewedByUid: '',
-              reviewedByEmail: '',
-            },
-            ['createdAt', 'updatedAt']
-          ),
-          // 3. Immutable WalletTransactions Hold Record
-          buildCreateWrite(
-            `walletTransactions/${wtId}`,
-            {
-              uid: caller.uid,
-              userEmail: caller.email,
-              userName,
-              type: 'withdrawal_hold',
-              wallet: 'income_wallet',
-              direction: 'hold',
-              amountUsd,
-              feeUsd,
-              netAmountUsd: netPayoutUsd,
-              network,
-              txHash: '',
-              referenceId: wdId,
-              status: 'pending',
-              details: `Funds locked pending Super Admin manual payout review (${network} -> ${destinationAddress}, 2FA: ${
-                twoFactorVerified ? 'Verified' : 'Optional'
-              }${appliedPromo ? `, Promo: ${appliedPromo.code}` : ''})`,
-            },
-            ['createdAt']
-          ),
-          // 4. Immutable Security Audit Log
-          buildCreateWrite(
-            `auditLogs/${audId}`,
-            {
-              actorUid: caller.uid,
-              actorEmail: caller.email,
-              actorRole: 'user',
-              eventType: 'WITHDRAWAL_REQUESTED_2FA',
-              targetUid: caller.uid,
-              network,
-              txHash: '',
-              amountUsd,
-              details: `Safe withdrawal request ${wdId} locked ($${amountUsd.toFixed(
-                2
-              )} gross, $${feeUsd.toFixed(2)} fee${
-                appliedPromo ? ` after promo ${appliedPromo.code}` : ''
-              }, $${netPayoutUsd.toFixed(2)} net) -> ${destinationAddress}`,
-            },
-            ['createdAt']
-          ),
-        ];
-
-        if (appliedPromo) {
-          const redId = makeServerDocId('prd');
-          writes.push(
-            buildUpdateWrite(
-              `promoCodes/${appliedPromo.code}`,
-              {
-                currentUses: appliedPromo.currentUses + 1,
-              },
-              ['updatedAt']
-            ),
-            buildCreateWrite(
-              `promoRedemptions/${redId}`,
-              {
-                uid: caller.uid,
-                userEmail: caller.email,
-                code: appliedPromo.code,
-                type: appliedPromo.type,
-                appliedTo: 'withdrawal',
-                referenceId: wdId,
-                feeSavedUsd: feeDiscountUsd,
-                bonusCreditedUsd: 0,
-              },
-              ['createdAt']
-            )
-          );
-        }
-
-        await fsCommitTransaction(caller.idToken, txHandle, writes);
-
-        // Non-blocking automated withdrawal pending email + Telegram Admin Bot alert
-        void triggerAutomatedEventNotifications({
-          eventType: 'withdrawal_requested',
-          userEmail: caller.email,
-          userName: String(userDoc.fullName || caller.email),
-          amountUsd,
-          network,
-          destinationAddress,
-          sourceLabel: appliedPromo
-            ? `2FA Withdrawal Request (Promo ${appliedPromo.code})`
-            : '2FA Withdrawal Request',
+      const requireKyc =
+        web3Cfg.requireKycForWithdrawals === true || kycSettings.requireKycForWithdrawals === true;
+      if (requireKyc && userDoc.kycStatus !== 'approved') {
+        res.status(403).json({
+          error: 'Verified KYC is mandatory before requesting withdrawals.',
+          code: 'KYC_REQUIRED',
         });
-
-        res.json({
-          ok: true,
-          withdrawalId: wdId,
-          status: 'pending',
-          amountUsd,
-          feeUsd,
-          feeDiscountUsd,
-          promoCode: appliedPromo?.code || '',
-          netPayoutUsd,
-          twoFactorVerified,
-          newProfitBalance: nextProfitBalance,
-          message: `Withdrawal request #${wdId} ($${netPayoutUsd.toFixed(
-            2
-          )} net after $${feeUsd.toFixed(2)} fee${
-            appliedPromo ? `, promo ${appliedPromo.code} saved $${feeDiscountUsd.toFixed(2)}` : ''
-          }) is locked and queued for Super Admin manual approval.`,
-        });
-      } catch (txErr) {
-        await fsRollbackTransaction(caller.idToken, txHandle);
-        throw txErr;
+        return;
       }
+
+      const isMentor = userDoc.isMentor === true;
+      const mentorGifted = Number(userDoc.mentorGiftedCapital || 0);
+      const mentorReq = Number(userDoc.mentorRequiredVolume || 0);
+      const mentorBrought = Number(userDoc.mentorBroughtVolume || 0);
+      if (isMentor && mentorGifted > 0 && mentorBrought < mentorReq) {
+        res.status(403).json({
+          error: `Mentor Volume Rule Active: Bring $${(mentorReq - mentorBrought).toFixed(
+            2
+          )} more in referred volume ($${mentorBrought.toFixed(2)} / $${mentorReq.toFixed(
+            2
+          )}) to unlock profit withdrawals.`,
+        });
+        return;
+      }
+
+      const currentProfitBalance = Number(userDoc.profitBalance || 0);
+      if (currentProfitBalance < amountUsd) {
+        res.status(400).json({
+          error: `Insufficient available balance ($${currentProfitBalance.toFixed(2)} USD).`,
+        });
+        return;
+      }
+
+      // Enforce server-side Withdrawal Address Whitelist & 24-Hour Security Lock Policy
+      try {
+        await checkWithdrawalWhitelistPolicy({
+          caller,
+          userDoc,
+          withdrawalNetwork: network,
+          destinationAddress,
+        });
+      } catch (wlErr) {
+        const e = wlErr as Error & { statusCode?: number; code?: string };
+        res.status(e.statusCode || 403).json({
+          error: e.message || 'Destination wallet is blocked by your Withdrawal Address Whitelist.',
+          code: e.code || 'WHITELIST_BLOCKED',
+        });
+        return;
+      }
+
+      // Validate optional withdrawal fee-waiver / fee-discount promo code
+      if (requestedPromoCode) {
+        appliedPromo = await validatePromoForCaller({
+          caller,
+          rawCode: requestedPromoCode,
+          context: 'withdrawal',
+          amountUsd,
+        });
+        const effectiveDiscountPct =
+          appliedPromo.type === 'withdrawal_fee_waiver' ? 100 : appliedPromo.discountPercent;
+        feeDiscountUsd = Number(((rawFeeUsd * effectiveDiscountPct) / 100).toFixed(2));
+        feeUsd = Number(Math.max(0, rawFeeUsd - feeDiscountUsd).toFixed(2));
+        netPayoutUsd = Number((amountUsd - feeUsd).toFixed(2));
+      }
+
+      if (netPayoutUsd <= 0) {
+        res.status(400).json({
+          error: `Withdrawal amount ($${amountUsd.toFixed(
+            2
+          )}) must exceed the withdrawal fee ($${feeUsd.toFixed(2)}).`,
+        });
+        return;
+      }
+
+      const nextProfitBalance = Number((currentProfitBalance - amountUsd).toFixed(2));
+      const userName = String(userDoc.fullName || caller.email).slice(0, 120);
+      const wdId = makeServerDocId('wdp');
+      const wtId = makeServerDocId('wtx');
+      const audId = makeServerDocId('aud');
+
+      const writes = [
+        // 1. Atomic Balance Hold (optimistic concurrency lock via updateTime prevents double-spend)
+        buildUpdateWrite(
+          `users/${caller.uid}`,
+          {
+            profitBalance: nextProfitBalance,
+          },
+          ['updatedAt'],
+          userMeta?.updateTime
+        ),
+        // 2. Strictly Pending Admin-Approved Withdrawal Document (never auto-sent)
+        buildCreateWrite(
+          `withdrawals/${wdId}`,
+          {
+            uid: caller.uid,
+            userEmail: caller.email,
+            userName,
+            type: 'instant_profit',
+            source,
+            investmentId: '',
+            packageNumber: 0,
+            investmentDate: '',
+            principalCapital: 0,
+            totalProfitGenerated: 0,
+            amountUsd,
+            feeUsd,
+            feeDiscountUsd,
+            promoCode: appliedPromo ? appliedPromo.code : '',
+            netPayoutUsd,
+            network,
+            destinationAddress,
+            status: 'pending',
+            adminNote: appliedPromo
+              ? `Promo ${appliedPromo.code} applied (-$${feeDiscountUsd.toFixed(2)} fee saved)`
+              : '',
+            payoutTxHash: '',
+            twoFactorVerified,
+            reviewedByUid: '',
+            reviewedByEmail: '',
+          },
+          ['createdAt', 'updatedAt']
+        ),
+        // 3. Immutable WalletTransactions Hold Record
+        buildCreateWrite(
+          `walletTransactions/${wtId}`,
+          {
+            uid: caller.uid,
+            userEmail: caller.email,
+            userName,
+            type: 'withdrawal_hold',
+            wallet: 'income_wallet',
+            direction: 'hold',
+            amountUsd,
+            feeUsd,
+            netAmountUsd: netPayoutUsd,
+            network,
+            txHash: '',
+            referenceId: wdId,
+            status: 'pending',
+            details: `Funds locked pending Super Admin manual payout review (${network} -> ${destinationAddress}, 2FA: ${
+              twoFactorVerified ? 'Verified' : 'Optional'
+            }${appliedPromo ? `, Promo: ${appliedPromo.code}` : ''})`,
+          },
+          ['createdAt']
+        ),
+        // 4. Immutable Security Audit Log
+        buildCreateWrite(
+          `auditLogs/${audId}`,
+          {
+            actorUid: caller.uid,
+            actorEmail: caller.email,
+            actorRole: 'user',
+            eventType: 'WITHDRAWAL_REQUESTED_2FA',
+            targetUid: caller.uid,
+            network,
+            txHash: '',
+            amountUsd,
+            details: `Safe withdrawal request ${wdId} locked ($${amountUsd.toFixed(
+              2
+            )} gross, $${feeUsd.toFixed(2)} fee${
+              appliedPromo ? ` after promo ${appliedPromo.code}` : ''
+            }, $${netPayoutUsd.toFixed(2)} net) -> ${destinationAddress}`,
+          },
+          ['createdAt']
+        ),
+      ];
+
+      if (appliedPromo) {
+        const redId = makeServerDocId('prd');
+        writes.push(
+          buildUpdateWrite(
+            `promoCodes/${appliedPromo.code}`,
+            {
+              currentUses: appliedPromo.currentUses + 1,
+            },
+            ['updatedAt'],
+            appliedPromo.updateTime
+          ),
+          buildCreateWrite(
+            `promoRedemptions/${redId}`,
+            {
+              uid: caller.uid,
+              userEmail: caller.email,
+              code: appliedPromo.code,
+              type: appliedPromo.type,
+              appliedTo: 'withdrawal',
+              referenceId: wdId,
+              feeSavedUsd: feeDiscountUsd,
+              bonusCreditedUsd: 0,
+            },
+            ['createdAt']
+          )
+        );
+      }
+
+      await fsCommitWrites(caller.idToken, writes);
+
+      // Non-blocking automated withdrawal pending email + Telegram Admin Bot alert
+      void triggerAutomatedEventNotifications({
+        eventType: 'withdrawal_requested',
+        userEmail: caller.email,
+        userName: String(userDoc.fullName || caller.email),
+        amountUsd,
+        network,
+        destinationAddress,
+        sourceLabel: appliedPromo
+          ? `2FA Withdrawal Request (Promo ${appliedPromo.code})`
+          : '2FA Withdrawal Request',
+      });
+
+      res.json({
+        ok: true,
+        withdrawalId: wdId,
+        status: 'pending',
+        amountUsd,
+        feeUsd,
+        feeDiscountUsd,
+        promoCode: appliedPromo?.code || '',
+        netPayoutUsd,
+        twoFactorVerified,
+        newProfitBalance: nextProfitBalance,
+        message: `Withdrawal request #${wdId} ($${netPayoutUsd.toFixed(
+          2
+        )} net after $${feeUsd.toFixed(2)} fee${
+          appliedPromo ? `, promo ${appliedPromo.code} saved $${feeDiscountUsd.toFixed(2)}` : ''
+        }) is locked and queued for Super Admin manual approval.`,
+      });
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       res.status(e.statusCode || 500).json({
@@ -2285,248 +2282,242 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       consumedWhitelistChallenges.set(parsed.jti, Number(parsed.exp || nowMs + 300_000));
       whitelistOtpAttempts.delete(parsed.jti);
 
-      const txHandle = await fsBeginTransaction(caller.idToken);
-      try {
-        const audId = makeServerDocId('aud');
-        const writes: unknown[] = [];
-        let responseMessage = 'Whitelist updated.';
-        let resultWalletId = parsed.walletId || '';
-        let resultUnlockAtMs = nowMs;
-        let emailNoticeDetails = '';
+      const audId = makeServerDocId('aud');
+      const writes: unknown[] = [];
+      let responseMessage = 'Whitelist updated.';
+      let resultWalletId = parsed.walletId || '';
+      let resultUnlockAtMs = nowMs;
+      let emailNoticeDetails = '';
 
-        if (parsed.action === 'add') {
-          const network = normalizeWhitelistNetwork(String(parsed.network || 'BEP20'));
-          if (!network) throw Object.assign(new Error('Invalid USDT network.'), { statusCode: 400 });
-          const cleanLabel = String(parsed.label || '').trim().slice(0, 80);
-          const cleanAddr = validateAndNormalizeUsdtAddress(network, String(parsed.address || ''));
-          const applyLock = Boolean(parsed.apply24hLock);
-          const lockDelayHours = applyLock ? 24 : 0;
-          const unlockAtMs = applyLock ? nowMs + 24 * 60 * 60 * 1000 : nowMs;
-          resultWalletId = makeServerDocId('wl');
-          resultUnlockAtMs = unlockAtMs;
+      if (parsed.action === 'add') {
+        const network = normalizeWhitelistNetwork(String(parsed.network || 'BEP20'));
+        if (!network) throw Object.assign(new Error('Invalid USDT network.'), { statusCode: 400 });
+        const cleanLabel = String(parsed.label || '').trim().slice(0, 80);
+        const cleanAddr = validateAndNormalizeUsdtAddress(network, String(parsed.address || ''));
+        const applyLock = Boolean(parsed.apply24hLock);
+        const lockDelayHours = applyLock ? 24 : 0;
+        const unlockAtMs = applyLock ? nowMs + 24 * 60 * 60 * 1000 : nowMs;
+        resultWalletId = makeServerDocId('wl');
+        resultUnlockAtMs = unlockAtMs;
 
-          writes.push(
-            buildCreateWrite(
-              `users/${caller.uid}/whitelistedWallets/${resultWalletId}`,
-              {
-                uid: caller.uid,
-                label: cleanLabel,
-                network,
-                address: cleanAddr,
-                verifiedViaOtp: true,
-                lockDelayHours,
-                createdAtMs: nowMs,
-                updatedAtMs: nowMs,
-                unlockAtMs,
-              },
-              ['createdAt', 'updatedAt']
-            ),
-            buildCreateWrite(
-              `auditLogs/${audId}`,
-              {
-                actorUid: caller.uid,
-                actorEmail: caller.email,
-                actorRole: 'user',
-                eventType: 'WHITELIST_WALLET_ADDED',
-                targetUid: caller.uid,
-                network,
-                txHash: '',
-                amountUsd: 0,
-                details: `Added OTP-verified ${network} USDT whitelist address "${cleanLabel}" (${cleanAddr}) — ${
-                  applyLock ? '24h security lock active' : 'immediate activation'
-                }`.slice(0, 500),
-              },
-              ['createdAt']
-            )
-          );
-          responseMessage = applyLock
-            ? `Address "${cleanLabel}" verified via Email OTP and saved with a 24-hour security lock before its first withdrawal.`
-            : `Address "${cleanLabel}" verified via Email OTP and immediately unlocked for withdrawals.`;
-          emailNoticeDetails = `Added ${network} USDT wallet "${cleanLabel}" (${cleanAddr}). ${
-            applyLock
-              ? `24-Hour Security Lock active until ${new Date(unlockAtMs).toISOString().slice(0, 16).replace('T', ' ')} UTC.`
-              : 'Ready for withdrawals immediately.'
-          }`;
-        } else if (parsed.action === 'update') {
-          const walletId = String(parsed.walletId || '').trim();
-          const existingDoc = await fsGetDoc(
-            caller.idToken,
-            `users/${caller.uid}/whitelistedWallets/${walletId}`,
-            txHandle
-          );
-          if (!existingDoc) {
-            throw Object.assign(new Error('Whitelisted wallet not found.'), { statusCode: 404 });
-          }
-          const network = normalizeWhitelistNetwork(String(parsed.network || 'BEP20'));
-          if (!network) throw Object.assign(new Error('Invalid USDT network.'), { statusCode: 400 });
-          const cleanLabel = String(parsed.label || '').trim().slice(0, 80);
-          const cleanAddr = validateAndNormalizeUsdtAddress(network, String(parsed.address || ''));
-
-          const prevNet = normalizeWhitelistNetwork(String(existingDoc.network || ''));
-          const prevAddr = String(existingDoc.address || '');
-          const destinationChanged =
-            prevNet !== network || !addressesEqualForNetwork(network, prevAddr, cleanAddr);
-
-          const applyLock = Boolean(parsed.apply24hLock);
-          const existingUnlockAtMs = Number(existingDoc.unlockAtMs || nowMs);
-          let nextUnlockAtMs = existingUnlockAtMs;
-          let lockDelayHours = Number(existingDoc.lockDelayHours || 0);
-
-          if (destinationChanged) {
-            lockDelayHours = applyLock ? 24 : 0;
-            nextUnlockAtMs = applyLock ? nowMs + 24 * 60 * 60 * 1000 : nowMs;
-          } else if (applyLock && existingUnlockAtMs <= nowMs) {
-            // Label-only edit preserves active status unless address changed
-            nextUnlockAtMs = existingUnlockAtMs;
-          }
-          resultUnlockAtMs = nextUnlockAtMs;
-
-          writes.push(
-            buildUpdateWrite(
-              `users/${caller.uid}/whitelistedWallets/${walletId}`,
-              {
-                label: cleanLabel,
-                network,
-                address: cleanAddr,
-                verifiedViaOtp: true,
-                lockDelayHours,
-                unlockAtMs: nextUnlockAtMs,
-                updatedAtMs: nowMs,
-              },
-              ['updatedAt']
-            ),
-            buildCreateWrite(
-              `auditLogs/${audId}`,
-              {
-                actorUid: caller.uid,
-                actorEmail: caller.email,
-                actorRole: 'user',
-                eventType: 'WHITELIST_WALLET_UPDATED',
-                targetUid: caller.uid,
-                network,
-                txHash: '',
-                amountUsd: 0,
-                details: `Updated OTP-verified ${network} USDT whitelist address "${cleanLabel}" (${cleanAddr})${
-                  destinationChanged
-                    ? applyLock
-                      ? ' — destination changed, 24h security lock applied'
-                      : ' — destination changed, unlocked immediately'
-                    : ' — label updated'
-                }`.slice(0, 500),
-              },
-              ['createdAt']
-            )
-          );
-          responseMessage =
-            destinationChanged && applyLock
-              ? `Updated "${cleanLabel}" via Email OTP. A 24-hour security lock is now active for the changed destination address.`
-              : `Updated whitelisted address "${cleanLabel}" via Email OTP.`;
-          emailNoticeDetails = `Updated ${network} USDT wallet "${cleanLabel}" (${cleanAddr}). ${
-            destinationChanged && applyLock
-              ? `24-Hour Security Lock active until ${new Date(nextUnlockAtMs).toISOString().slice(0, 16).replace('T', ' ')} UTC.`
-              : 'Verified via Email OTP.'
-          }`;
-        } else if (parsed.action === 'remove') {
-          const walletId = String(parsed.walletId || '').trim();
-          const existingDoc = await fsGetDoc(
-            caller.idToken,
-            `users/${caller.uid}/whitelistedWallets/${walletId}`,
-            txHandle
-          );
-          if (!existingDoc) {
-            throw Object.assign(new Error('Whitelisted wallet not found.'), { statusCode: 404 });
-          }
-          const prevLabel = String(existingDoc.label || 'Trusted Wallet');
-          const prevNet = String(existingDoc.network || 'BEP20');
-          const prevAddr = String(existingDoc.address || '');
-
-          writes.push(
-            buildDeleteWrite(`users/${caller.uid}/whitelistedWallets/${walletId}`),
-            buildCreateWrite(
-              `auditLogs/${audId}`,
-              {
-                actorUid: caller.uid,
-                actorEmail: caller.email,
-                actorRole: 'user',
-                eventType: 'WHITELIST_WALLET_REMOVED',
-                targetUid: caller.uid,
-                network: prevNet,
-                txHash: '',
-                amountUsd: 0,
-                details: `Removed whitelisted ${prevNet} USDT address "${prevLabel}" (${prevAddr}) via Email OTP.`.slice(
-                  0,
-                  500
-                ),
-              },
-              ['createdAt']
-            )
-          );
-          responseMessage = `Removed "${prevLabel}" from your Withdrawal Address Whitelist.`;
-          emailNoticeDetails = `Removed ${prevNet} USDT wallet "${prevLabel}" (${prevAddr}) from your Withdrawal Whitelist.`;
-        } else if (parsed.action === 'update_policy') {
-          const policyUpdate: Record<string, unknown> = {};
-          const summaryParts: string[] = [];
-          if (typeof parsed.whitelistStrictMode === 'boolean') {
-            policyUpdate.whitelistStrictMode = parsed.whitelistStrictMode;
-            summaryParts.push(
-              `Strict Whitelist Lock: ${parsed.whitelistStrictMode ? 'ENABLED' : 'DISABLED'}`
-            );
-          }
-          if (typeof parsed.whitelist24hLockEnabled === 'boolean') {
-            policyUpdate.whitelist24hLockEnabled = parsed.whitelist24hLockEnabled;
-            summaryParts.push(
-              `24-Hour New-Address Lock: ${parsed.whitelist24hLockEnabled ? 'ENABLED' : 'DISABLED'}`
-            );
-          }
-          writes.push(
-            buildUpdateWrite(`users/${caller.uid}`, policyUpdate, ['updatedAt']),
-            buildCreateWrite(
-              `auditLogs/${audId}`,
-              {
-                actorUid: caller.uid,
-                actorEmail: caller.email,
-                actorRole: 'user',
-                eventType: 'WHITELIST_POLICY_UPDATED',
-                targetUid: caller.uid,
-                network: '',
-                txHash: '',
-                amountUsd: 0,
-                details: `Updated whitelist security policy via Email OTP (${summaryParts.join(', ')}).`.slice(
-                  0,
-                  500
-                ),
-              },
-              ['createdAt']
-            )
-          );
-          responseMessage = `Security policy updated (${summaryParts.join(' · ')}).`;
-          emailNoticeDetails = `Updated Withdrawal Whitelist settings: ${summaryParts.join(', ')}.`;
-        } else {
-          throw Object.assign(new Error('Unsupported whitelist action.'), { statusCode: 400 });
+        writes.push(
+          buildCreateWrite(
+            `users/${caller.uid}/whitelistedWallets/${resultWalletId}`,
+            {
+              uid: caller.uid,
+              label: cleanLabel,
+              network,
+              address: cleanAddr,
+              verifiedViaOtp: true,
+              lockDelayHours,
+              createdAtMs: nowMs,
+              updatedAtMs: nowMs,
+              unlockAtMs,
+            },
+            ['createdAt', 'updatedAt']
+          ),
+          buildCreateWrite(
+            `auditLogs/${audId}`,
+            {
+              actorUid: caller.uid,
+              actorEmail: caller.email,
+              actorRole: 'user',
+              eventType: 'WHITELIST_WALLET_ADDED',
+              targetUid: caller.uid,
+              network,
+              txHash: '',
+              amountUsd: 0,
+              details: `Added OTP-verified ${network} USDT whitelist address "${cleanLabel}" (${cleanAddr}) — ${
+                applyLock ? '24h security lock active' : 'immediate activation'
+              }`.slice(0, 500),
+            },
+            ['createdAt']
+          )
+        );
+        responseMessage = applyLock
+          ? `Address "${cleanLabel}" verified via Email OTP and saved with a 24-hour security lock before its first withdrawal.`
+          : `Address "${cleanLabel}" verified via Email OTP and immediately unlocked for withdrawals.`;
+        emailNoticeDetails = `Added ${network} USDT wallet "${cleanLabel}" (${cleanAddr}). ${
+          applyLock
+            ? `24-Hour Security Lock active until ${new Date(unlockAtMs).toISOString().slice(0, 16).replace('T', ' ')} UTC.`
+            : 'Ready for withdrawals immediately.'
+        }`;
+      } else if (parsed.action === 'update') {
+        const walletId = String(parsed.walletId || '').trim();
+        const existingMeta = await fsGetDocWithMeta(
+          caller.idToken,
+          `users/${caller.uid}/whitelistedWallets/${walletId}`
+        );
+        const existingDoc = existingMeta?.data || null;
+        if (!existingDoc) {
+          throw Object.assign(new Error('Whitelisted wallet not found.'), { statusCode: 404 });
         }
+        const network = normalizeWhitelistNetwork(String(parsed.network || 'BEP20'));
+        if (!network) throw Object.assign(new Error('Invalid USDT network.'), { statusCode: 400 });
+        const cleanLabel = String(parsed.label || '').trim().slice(0, 80);
+        const cleanAddr = validateAndNormalizeUsdtAddress(network, String(parsed.address || ''));
 
-        await fsCommitTransaction(caller.idToken, txHandle, writes);
+        const prevNet = normalizeWhitelistNetwork(String(existingDoc.network || ''));
+        const prevAddr = String(existingDoc.address || '');
+        const destinationChanged =
+          prevNet !== network || !addressesEqualForNetwork(network, prevAddr, cleanAddr);
 
-        // Non-blocking security confirmation alert email
-        if (emailNoticeDetails) {
-          void sendPlatformEmail({
-            toEmail: caller.email,
-            subject: 'AlphaTradex Security Notice: Withdrawal Whitelist Updated',
-            text: `Hello,\n\nYour Withdrawal Address Whitelist was updated via Email OTP:\n${emailNoticeDetails}\n\nIf you did not authorize this change, contact support immediately.`,
-          }).catch(() => {});
+        const applyLock = Boolean(parsed.apply24hLock);
+        const existingUnlockAtMs = Number(existingDoc.unlockAtMs || nowMs);
+        let nextUnlockAtMs = existingUnlockAtMs;
+        let lockDelayHours = Number(existingDoc.lockDelayHours || 0);
+
+        if (destinationChanged) {
+          lockDelayHours = applyLock ? 24 : 0;
+          nextUnlockAtMs = applyLock ? nowMs + 24 * 60 * 60 * 1000 : nowMs;
+        } else if (applyLock && existingUnlockAtMs <= nowMs) {
+          // Label-only edit preserves active status unless address changed
+          nextUnlockAtMs = existingUnlockAtMs;
         }
+        resultUnlockAtMs = nextUnlockAtMs;
 
-        res.json({
-          ok: true,
-          action: parsed.action,
-          walletId: resultWalletId,
-          unlockAtMs: resultUnlockAtMs,
-          message: responseMessage,
-        });
-      } catch (txErr) {
-        await fsRollbackTransaction(caller.idToken, txHandle);
-        throw txErr;
+        writes.push(
+          buildUpdateWrite(
+            `users/${caller.uid}/whitelistedWallets/${walletId}`,
+            {
+              label: cleanLabel,
+              network,
+              address: cleanAddr,
+              verifiedViaOtp: true,
+              lockDelayHours,
+              unlockAtMs: nextUnlockAtMs,
+              updatedAtMs: nowMs,
+            },
+            ['updatedAt'],
+            existingMeta?.updateTime
+          ),
+          buildCreateWrite(
+            `auditLogs/${audId}`,
+            {
+              actorUid: caller.uid,
+              actorEmail: caller.email,
+              actorRole: 'user',
+              eventType: 'WHITELIST_WALLET_UPDATED',
+              targetUid: caller.uid,
+              network,
+              txHash: '',
+              amountUsd: 0,
+              details: `Updated OTP-verified ${network} USDT whitelist address "${cleanLabel}" (${cleanAddr})${
+                destinationChanged
+                  ? applyLock
+                    ? ' — destination changed, 24h security lock applied'
+                    : ' — destination changed, unlocked immediately'
+                  : ' — label updated'
+              }`.slice(0, 500),
+            },
+            ['createdAt']
+          )
+        );
+        responseMessage =
+          destinationChanged && applyLock
+            ? `Updated "${cleanLabel}" via Email OTP. A 24-hour security lock is now active for the changed destination address.`
+            : `Updated whitelisted address "${cleanLabel}" via Email OTP.`;
+        emailNoticeDetails = `Updated ${network} USDT wallet "${cleanLabel}" (${cleanAddr}). ${
+          destinationChanged && applyLock
+            ? `24-Hour Security Lock active until ${new Date(nextUnlockAtMs).toISOString().slice(0, 16).replace('T', ' ')} UTC.`
+            : 'Verified via Email OTP.'
+        }`;
+      } else if (parsed.action === 'remove') {
+        const walletId = String(parsed.walletId || '').trim();
+        const existingDoc = await fsGetDoc(
+          caller.idToken,
+          `users/${caller.uid}/whitelistedWallets/${walletId}`
+        );
+        if (!existingDoc) {
+          throw Object.assign(new Error('Whitelisted wallet not found.'), { statusCode: 404 });
+        }
+        const prevLabel = String(existingDoc.label || 'Trusted Wallet');
+        const prevNet = String(existingDoc.network || 'BEP20');
+        const prevAddr = String(existingDoc.address || '');
+
+        writes.push(
+          buildDeleteWrite(`users/${caller.uid}/whitelistedWallets/${walletId}`),
+          buildCreateWrite(
+            `auditLogs/${audId}`,
+            {
+              actorUid: caller.uid,
+              actorEmail: caller.email,
+              actorRole: 'user',
+              eventType: 'WHITELIST_WALLET_REMOVED',
+              targetUid: caller.uid,
+              network: prevNet,
+              txHash: '',
+              amountUsd: 0,
+              details: `Removed whitelisted ${prevNet} USDT address "${prevLabel}" (${prevAddr}) via Email OTP.`.slice(
+                0,
+                500
+              ),
+            },
+            ['createdAt']
+          )
+        );
+        responseMessage = `Removed "${prevLabel}" from your Withdrawal Address Whitelist.`;
+        emailNoticeDetails = `Removed ${prevNet} USDT wallet "${prevLabel}" (${prevAddr}) from your Withdrawal Whitelist.`;
+      } else if (parsed.action === 'update_policy') {
+        const policyUpdate: Record<string, unknown> = {};
+        const summaryParts: string[] = [];
+        if (typeof parsed.whitelistStrictMode === 'boolean') {
+          policyUpdate.whitelistStrictMode = parsed.whitelistStrictMode;
+          summaryParts.push(
+            `Strict Whitelist Lock: ${parsed.whitelistStrictMode ? 'ENABLED' : 'DISABLED'}`
+          );
+        }
+        if (typeof parsed.whitelist24hLockEnabled === 'boolean') {
+          policyUpdate.whitelist24hLockEnabled = parsed.whitelist24hLockEnabled;
+          summaryParts.push(
+            `24-Hour New-Address Lock: ${parsed.whitelist24hLockEnabled ? 'ENABLED' : 'DISABLED'}`
+          );
+        }
+        writes.push(
+          buildUpdateWrite(`users/${caller.uid}`, policyUpdate, ['updatedAt']),
+          buildCreateWrite(
+            `auditLogs/${audId}`,
+            {
+              actorUid: caller.uid,
+              actorEmail: caller.email,
+              actorRole: 'user',
+              eventType: 'WHITELIST_POLICY_UPDATED',
+              targetUid: caller.uid,
+              network: '',
+              txHash: '',
+              amountUsd: 0,
+              details: `Updated whitelist security policy via Email OTP (${summaryParts.join(', ')}).`.slice(
+                0,
+                500
+              ),
+            },
+            ['createdAt']
+          )
+        );
+        responseMessage = `Security policy updated (${summaryParts.join(' · ')}).`;
+        emailNoticeDetails = `Updated Withdrawal Whitelist settings: ${summaryParts.join(', ')}.`;
+      } else {
+        throw Object.assign(new Error('Unsupported whitelist action.'), { statusCode: 400 });
       }
+
+      await fsCommitWrites(caller.idToken, writes);
+
+      // Non-blocking security confirmation alert email
+      if (emailNoticeDetails) {
+        void sendPlatformEmail({
+          toEmail: caller.email,
+          subject: 'AlphaTradex Security Notice: Withdrawal Whitelist Updated',
+          text: `Hello,\n\nYour Withdrawal Address Whitelist was updated via Email OTP:\n${emailNoticeDetails}\n\nIf you did not authorize this change, contact support immediately.`,
+        }).catch(() => {});
+      }
+
+      res.json({
+        ok: true,
+        action: parsed.action,
+        walletId: resultWalletId,
+        unlockAtMs: resultUnlockAtMs,
+        message: responseMessage,
+      });
     } catch (err) {
       const e = err as Error & { statusCode?: number };
       res.status(e.statusCode || 500).json({
@@ -2550,7 +2541,7 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         amountUsd: Number.isFinite(amountUsd) ? amountUsd : 0,
       });
 
-      const cfgDoc = await fsGetDoc(caller.idToken, 'config/platform');
+      const cfgDoc = await loadMergedPlatformCfg(caller.idToken);
       const web3Cfg = ((cfgDoc?.web3PaymentConfig as Record<string, unknown> | undefined) || {});
       const feePercent = Math.max(0, Math.min(15, Number(web3Cfg.withdrawalFeePercent ?? 0) || 0));
       const flatFeeUsd = Math.max(0, Math.min(50, Number(web3Cfg.withdrawalFlatFeeUsd ?? 0) || 0));
@@ -2588,134 +2579,126 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       const body = (req.body || {}) as Record<string, unknown>;
       const rawCode = String(body.code || '');
 
-      const txHandle = await fsBeginTransaction(caller.idToken);
-      try {
-        const promo = await validatePromoForCaller({
-          caller,
-          rawCode,
-          context: 'bonus',
-          txHandle,
-        });
+      const promo = await validatePromoForCaller({
+        caller,
+        rawCode,
+        context: 'bonus',
+      });
 
-        if (promo.bonusUsd <= 0) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(400).json({ error: 'This voucher does not carry a USD bonus credit.' });
-          return;
-        }
-
-        const userDoc = await fsGetDoc(caller.idToken, `users/${caller.uid}`, txHandle);
-        if (!userDoc) {
-          await fsRollbackTransaction(caller.idToken, txHandle);
-          res.status(404).json({ error: 'User profile not found.' });
-          return;
-        }
-
-        if (promo.type === 'deposit_bonus_usd' && promo.minAmountUsd > 0) {
-          const userDeposits = await fsQueryRootCollectionByUid(
-            caller.idToken,
-            'cryptoDeposits',
-            caller.uid
-          );
-          const approvedTotal = userDeposits
-            .filter((d) => d.data.status === 'approved')
-            .reduce((sum, d) => sum + Number(d.data.amountUsd || 0), 0);
-          if (approvedTotal < promo.minAmountUsd) {
-            await fsRollbackTransaction(caller.idToken, txHandle);
-            res.status(400).json({
-              error: `Code "${promo.code}" requires at least $${promo.minAmountUsd.toFixed(
-                2
-              )} in approved deposits (your total: $${approvedTotal.toFixed(2)}).`,
-            });
-            return;
-          }
-        }
-
-        if (promo.type === 'milestone_bonus_usd' && promo.minAmountUsd > 0) {
-          const totalInvested = Number(userDoc.totalInvested || 0);
-          if (totalInvested < promo.minAmountUsd) {
-            await fsRollbackTransaction(caller.idToken, txHandle);
-            res.status(400).json({
-              error: `Code "${promo.code}" requires at least $${promo.minAmountUsd.toFixed(
-                2
-              )} in active/total investments (your total: $${totalInvested.toFixed(2)}).`,
-            });
-            return;
-          }
-        }
-
-        const currentDepositBalance = Number(userDoc.usdBalance || 0);
-        const currentProfitBalance = Number(userDoc.profitBalance || 0);
-        const creditToDeposit = promo.type === 'deposit_bonus_usd';
-        const nextDepositBalance = creditToDeposit
-          ? Number((currentDepositBalance + promo.bonusUsd).toFixed(2))
-          : currentDepositBalance;
-        const nextProfitBalance = !creditToDeposit
-          ? Number((currentProfitBalance + promo.bonusUsd).toFixed(2))
-          : currentProfitBalance;
-
-        const redId = makeServerDocId('prd');
-        const audId = makeServerDocId('aud');
-        const writes = [
-          buildUpdateWrite(
-            `users/${caller.uid}`,
-            creditToDeposit
-              ? { usdBalance: nextDepositBalance }
-              : { profitBalance: nextProfitBalance },
-            ['updatedAt']
-          ),
-          buildUpdateWrite(
-            `promoCodes/${promo.code}`,
-            { currentUses: promo.currentUses + 1 },
-            ['updatedAt']
-          ),
-          buildCreateWrite(
-            `promoRedemptions/${redId}`,
-            {
-              uid: caller.uid,
-              userEmail: caller.email,
-              code: promo.code,
-              type: promo.type,
-              appliedTo: 'bonus_claim',
-              referenceId: redId,
-              feeSavedUsd: 0,
-              bonusCreditedUsd: promo.bonusUsd,
-            },
-            ['createdAt']
-          ),
-          buildCreateWrite(
-            `auditLogs/${audId}`,
-            {
-              actorUid: caller.uid,
-              actorEmail: caller.email,
-              actorRole: 'user',
-              eventType: 'PROMO_VOUCHER_REDEEMED',
-              targetUid: caller.uid,
-              network: 'VOUCHER',
-              txHash: promo.code,
-              amountUsd: promo.bonusUsd,
-              details: `Redeemed ${promo.type} voucher ${promo.code} (+$${promo.bonusUsd.toFixed(
-                2
-              )} credited to ${creditToDeposit ? 'Deposit Wallet' : 'Income Wallet'}).`,
-            },
-            ['createdAt']
-          ),
-        ];
-
-        await fsCommitTransaction(caller.idToken, txHandle, writes);
-
-        res.json({
-          ok: true,
-          code: promo.code,
-          bonusUsd: promo.bonusUsd,
-          creditedWallet: creditToDeposit ? 'Deposit Wallet' : 'Income Wallet',
-          message: `Voucher "${promo.code}" redeemed! +$${promo.bonusUsd.toFixed(
-            2
-          )} credited to your ${creditToDeposit ? 'Deposit Wallet' : 'Income Wallet'}.`,
-        });
-      } catch (txErr) {
-        await fsRollbackTransaction(caller.idToken, txHandle);
-        throw txErr;
+      if (promo.bonusUsd <= 0) {
+        res.status(400).json({ error: 'This voucher does not carry a USD bonus credit.' });
+        return;
       }
+
+      const userMeta = await fsGetDocWithMeta(caller.idToken, `users/${caller.uid}`);
+      const userDoc = userMeta?.data || null;
+      if (!userDoc) {
+        res.status(404).json({ error: 'User profile not found.' });
+        return;
+      }
+
+      if (promo.type === 'deposit_bonus_usd' && promo.minAmountUsd > 0) {
+        const userDeposits = await fsQueryRootCollectionByUid(
+          caller.idToken,
+          'cryptoDeposits',
+          caller.uid
+        );
+        const approvedTotal = userDeposits
+          .filter((d) => d.data.status === 'approved')
+          .reduce((sum, d) => sum + Number(d.data.amountUsd || 0), 0);
+        if (approvedTotal < promo.minAmountUsd) {
+          res.status(400).json({
+            error: `Code "${promo.code}" requires at least $${promo.minAmountUsd.toFixed(
+              2
+            )} in approved deposits (your total: $${approvedTotal.toFixed(2)}).`,
+          });
+          return;
+        }
+      }
+
+      if (promo.type === 'milestone_bonus_usd' && promo.minAmountUsd > 0) {
+        const totalInvested = Number(userDoc.totalInvested || 0);
+        if (totalInvested < promo.minAmountUsd) {
+          res.status(400).json({
+            error: `Code "${promo.code}" requires at least $${promo.minAmountUsd.toFixed(
+              2
+            )} in active/total investments (your total: $${totalInvested.toFixed(2)}).`,
+          });
+          return;
+        }
+      }
+
+      const currentDepositBalance = Number(userDoc.usdBalance || 0);
+      const currentProfitBalance = Number(userDoc.profitBalance || 0);
+      const creditToDeposit = promo.type === 'deposit_bonus_usd';
+      const nextDepositBalance = creditToDeposit
+        ? Number((currentDepositBalance + promo.bonusUsd).toFixed(2))
+        : currentDepositBalance;
+      const nextProfitBalance = !creditToDeposit
+        ? Number((currentProfitBalance + promo.bonusUsd).toFixed(2))
+        : currentProfitBalance;
+
+      const redId = makeServerDocId('prd');
+      const audId = makeServerDocId('aud');
+      const writes = [
+        buildUpdateWrite(
+          `users/${caller.uid}`,
+          creditToDeposit
+            ? { usdBalance: nextDepositBalance }
+            : { profitBalance: nextProfitBalance },
+          ['updatedAt'],
+          userMeta?.updateTime
+        ),
+        buildUpdateWrite(
+          `promoCodes/${promo.code}`,
+          { currentUses: promo.currentUses + 1 },
+          ['updatedAt'],
+          promo.updateTime
+        ),
+        buildCreateWrite(
+          `promoRedemptions/${redId}`,
+          {
+            uid: caller.uid,
+            userEmail: caller.email,
+            code: promo.code,
+            type: promo.type,
+            appliedTo: 'bonus_claim',
+            referenceId: redId,
+            feeSavedUsd: 0,
+            bonusCreditedUsd: promo.bonusUsd,
+          },
+          ['createdAt']
+        ),
+        buildCreateWrite(
+          `auditLogs/${audId}`,
+          {
+            actorUid: caller.uid,
+            actorEmail: caller.email,
+            actorRole: 'user',
+            eventType: 'PROMO_VOUCHER_REDEEMED',
+            targetUid: caller.uid,
+            network: 'VOUCHER',
+            txHash: promo.code,
+            amountUsd: promo.bonusUsd,
+            details: `Redeemed ${promo.type} voucher ${promo.code} (+$${promo.bonusUsd.toFixed(
+              2
+            )} credited to ${creditToDeposit ? 'Deposit Wallet' : 'Income Wallet'}).`,
+          },
+          ['createdAt']
+        ),
+      ];
+
+      await fsCommitWrites(caller.idToken, writes);
+
+      res.json({
+        ok: true,
+        code: promo.code,
+        bonusUsd: promo.bonusUsd,
+        creditedWallet: creditToDeposit ? 'Deposit Wallet' : 'Income Wallet',
+        message: `Voucher "${promo.code}" redeemed! +$${promo.bonusUsd.toFixed(
+          2
+        )} credited to your ${creditToDeposit ? 'Deposit Wallet' : 'Income Wallet'}.`,
+      });
     } catch (err) {
       const e = err as Error & { statusCode?: number };
       res.status(e.statusCode || 400).json({
@@ -2771,9 +2754,8 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       });
 
       if (sendRes.ok) {
-        const txHandle = await fsBeginTransaction(caller.idToken);
         try {
-          await fsCommitTransaction(caller.idToken, txHandle, [
+          await fsCommitWrites(caller.idToken, [
             buildUpdateWrite(
               `users/${caller.uid}/priceAlerts/${alertId}`,
               { emailSent: true },
@@ -2781,7 +2763,7 @@ export function registerWeb3PaymentRoutes(app: Express): void {
             ),
           ]);
         } catch {
-          await fsRollbackTransaction(caller.idToken, txHandle);
+          // Non-blocking flag update
         }
       }
 
@@ -2806,13 +2788,26 @@ export function registerWeb3PaymentRoutes(app: Express): void {
     verifyFirebaseBearerToken,
     verifySuperAdminCaller,
     fsGetDoc,
-    fsBeginTransaction,
-    fsRollbackTransaction,
-    fsCommitTransaction,
+    fsCommitWrites,
     buildCreateWrite: (docPath, fields, serverTimestampFields = []) =>
       buildCreateWrite(docPath, fields, serverTimestampFields),
     buildUpsertWrite: (docPath, fields, serverTimestampFields = []) =>
       buildUpsertWrite(docPath, fields, serverTimestampFields),
     makeServerDocId,
+  });
+
+  // 11. Register Google Authenticator (RFC 6238 TOTP) 2FA Enrollment & Verification Routes
+  registerTotpSecurityRoutes(app, {
+    projectId: PROJECT_ID,
+    databaseId: DATABASE_ID,
+    verifyFirebaseBearerToken,
+    fsGetDoc,
+    fsCommitWrites,
+    buildUpsertWrite: (docPath, fields, serverTimestampFields = []) =>
+      buildUpsertWrite(docPath, fields, serverTimestampFields),
+    buildUpdateWrite: (docPath, fields, serverTimestampFields = []) =>
+      buildUpdateWrite(docPath, fields, serverTimestampFields),
+    buildWithdrawalBindingHash,
+    signWithdrawalAuthToken,
   });
 }

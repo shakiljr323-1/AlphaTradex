@@ -108,7 +108,7 @@ export const AdminEcosystemControlsPanel: React.FC<AdminEcosystemControlsPanelPr
       ]);
       setNotice({
         type: 'ok',
-        msg: 'Saved & published live! platform_config/launchpad & platform_config/roadmap synced across alphatradex.pro.',
+        msg: 'Saved & published live! platform_config/launchpad & platform_config/roadmap synced across Alphatrdx.com.',
       });
     } catch (err) {
       setNotice({
@@ -194,7 +194,7 @@ export const AdminEcosystemControlsPanel: React.FC<AdminEcosystemControlsPanelPr
           quarter: '2027 · Upcoming',
           title: 'New Strategic Milestone',
           status: 'upcoming',
-          description: 'Describe this upcoming AlphaTradex engineering phase.',
+          description: 'Describe this upcoming Alphatrdx.com engineering phase.',
           milestones: ['Milestone deliverable 1', 'Milestone deliverable 2'],
         },
       ],
@@ -721,7 +721,7 @@ export const AdminEcosystemControlsPanel: React.FC<AdminEcosystemControlsPanelPr
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">AlphaTradex Roadmap Editor</h3>
+              <h3 className="text-sm font-bold text-slate-900">Alphatrdx.com Roadmap Editor</h3>
               <p className="text-xs text-slate-500">
                 Use <code className="font-mono text-amber-700">{'{BOOSTER}'}</code> inside titles or milestones to automatically display your active Booster brand name.
               </p>

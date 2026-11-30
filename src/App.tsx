@@ -11,15 +11,18 @@ import { FrontPage } from './components/FrontPage';
 import { MentorDashboard } from './components/MentorDashboard';
 import { Navbar } from './components/Navbar';
 import { UserVaultDashboard } from './components/UserVaultDashboard';
+import { FooterSystemStatusWidget } from './components/FooterSystemStatusWidget';
+import { GlobalQuickEditOverlay } from './components/GlobalQuickEditOverlay';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { LanguageProvider } from './context/LanguageContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { NavSection } from './types/platform';
-
-function checkIsAdminRoute(): boolean {
-  const path = window.location.pathname.replace(/\/+$/, '');
-  const hash = window.location.hash.replace(/\/+$/, '');
-  return path === '/admin' || path.endsWith('/admin') || hash === '#/admin';
-}
+import {
+  exitSuperAdminRouteUrl,
+  isLegacyAdminUrl,
+  isSuperAdminRouteUrl,
+  stripLegacyAdminUrl,
+} from './utils/adminRoute';
 
 function checkIsMentorRoute(): boolean {
   const path = window.location.pathname.replace(/\/+$/, '');
@@ -35,7 +38,13 @@ function checkIsTermsRoute(): boolean {
 
 const AppRouter: React.FC = () => {
   const { authUser, userProfile, authReady, platformConfig } = usePlatform();
-  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(checkIsAdminRoute);
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
+    if (isLegacyAdminUrl()) {
+      stripLegacyAdminUrl();
+      return false;
+    }
+    return isSuperAdminRouteUrl();
+  });
   const [activeSection, setActiveSection] = useState<NavSection>(() =>
     checkIsTermsRoute() ? 'terms' : 'home'
   );
@@ -62,7 +71,14 @@ const AppRouter: React.FC = () => {
 
   useEffect(() => {
     const syncRoute = () => {
-      setIsAdminRoute(checkIsAdminRoute());
+      if (isLegacyAdminUrl()) {
+        stripLegacyAdminUrl();
+        setIsAdminRoute(false);
+        setActiveSection('home');
+        setShowHomeView(true);
+        return;
+      }
+      setIsAdminRoute(isSuperAdminRouteUrl());
       if (checkIsMentorRoute()) {
         setDashboardMode('mentor');
         setShowHomeView(false);
@@ -116,16 +132,14 @@ const AppRouter: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const exitAdminRoute = () => {
-    if (window.location.hash === '#/admin') {
-      window.location.hash = '';
-    }
-    const cleanPath = window.location.pathname.replace(/\/+$/, '');
-    if (cleanPath === '/admin' || cleanPath.endsWith('/admin')) {
-      const nextPath = cleanPath.replace(/\/admin$/, '') || '/';
-      window.history.pushState({}, '', nextPath.endsWith('/') ? nextPath : `${nextPath}/`);
-    }
+  const exitAdminRoute = (openPublicHome = false) => {
+    exitSuperAdminRouteUrl();
     setIsAdminRoute(false);
+    if (openPublicHome) {
+      setActiveSection('home');
+      setShowHomeView(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   if (isAdminRoute) {
@@ -133,6 +147,7 @@ const AppRouter: React.FC = () => {
       <>
         <AiRobotBackdrop />
         <AdminRouteGate onExitAdmin={exitAdminRoute} />
+        <OfflineIndicator />
       </>
     );
   }
@@ -163,6 +178,8 @@ const AppRouter: React.FC = () => {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
+          <OfflineIndicator />
+          <GlobalQuickEditOverlay isAdminRoute={false} />
         </>
       );
     }
@@ -179,6 +196,8 @@ const AppRouter: React.FC = () => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
+        <OfflineIndicator />
+        <GlobalQuickEditOverlay isAdminRoute={false} />
       </>
     );
   }
@@ -270,9 +289,11 @@ const AppRouter: React.FC = () => {
         isMentor={Boolean(userProfile?.isMentor)}
         requireSignupForModules={platformConfig.moduleControls?.requireSignupForTradingModules !== false}
         moduleControls={platformConfig.moduleControls}
+        exchangerConfig={platformConfig.exchangerConfig}
         onOpenDashboard={() => openDashboardFromHome('dashboard')}
         onOpenMentorDashboard={userProfile?.isMentor ? openMentorDashboard : undefined}
       />
+      <OfflineIndicator />
       <div className="relative z-10 flex-1">
         <FrontPage
           activeSection={activeSection}
@@ -286,58 +307,65 @@ const AppRouter: React.FC = () => {
         />
       </div>
       <footer className="relative z-10 border-t border-slate-800/80 bg-[#0B111E]/85 backdrop-blur-md py-5 px-4 sm:px-6 text-xs text-slate-400">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>
-              © {new Date().getFullYear()} {platformConfig.companyName} (alphatradex.pro). Institutional Multi-Asset Portal.
-            </span>
-            <button
-              type="button"
-              onClick={() => handleSelectSection('terms')}
-              className={`font-semibold transition-colors underline underline-offset-4 ${
-                activeSection === 'terms'
-                  ? 'text-orange-400'
-                  : 'text-slate-300 hover:text-orange-400'
-              }`}
-            >
-              Terms &amp; Conditions
-            </button>
-            {hasSupportLinks && (
-              <div className="flex flex-wrap items-center gap-3 pl-2 border-l border-slate-700/80">
-                {supportLinks?.telegramUrl && (
-                  <a
-                    href={supportLinks.telegramUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sky-300 hover:text-sky-200 font-semibold transition-colors"
-                  >
-                    Telegram Support
-                  </a>
-                )}
-                {supportLinks?.whatsappUrl && (
-                  <a
-                    href={supportLinks.whatsappUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors"
-                  >
-                    WhatsApp Desk
-                  </a>
-                )}
-                {supportLinks?.supportEmail && (
-                  <a
-                    href={`mailto:${supportLinks.supportEmail}`}
-                    className="text-amber-300 hover:text-amber-200 font-semibold transition-colors"
-                  >
-                    {supportLinks.supportEmail}
-                  </a>
-                )}
-              </div>
-            )}
+        <div className="max-w-7xl mx-auto space-y-4">
+          <FooterSystemStatusWidget
+            globalPaused={platformConfig.globalPaused}
+            moduleControls={platformConfig.moduleControls}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>
+                © {new Date().getFullYear()} {platformConfig.companyName} · ALPHATRDX | All-in-one Live Platform for Hybrid Assets • Trading &amp; Digital Xchange.
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSelectSection('terms')}
+                className={`font-semibold transition-colors underline underline-offset-4 ${
+                  activeSection === 'terms'
+                    ? 'text-orange-400'
+                    : 'text-slate-300 hover:text-orange-400'
+                }`}
+              >
+                Terms &amp; Conditions
+              </button>
+              {hasSupportLinks && (
+                <div className="flex flex-wrap items-center gap-3 pl-2 border-l border-slate-700/80">
+                  {supportLinks?.telegramUrl && (
+                    <a
+                      href={supportLinks.telegramUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sky-300 hover:text-sky-200 font-semibold transition-colors"
+                    >
+                      Telegram Support
+                    </a>
+                  )}
+                  {supportLinks?.whatsappUrl && (
+                    <a
+                      href={supportLinks.whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors"
+                    >
+                      WhatsApp Desk
+                    </a>
+                  )}
+                  {supportLinks?.supportEmail && (
+                    <a
+                      href={`mailto:${supportLinks.supportEmail}`}
+                      className="text-amber-300 hover:text-amber-200 font-semibold transition-colors"
+                    >
+                      {supportLinks.supportEmail}
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+            <span>Crypto Settlement Only: USDT (TRC20) · USDT (ERC20) · SOL</span>
           </div>
-          <span>Crypto Settlement Only: USDT (TRC20) · USDT (ERC20) · SOL</span>
         </div>
       </footer>
+      <GlobalQuickEditOverlay isAdminRoute={false} />
     </div>
   );
 };

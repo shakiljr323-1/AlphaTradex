@@ -31,6 +31,7 @@ import {
 import {
   buildDefaultPaymentMethods,
   DEFAULT_BOOSTER_CONFIG,
+  DEFAULT_EXCHANGER_CONFIG,
   DEFAULT_GLOBAL_KYC_SETTINGS,
   DEFAULT_MEME_LAUNCHPAD_CONFIG,
   DEFAULT_PLATFORM_CONFIG,
@@ -41,6 +42,7 @@ import {
 } from '../constants/defaults';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
 import { clearGoogleChatToken } from '../lib/googleChat';
+import { isSuperAdminRouteUrl } from '../utils/adminRoute';
 import {
   AdminActionLog,
   AdminModuleControls,
@@ -75,6 +77,8 @@ import {
   LeaderboardEntry,
   LeaderboardEntrySource,
   LeaderboardTimeframe,
+  LiveContentOverrides,
+  LiveEditableConfigField,
   LoginActivityRecord,
   MarketingCardCategory,
   MarketingCardStats,
@@ -148,6 +152,8 @@ interface KycDraft {
   phoneNumber?: string;
   phoneVerified?: boolean;
 }
+
+export const ULTRA_PRO_ACTIVATION_USD = 1000;
 
 interface PlatformContextValue {
   authUser: User | null;
@@ -287,8 +293,65 @@ interface PlatformContextValue {
     otpVerificationToken: string;
     expiresAtIso: string;
   }>;
+  setupTotp2fa: () => Promise<{
+    ok: boolean;
+    secretFormatted: string;
+    otpauthUri: string;
+    qrDataUrl: string;
+    issuer: string;
+    expiresInSeconds: number;
+  }>;
+  enableTotp2fa: (code: string) => Promise<{
+    ok: boolean;
+    enabled: boolean;
+    enrolledAtMs: number;
+    backupCodes: string[];
+    backupCodesRemaining: number;
+  }>;
+  verifyWithdrawalTotp: (params: {
+    code: string;
+    amountUsd: number;
+    network: CryptoNetwork;
+    destinationAddress: string;
+  }) => Promise<{
+    ok: boolean;
+    verified: boolean;
+    method: 'totp';
+    usedBackupCode: boolean;
+    backupCodesRemaining: number;
+    otpVerificationToken: string;
+    expiresAtIso: string;
+  }>;
+  verifyTotpAction: (
+    code: string,
+    action: string
+  ) => Promise<{
+    ok: boolean;
+    verified: boolean;
+    usedBackupCode: boolean;
+    backupCodesRemaining: number;
+  }>;
+  updateTotpPolicies: (params: {
+    code: string;
+    requireForWithdrawals: boolean;
+    requireForSensitiveChanges: boolean;
+  }) => Promise<{
+    ok: boolean;
+    requireForWithdrawals: boolean;
+    requireForSensitiveChanges: boolean;
+    backupCodesRemaining: number;
+  }>;
+  regenerateTotpBackupCodes: (code: string) => Promise<{
+    ok: boolean;
+    backupCodes: string[];
+    backupCodesRemaining: number;
+  }>;
+  disableTotp2fa: (code: string) => Promise<{ ok: boolean; enabled: boolean }>;
   activatePackage: (pkg: InvestmentPackage, fundingSource?: PackageFundingSource) => Promise<void>;
   transferIncomeToDepositWallet: (amountUsd: number) => Promise<void>;
+  activateUltraProAccount: () => Promise<void>;
+  transferDepositToTradingWallet: (amountUsd: number) => Promise<void>;
+  transferTradingWalletOut: (amountUsd: number, destination: 'deposit' | 'income') => Promise<void>;
   claimInvestmentProfit: (investment: Investment) => Promise<number>;
   withdrawInstantProfit: (params: {
     amountUsd: number;
@@ -364,6 +427,21 @@ interface PlatformContextValue {
     sub: CopyTradeSubscription
   ) => Promise<{ returnedCapitalUsd: number; claimedProfitUsd: number }>;
   // Super Admin Actions
+  globalEditMode: boolean;
+  setGlobalEditMode: (enabled: boolean) => void;
+  saveLiveOverride: (params: {
+    kind: 'text' | 'image' | 'branding';
+    key: string;
+    value: string;
+    configField?: LiveEditableConfigField;
+    brandingPatch?: {
+      companyName?: string;
+      companyTagline?: string;
+      brandLogoUrl?: string;
+    };
+  }) => Promise<void>;
+  resetLiveOverride: (kind: 'text' | 'image' | 'branding', key: string) => Promise<void>;
+  resetAllLiveOverrides: () => Promise<void>;
   updatePlatformConfig: (next: PlatformConfig) => Promise<void>;
   updatePlatformConfigSection: (
     sectionId: PlatformConfigSectionId | string,
@@ -400,9 +478,15 @@ interface PlatformContextValue {
     aiMode: string;
   }) => Promise<void>;
   revokeMentorAccess: (targetUid: string) => Promise<void>;
+  giftUserDepositWallet: (params: {
+    targetUid: string;
+    amountUsd: number;
+    note?: string;
+  }) => Promise<void>;
+  adminSetUltraProStatus: (targetUid: string, active: boolean) => Promise<void>;
   adjustUserBalance: (params: {
     targetUid: string;
-    wallet: 'usdBalance' | 'profitBalance';
+    wallet: 'usdBalance' | 'profitBalance' | 'tradingBalance';
     mode: 'credit' | 'debit';
     amountUsd: number;
     reason: string;
@@ -689,16 +773,69 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     []
   );
 
+  const [onSuperAdminRoute, setOnSuperAdminRoute] = useState<boolean>(isSuperAdminRouteUrl);
+
+  useEffect(() => {
+    const syncAdminPath = () => {
+      setOnSuperAdminRoute(isSuperAdminRouteUrl());
+    };
+    window.addEventListener('popstate', syncAdminPath);
+    window.addEventListener('hashchange', syncAdminPath);
+    return () => {
+      window.removeEventListener('popstate', syncAdminPath);
+      window.removeEventListener('hashchange', syncAdminPath);
+    };
+  }, []);
+
   const isAdminUser = Boolean(
     authUser &&
       authUser.emailVerified &&
-      ((authUser.email || '').toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() ||
-        isAdminDoc ||
-        userProfile?.role === 'admin')
+      ((authUser.email || '').toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() || isAdminDoc)
   );
 
-  // Subscribe to modular platform_config/* sections (with legacy config/platform fallback)
+  const [globalEditModeRaw, setGlobalEditModeRaw] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return sessionStorage.getItem('atx_global_edit_mode') === '1';
+  });
+
+  const globalEditMode = isAdminUser && globalEditModeRaw;
+
+  const setGlobalEditMode = useCallback(
+    (enabled: boolean) => {
+      if (!isAdminUser) {
+        setGlobalEditModeRaw(false);
+        if (typeof window !== 'undefined') sessionStorage.removeItem('atx_global_edit_mode');
+        return;
+      }
+      const nextVal = Boolean(enabled);
+      setGlobalEditModeRaw(nextVal);
+      if (typeof window !== 'undefined') {
+        if (nextVal) sessionStorage.setItem('atx_global_edit_mode', '1');
+        else sessionStorage.removeItem('atx_global_edit_mode');
+      }
+    },
+    [isAdminUser]
+  );
+
   useEffect(() => {
+    if (authReady && !isAdminUser && globalEditModeRaw) {
+      setGlobalEditModeRaw(false);
+      if (typeof window !== 'undefined') sessionStorage.removeItem('atx_global_edit_mode');
+    }
+  }, [authReady, isAdminUser, globalEditModeRaw]);
+
+  // Stable gate: wait for Firebase Auth hydration (`authReady`) before opening the
+  // initial Firestore Watch stream so CredentialChange never tears down and restarts
+  // the stream mid-handshake. Once ready, public routes stay subscribed continuously.
+  // Security rule: on /shakil, never fetch platform_config data until Firebase Auth confirms the authorized admin.
+  const allowPublicConfigSync =
+    authReady && (!onSuperAdminRoute || (Boolean(authUser?.emailVerified) && isAdminUser));
+
+  // Subscribe to modular platform_config/* sections (with legacy config/platform fallback).
+  useEffect(() => {
+    if (!allowPublicConfigSync) {
+      return;
+    }
     let legacyData: Partial<PlatformConfig> = {};
     let modularSections: Record<string, Record<string, unknown>> = {};
 
@@ -716,10 +853,48 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         Object.keys(legacyData).length > 0 || Object.keys(mergedModular).length > 0;
       if (!hasAnyData) return;
 
-      const data = {
+      const normalizeLegacyString = (val: unknown): unknown => {
+        if (typeof val === 'string') {
+          if (
+            val.trim() ===
+            'Institutional Multi-Asset Crypto Vault, AI Quantitative Execution & Solana Launchpad'
+          ) {
+            return DEFAULT_PLATFORM_CONFIG.companyTagline;
+          }
+          if (/^alphatradex$/i.test(val.trim())) {
+            return 'Alphatrdx.com';
+          }
+          if (/alphatradex/i.test(val)) {
+            return val
+              .replace(/https?:\/\/alphatradex\.pro/gi, 'https://alphatrdx.com')
+              .replace(/support@alphatradex\.pro/gi, 'support@alphatrdx.com')
+              .replace(/alphatradex\.pro/gi, 'Alphatrdx.com')
+              .replace(/alphatradexpro/gi, 'alphatrdx')
+              .replace(/ALPHATRADEX/g, 'ALPHATRDX')
+              .replace(/AlphaTradex|Alphatradex|alphatradex/gi, 'Alphatrdx.com');
+          }
+          return val;
+        }
+        if (Array.isArray(val)) {
+          return val.map(normalizeLegacyString);
+        }
+        if (val && typeof val === 'object') {
+          const proto = Object.getPrototypeOf(val);
+          if (proto === Object.prototype || proto === null) {
+            const nextObj: Record<string, unknown> = {};
+            Object.entries(val as Record<string, unknown>).forEach(([k, v]) => {
+              nextObj[k] = normalizeLegacyString(v);
+            });
+            return nextObj;
+          }
+        }
+        return val;
+      };
+
+      const data = normalizeLegacyString({
         ...legacyData,
         ...mergedModular,
-      } as Partial<PlatformConfig>;
+      }) as Partial<PlatformConfig>;
 
       const mergedWallets = {
         ...DEFAULT_PLATFORM_CONFIG.depositWallets,
@@ -859,14 +1034,64 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ? data.boosterConfig.tiers
               : DEFAULT_BOOSTER_CONFIG.tiers,
         },
-        roadmapConfig: {
-          ...DEFAULT_ROADMAP_CONFIG,
-          ...(data.roadmapConfig || {}),
-          phases:
-            Array.isArray(data.roadmapConfig?.phases) && data.roadmapConfig.phases.length > 0
-              ? data.roadmapConfig.phases
-              : DEFAULT_ROADMAP_CONFIG.phases,
+        roadmapConfig: (() => {
+          const incoming = data.roadmapConfig;
+          const incomingPhases = Array.isArray(incoming?.phases) ? incoming.phases : [];
+          const incomingTitle = String(incoming?.title || '').trim();
+          const firstPhaseTitle = String(incomingPhases[0]?.title || '').trim();
+          const isLegacyRoadmapDefault =
+            !incoming ||
+            incomingPhases.length === 0 ||
+            ((incomingTitle === '' ||
+              incomingTitle === 'Alphatrdx.com Platform Roadmap' ||
+              incomingTitle === 'AlphaTradex Platform Roadmap') &&
+              (firstPhaseTitle === '' ||
+                firstPhaseTitle.startsWith('Core Web3 Architecture')));
+
+          if (isLegacyRoadmapDefault) {
+            return {
+              ...DEFAULT_ROADMAP_CONFIG,
+              enabled: incoming?.enabled ?? DEFAULT_ROADMAP_CONFIG.enabled,
+            };
+          }
+
+          return {
+            ...DEFAULT_ROADMAP_CONFIG,
+            ...incoming,
+            phases: incomingPhases,
+          };
+        })(),
+        exchangerConfig: {
+          ...DEFAULT_EXCHANGER_CONFIG,
+          ...(data.exchangerConfig || {}),
+          assets: {
+            ...DEFAULT_EXCHANGER_CONFIG.assets,
+            ...(data.exchangerConfig?.assets || {}),
+          },
         },
+        liveOverrides: (() => {
+          const rawLo = (
+            modularSections['live_overrides']?.liveOverrides ??
+            data.liveOverrides
+          ) as Partial<LiveContentOverrides> | undefined;
+          const rawText = rawLo?.text && typeof rawLo.text === 'object' ? rawLo.text : {};
+          const rawImages = rawLo?.images && typeof rawLo.images === 'object' ? rawLo.images : {};
+          const cleanText: Record<string, string> = {};
+          Object.entries(rawText).forEach(([k, v]) => {
+            if (typeof v === 'string') cleanText[k] = v;
+          });
+          const cleanImages: Record<string, string> = {};
+          Object.entries(rawImages).forEach(([k, v]) => {
+            if (typeof v === 'string') cleanImages[k] = v;
+          });
+          return {
+            text: cleanText,
+            images: cleanImages,
+            brandLogoUrl: typeof rawLo?.brandLogoUrl === 'string' ? rawLo.brandLogoUrl : '',
+            brandSubtitle: typeof rawLo?.brandSubtitle === 'string' ? rawLo.brandSubtitle : '',
+            updatedAtIso: typeof rawLo?.updatedAtIso === 'string' ? rawLo.updatedAtIso : '',
+          };
+        })(),
       });
     };
 
@@ -900,10 +1125,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unsubModular();
       unsubLegacy();
     };
-  }, []);
+  }, [allowPublicConfigSync]);
 
   // Subscribe to public Meme Launchpad tokens (live, upcoming, graduated — excludes delisted)
   useEffect(() => {
+    if (!allowPublicConfigSync) {
+      return;
+    }
     const q = query(
       collection(db, 'memeLaunchpadTokens'),
       where('status', 'in', ['live', 'upcoming', 'graduated'])
@@ -926,11 +1154,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
     return () => unsub();
-  }, []);
+  }, [allowPublicConfigSync]);
 
   // Subscribe to Marketing Photo Card Studio aggregate analytics (generated/shared counts)
+  const signedInUid = authUser?.uid || null;
   useEffect(() => {
-    if (!authUser) {
+    if (!signedInUid) {
       setMarketingCardStats({ totalGenerated: 0, totalShared: 0 });
       return;
     }
@@ -954,7 +1183,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
     return () => unsub();
-  }, [authUser]);
+  }, [signedInUid]);
 
   const trackMarketingCardEvent = useCallback(
     async (event: 'generated' | 'shared') => {
@@ -1334,15 +1563,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [ensureUserProvisioned]);
 
   // Attach user-scoped Firestore listeners when authenticated & verified
+  const verifiedAuthUid = authUser?.emailVerified ? authUser.uid : null;
   useEffect(() => {
-    if (!authUser || !authUser.emailVerified) {
+    if (!verifiedAuthUid) {
       setUserProfile(null);
       setProfileLoading(false);
       return;
     }
 
     setProfileLoading(true);
-    const uid = authUser.uid;
+    const uid = verifiedAuthUid;
 
     const unsubUser = onSnapshot(
       doc(db, 'users', uid),
@@ -1398,14 +1628,22 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setP2pTransfers(merged);
     };
 
-    const unsubP2PSent = onSnapshot(
-      query(collection(db, 'p2pTransfers'), where('senderUid', '==', uid)),
-      (snap) => {
-        sentList = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<P2PTransfer, 'id'>) }));
-        mergeP2P();
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'p2pTransfers')
-    );
+    // Stagger secondary user listeners slightly so the initial Watch stream handshake
+    // completes promptly for core balance/profile docs instead of registering 26+ targets at once.
+    let secondaryCancelled = false;
+    const secondaryUnsubs: Array<() => void> = [];
+    const secondaryTimer = setTimeout(() => {
+      if (secondaryCancelled) return;
+      secondaryUnsubs.push(
+        onSnapshot(
+          query(collection(db, 'p2pTransfers'), where('senderUid', '==', uid)),
+          (snap) => {
+            sentList = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<P2PTransfer, 'id'>) }));
+            mergeP2P();
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'p2pTransfers')
+        )
+      );
 
     const unsubP2PRecv = onSnapshot(
       query(collection(db, 'p2pTransfers'), where('receiverUid', '==', uid)),
@@ -1653,35 +1891,41 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       (err) => handleFirestoreError(err, OperationType.LIST, 'boosterNodes')
     );
 
+      secondaryUnsubs.push(
+        unsubP2PRecv,
+        unsubWalletTransfers,
+        unsubMlm,
+        unsubMeme,
+        unsubCoinStakes,
+        unsubCoinTap,
+        unsubRefs,
+        unsubPaymentMethods,
+        unsubForexTrades,
+        unsubCopySubs,
+        unsubSupportThread,
+        unsubSupportMessages,
+        unsubSupportTickets,
+        unsubNotifications,
+        unsubWhitelisted,
+        unsubLogins,
+        unsubMissions,
+        unsubPriceAlerts,
+        unsubPromoRedemptions,
+        unsubLaunchpadTrades,
+        unsubBoosterNodes
+      );
+    }, 300);
+
     return () => {
+      secondaryCancelled = true;
+      clearTimeout(secondaryTimer);
       unsubUser();
       unsubInv();
       unsubDep();
       unsubWith();
-      unsubP2PSent();
-      unsubP2PRecv();
-      unsubWalletTransfers();
-      unsubMlm();
-      unsubMeme();
-      unsubCoinStakes();
-      unsubCoinTap();
-      unsubRefs();
-      unsubPaymentMethods();
-      unsubForexTrades();
-      unsubCopySubs();
-      unsubSupportThread();
-      unsubSupportMessages();
-      unsubSupportTickets();
-      unsubNotifications();
-      unsubWhitelisted();
-      unsubLogins();
-      unsubMissions();
-      unsubPriceAlerts();
-      unsubPromoRedemptions();
-      unsubLaunchpadTrades();
-      unsubBoosterNodes();
+      secondaryUnsubs.forEach((unsub) => unsub());
     };
-  }, [authUser, authSyncTick]);
+  }, [verifiedAuthUid, authSyncTick]);
 
   // Record login & device fingerprint once per browser session and alert on unrecognized devices
   useEffect(() => {
@@ -2409,6 +2653,92 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   };
 
+  const callAuthedTotpApi = async <T,>(
+    endpoint: string,
+    payload: Record<string, unknown> = {}
+  ): Promise<T> => {
+    if (!authUser) throw new Error('Authentication required.');
+    const idToken = await authUser.getIdToken(true);
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json().catch(() => ({}))) as T & { ok?: boolean; error?: string };
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Authenticator 2FA request failed.');
+    }
+    return data;
+  };
+
+  const setupTotp2fa = async () =>
+    callAuthedTotpApi<{
+      ok: boolean;
+      secretFormatted: string;
+      otpauthUri: string;
+      qrDataUrl: string;
+      issuer: string;
+      expiresInSeconds: number;
+    }>('/api/security/totp/setup');
+
+  const enableTotp2fa = async (code: string) =>
+    callAuthedTotpApi<{
+      ok: boolean;
+      enabled: boolean;
+      enrolledAtMs: number;
+      backupCodes: string[];
+      backupCodesRemaining: number;
+    }>('/api/security/totp/enable', { code });
+
+  const verifyWithdrawalTotp = async (params: {
+    code: string;
+    amountUsd: number;
+    network: CryptoNetwork;
+    destinationAddress: string;
+  }) =>
+    callAuthedTotpApi<{
+      ok: boolean;
+      verified: boolean;
+      method: 'totp';
+      usedBackupCode: boolean;
+      backupCodesRemaining: number;
+      otpVerificationToken: string;
+      expiresAtIso: string;
+    }>('/api/security/totp/verify-withdrawal', params);
+
+  const verifyTotpAction = async (code: string, action: string) =>
+    callAuthedTotpApi<{
+      ok: boolean;
+      verified: boolean;
+      usedBackupCode: boolean;
+      backupCodesRemaining: number;
+    }>('/api/security/totp/verify-action', { code, action });
+
+  const updateTotpPolicies = async (params: {
+    code: string;
+    requireForWithdrawals: boolean;
+    requireForSensitiveChanges: boolean;
+  }) =>
+    callAuthedTotpApi<{
+      ok: boolean;
+      requireForWithdrawals: boolean;
+      requireForSensitiveChanges: boolean;
+      backupCodesRemaining: number;
+    }>('/api/security/totp/policies', params);
+
+  const regenerateTotpBackupCodes = async (code: string) =>
+    callAuthedTotpApi<{
+      ok: boolean;
+      backupCodes: string[];
+      backupCodesRemaining: number;
+    }>('/api/security/totp/regenerate-backup-codes', { code });
+
+  const disableTotp2fa = async (code: string) =>
+    callAuthedTotpApi<{ ok: boolean; enabled: boolean }>('/api/security/totp/disable', { code });
+
   const addUserPaymentMethod = async (params: {
     label: string;
     methodId: string;
@@ -2721,6 +3051,190 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           toWallet: 'Deposit Wallet',
           amountUsd: amount,
           note: 'Internal wallet transfer for package funding',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+        });
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${authUser.uid}`);
+    }
+  };
+
+  const activateUltraProAccount = async () => {
+    if (!authUser || !userProfile) throw new Error('Authentication required.');
+    if (userProfile.suspended) {
+      throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact compliance support.'}`);
+    }
+    if (userProfile.ultraProAccountActive) {
+      throw new Error('Your Ultra Pro Trading Account is already active.');
+    }
+    if (userProfile.usdBalance < ULTRA_PRO_ACTIVATION_USD) {
+      throw new Error(
+        `Opening an Ultra Pro Account requires $${ULTRA_PRO_ACTIVATION_USD.toLocaleString()} in your Deposit Wallet. Current balance: $${userProfile.usdBalance.toFixed(2)}.`
+      );
+    }
+
+    const wtId = makeId('upro');
+    const nowMs = Date.now();
+    try {
+      await runTransaction(db, async (tx) => {
+        const userRef = doc(db, 'users', authUser.uid);
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) throw new Error('Profile missing.');
+        const cur = userSnap.data() as UserProfile;
+        if (cur.ultraProAccountActive) {
+          throw new Error('Your Ultra Pro Trading Account is already active.');
+        }
+        if (cur.usdBalance < ULTRA_PRO_ACTIVATION_USD) {
+          throw new Error(
+            `Insufficient Deposit Wallet balance. Need $${ULTRA_PRO_ACTIVATION_USD.toLocaleString()} to open an Ultra Pro Account.`
+          );
+        }
+
+        tx.update(userRef, {
+          usdBalance: Number((cur.usdBalance - ULTRA_PRO_ACTIVATION_USD).toFixed(2)),
+          tradingBalance: Number((cur.tradingBalance || 0).toFixed(2)),
+          ultraProAccountActive: true,
+          ultraProActivatedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.set(doc(db, 'walletTransfers', wtId), {
+          uid: authUser.uid,
+          userName: (cur.fullName || userProfile.fullName || 'Vault Client').slice(0, 120),
+          direction: 'ultra_pro_activation',
+          fromWallet: 'Deposit Wallet',
+          toWallet: 'Ultra Pro Account',
+          amountUsd: ULTRA_PRO_ACTIVATION_USD,
+          note: 'Ultra Pro Trading Account activation ($1,000)',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+        });
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${authUser.uid}`);
+    }
+  };
+
+  const transferDepositToTradingWallet = async (amountUsd: number) => {
+    if (!authUser || !userProfile) throw new Error('Authentication required.');
+    if (userProfile.suspended) {
+      throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact compliance support.'}`);
+    }
+    if (!userProfile.ultraProAccountActive) {
+      throw new Error(
+        `Open an Ultra Pro Account ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()}) first to unlock Direct Deposit-to-Trading Wallet transfers.`
+      );
+    }
+    const amount = Number(Number(amountUsd).toFixed(2));
+    if (!Number.isFinite(amount) || amount < 1) {
+      throw new Error('Minimum transfer to Trading Wallet is $1.00 USD.');
+    }
+    if (userProfile.usdBalance < amount) {
+      throw new Error(
+        `Insufficient Deposit Wallet balance. Available: $${userProfile.usdBalance.toFixed(2)}.`
+      );
+    }
+
+    const wtId = makeId('wtx');
+    try {
+      await runTransaction(db, async (tx) => {
+        const userRef = doc(db, 'users', authUser.uid);
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) throw new Error('Profile missing.');
+        const cur = userSnap.data() as UserProfile;
+        if (!cur.ultraProAccountActive) {
+          throw new Error('Ultra Pro Account required before transferring to Trading Wallet.');
+        }
+        if (cur.usdBalance < amount) {
+          throw new Error('Insufficient Deposit Wallet balance.');
+        }
+
+        tx.update(userRef, {
+          usdBalance: Number((cur.usdBalance - amount).toFixed(2)),
+          tradingBalance: Number(((cur.tradingBalance || 0) + amount).toFixed(2)),
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.set(doc(db, 'walletTransfers', wtId), {
+          uid: authUser.uid,
+          userName: (cur.fullName || userProfile.fullName || 'Vault Client').slice(0, 120),
+          direction: 'deposit_to_trading',
+          fromWallet: 'Deposit Wallet',
+          toWallet: 'Trading Wallet',
+          amountUsd: amount,
+          note: 'Direct Deposit Wallet transfer to Ultra Pro Trading Wallet',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+        });
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${authUser.uid}`);
+    }
+  };
+
+  const transferTradingWalletOut = async (
+    amountUsd: number,
+    destination: 'deposit' | 'income'
+  ) => {
+    if (!authUser || !userProfile) throw new Error('Authentication required.');
+    if (userProfile.suspended) {
+      throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact compliance support.'}`);
+    }
+    if (!userProfile.ultraProAccountActive) {
+      throw new Error('Ultra Pro Account required to transfer from Trading Wallet.');
+    }
+    const amount = Number(Number(amountUsd).toFixed(2));
+    if (!Number.isFinite(amount) || amount < 1) {
+      throw new Error('Minimum transfer from Trading Wallet is $1.00 USD.');
+    }
+    const availableTrading = Number(userProfile.tradingBalance || 0);
+    if (availableTrading < amount) {
+      throw new Error(
+        `Insufficient Trading Wallet balance. Available: $${availableTrading.toFixed(2)}.`
+      );
+    }
+
+    const wtId = makeId('wtx');
+    const isToDeposit = destination === 'deposit';
+    try {
+      await runTransaction(db, async (tx) => {
+        const userRef = doc(db, 'users', authUser.uid);
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) throw new Error('Profile missing.');
+        const cur = userSnap.data() as UserProfile;
+        if (!cur.ultraProAccountActive) {
+          throw new Error('Ultra Pro Account required.');
+        }
+        const curTrading = Number(cur.tradingBalance || 0);
+        if (curTrading < amount) {
+          throw new Error('Insufficient Trading Wallet balance.');
+        }
+
+        if (isToDeposit) {
+          tx.update(userRef, {
+            tradingBalance: Number((curTrading - amount).toFixed(2)),
+            usdBalance: Number((cur.usdBalance + amount).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(userRef, {
+            tradingBalance: Number((curTrading - amount).toFixed(2)),
+            profitBalance: Number((cur.profitBalance + amount).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(doc(db, 'walletTransfers', wtId), {
+          uid: authUser.uid,
+          userName: (cur.fullName || userProfile.fullName || 'Vault Client').slice(0, 120),
+          direction: isToDeposit ? 'trading_to_deposit' : 'trading_to_income',
+          fromWallet: 'Trading Wallet',
+          toWallet: isToDeposit ? 'Deposit Wallet' : 'Income Wallet',
+          amountUsd: amount,
+          note: isToDeposit
+            ? 'Trading Wallet transfer back to Deposit Wallet'
+            : 'Trading Wallet profit transfer to Income Wallet',
           status: 'approved',
           createdAt: serverTimestamp(),
         });
@@ -3351,10 +3865,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       throw new Error(`${params.tier.name} account tier is currently disabled.`);
     }
 
-    const hasPurchasedPackage = investments.length > 0 || (userProfile.totalInvested || 0) > 0;
-    if (!hasPurchasedPackage) {
+    if (!userProfile.ultraProAccountActive) {
       throw new Error(
-        'Purchase an AI Trading package from your Deposit Wallet first. Forex trading is unlocked strictly with Income Wallet profits earned after buying a package (Direct Deposit Trade is Upcoming).'
+        `Trading is exclusively unlocked for Ultra Pro Account holders ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()} activation from Deposit Wallet). Activate Ultra Pro and transfer funds from your Deposit Wallet to your Trading Wallet to trade.`
       );
     }
 
@@ -3366,6 +3879,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const marginUsd = Number(Number(params.marginUsd).toFixed(2));
     const commissionUsd = Number(Math.max(0, Number(params.commissionUsd) || 0).toFixed(2));
     const totalOutlayUsd = Number((marginUsd + commissionUsd).toFixed(2));
+    const currentTradingBalance = Number(userProfile.tradingBalance || 0);
 
     if (!Number.isFinite(lots) || lots < 0.01 || lots > 100) {
       throw new Error('Lot size must be between 0.01 and 100 lots.');
@@ -3376,16 +3890,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!Number.isFinite(entryPrice) || entryPrice <= 0 || marginUsd <= 0) {
       throw new Error('Live quote unavailable. Wait a moment for price sync.');
     }
-    if (userProfile.profitBalance < params.tier.minDepositUsd) {
+    if (currentTradingBalance < params.tier.minDepositUsd) {
       throw new Error(
-        `${params.tier.name} account requires at least $${params.tier.minDepositUsd.toFixed(2)} in your Income Wallet. Direct Deposit trading is Upcoming.`
+        `${params.tier.name} account requires at least $${params.tier.minDepositUsd.toFixed(2)} in your Trading Wallet. Transfer funds from your Deposit Wallet to your Trading Wallet.`
       );
     }
-    if (userProfile.profitBalance < totalOutlayUsd) {
+    if (currentTradingBalance < totalOutlayUsd) {
       throw new Error(
-        `Insufficient Income Wallet balance. Need $${totalOutlayUsd.toFixed(2)} (Margin $${marginUsd.toFixed(
+        `Insufficient Trading Wallet balance. Need $${totalOutlayUsd.toFixed(2)} (Margin $${marginUsd.toFixed(
           2
-        )} + Fee $${commissionUsd.toFixed(2)}). Direct Deposit trading is Upcoming.`
+        )} + Fee $${commissionUsd.toFixed(2)}). Transfer from Deposit Wallet to Trading Wallet.`
       );
     }
 
@@ -3399,22 +3913,23 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!userSnap.exists()) throw new Error('User vault profile missing.');
         const cur = userSnap.data() as UserProfile;
 
-        if (investments.length === 0 && (cur.totalInvested || 0) <= 0) {
+        if (!cur.ultraProAccountActive) {
           throw new Error(
-            'Purchase a package from your Deposit Wallet first to trade Forex with your Income Wallet.'
+            `Open an Ultra Pro Account ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()}) first to unlock Live Trading.`
           );
         }
-        if (cur.profitBalance < params.tier.minDepositUsd) {
+        const curTrading = Number(cur.tradingBalance || 0);
+        if (curTrading < params.tier.minDepositUsd) {
           throw new Error(
-            `${params.tier.name} requires $${params.tier.minDepositUsd.toFixed(2)} minimum Income Wallet balance.`
+            `${params.tier.name} requires $${params.tier.minDepositUsd.toFixed(2)} minimum Trading Wallet balance.`
           );
         }
-        if (cur.profitBalance < totalOutlayUsd) {
-          throw new Error('Insufficient Income Wallet balance for margin + commission.');
+        if (curTrading < totalOutlayUsd) {
+          throw new Error('Insufficient Trading Wallet balance for margin + commission.');
         }
 
         tx.update(userRef, {
-          profitBalance: Number((cur.profitBalance - totalOutlayUsd).toFixed(2)),
+          tradingBalance: Number((curTrading - totalOutlayUsd).toFixed(2)),
           updatedAt: serverTimestamp(),
         });
 
@@ -3480,7 +3995,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ? curTrade.marginUsd
             : Math.max(0, Number((curTrade.marginUsd + boundedPnl).toFixed(2)));
         const addedProfitUsd = boundedPnl > 0 ? boundedPnl : 0;
-        const creditToIncomeWalletUsd = Number((returnedMarginUsd + addedProfitUsd).toFixed(2));
+        const creditToTradingWalletUsd = Number((returnedMarginUsd + addedProfitUsd).toFixed(2));
 
         tx.update(tradeRef, {
           closePrice: safeClosePrice,
@@ -3490,10 +4005,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: serverTimestamp(),
         });
 
-        tx.update(userRef, {
-          profitBalance: Number((curUser.profitBalance + creditToIncomeWalletUsd).toFixed(2)),
-          updatedAt: serverTimestamp(),
-        });
+        if (curUser.ultraProAccountActive) {
+          tx.update(userRef, {
+            tradingBalance: Number(((curUser.tradingBalance || 0) + creditToTradingWalletUsd).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(userRef, {
+            profitBalance: Number((curUser.profitBalance + creditToTradingWalletUsd).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `forexTrades/${trade.id}`);
@@ -3524,27 +4046,27 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       throw new Error(`${params.trader.name} is not accepting new copiers right now.`);
     }
 
-    const hasPurchasedPackage = investments.length > 0 || (userProfile.totalInvested || 0) > 0;
-    if (!hasPurchasedPackage) {
+    if (!userProfile.ultraProAccountActive) {
       throw new Error(
-        'Purchase an AI Trading package from your Deposit Wallet first. Copy Trading allocates strictly from Income Wallet profits (Direct Deposit Trade is Upcoming).'
+        `Copy Trading is exclusively unlocked for Ultra Pro Account holders ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()} activation from Deposit Wallet). Activate Ultra Pro and fund your Trading Wallet first.`
       );
     }
 
     const allocatedUsd = Number(Number(params.allocatedUsd).toFixed(2));
     const riskMultiplier = Math.max(0.25, Math.min(5, Number(params.riskMultiplier) || 1));
     const stopLossPercent = Math.max(5, Math.min(95, Number(params.stopLossPercent) || 25));
+    const currentTradingBalance = Number(userProfile.tradingBalance || 0);
 
     if (!Number.isFinite(allocatedUsd) || allocatedUsd < params.trader.minCopyUsd) {
       throw new Error(
         `Minimum copy allocation for ${params.trader.name} is $${params.trader.minCopyUsd.toFixed(2)}.`
       );
     }
-    if (userProfile.profitBalance < allocatedUsd) {
+    if (currentTradingBalance < allocatedUsd) {
       throw new Error(
-        `Insufficient Income Wallet balance. Need $${(allocatedUsd - userProfile.profitBalance).toFixed(
+        `Insufficient Trading Wallet balance. Need $${(allocatedUsd - currentTradingBalance).toFixed(
           2
-        )} more in earned Income Wallet balance.`
+        )} more in your Trading Wallet (transfer directly from Deposit Wallet).`
       );
     }
 
@@ -3558,15 +4080,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists()) throw new Error('Profile missing.');
         const cur = userSnap.data() as UserProfile;
-        if (investments.length === 0 && (cur.totalInvested || 0) <= 0) {
-          throw new Error('Purchase a package from your Deposit Wallet first before Copy Trading.');
+        if (!cur.ultraProAccountActive) {
+          throw new Error(
+            `Open an Ultra Pro Account ($${ULTRA_PRO_ACTIVATION_USD.toLocaleString()}) first before Copy Trading.`
+          );
         }
-        if (cur.profitBalance < allocatedUsd) {
-          throw new Error('Insufficient Income Wallet balance.');
+        const curTrading = Number(cur.tradingBalance || 0);
+        if (curTrading < allocatedUsd) {
+          throw new Error('Insufficient Trading Wallet balance.');
         }
 
         tx.update(userRef, {
-          profitBalance: Number((cur.profitBalance - allocatedUsd).toFixed(2)),
+          tradingBalance: Number((curTrading - allocatedUsd).toFixed(2)),
           updatedAt: serverTimestamp(),
         });
 
@@ -3637,10 +4162,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: serverTimestamp(),
         });
 
-        tx.update(userRef, {
-          profitBalance: Number((curUser.profitBalance + safeClaim).toFixed(2)),
-          updatedAt: serverTimestamp(),
-        });
+        if (curUser.ultraProAccountActive) {
+          tx.update(userRef, {
+            tradingBalance: Number(((curUser.tradingBalance || 0) + safeClaim).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(userRef, {
+            profitBalance: Number((curUser.profitBalance + safeClaim).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
       return pendingNetUsd;
     } catch (err) {
@@ -3679,10 +4211,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: serverTimestamp(),
         });
 
-        tx.update(userRef, {
-          profitBalance: Number((curUser.profitBalance + curSub.allocatedUsd + addProfit).toFixed(2)),
-          updatedAt: serverTimestamp(),
-        });
+        if (curUser.ultraProAccountActive) {
+          tx.update(userRef, {
+            tradingBalance: Number(((curUser.tradingBalance || 0) + curSub.allocatedUsd + addProfit).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(userRef, {
+            profitBalance: Number((curUser.profitBalance + curSub.allocatedUsd + addProfit).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        }
       });
 
       return { returnedCapitalUsd: sub.allocatedUsd, claimedProfitUsd: finalClaimed };
@@ -3692,18 +4231,21 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // =========================================================================
-  // Super Admin Actions (Invoked strictly inside /admin)
+  // Super Admin Actions (Invoked strictly inside /shakil)
   // =========================================================================
 
   const updatePlatformConfig = async (next: PlatformConfig) => {
+    if (!authUser || !authUser.emailVerified || !isAdminUser) {
+      throw new Error('Super Admin authorization required.');
+    }
     const rawAnn = next.dashboardAnnouncement || DEFAULT_PLATFORM_CONFIG.dashboardAnnouncement;
     const safeAnnouncement = {
       enabled: Boolean(rawAnn.enabled),
       tone: (['info', 'warning', 'urgent', 'success'].includes(rawAnn.tone)
         ? rawAnn.tone
         : 'info') as PlatformConfig['dashboardAnnouncement']['tone'],
-      title: String(rawAnn.title || '').trim().slice(0, 120),
-      message: String(rawAnn.message || '').trim().slice(0, 500),
+      title: String(rawAnn.title || '').trim().slice(0, 240),
+      message: String(rawAnn.message || '').trim().slice(0, 2500),
       updatedBy: String(rawAnn.updatedBy || authUser?.email || 'Super Admin').trim().slice(0, 120),
     };
 
@@ -3732,16 +4274,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ? next.packages
       : DEFAULT_PLATFORM_CONFIG.packages
     )
-      .slice(0, 25)
+      .slice(0, 200)
       .map((p, idx) => ({
         id: sanitizeRuleId(p.id || `pkg_${idx + 1}`, `pkg_${idx + 1}`),
-        name: String(p.name || `Tier ${idx + 1}`).trim().slice(0, 80),
+        name: String(p.name || `Tier ${idx + 1}`).trim().slice(0, 120),
         capital: Math.max(1, Number(p.capital) || 100),
         dailyPercent: Math.max(0.1, Math.min(50, Number(p.dailyPercent) || 1)),
-        aiMode: String(p.aiMode || 'AI Execution Engine').trim().slice(0, 100),
+        aiMode: String(p.aiMode || 'AI Execution Engine').trim().slice(0, 140),
         profitDays: Math.max(1, Math.round(Number(p.profitDays) || 200)),
         capitalLockDays: Math.max(0, Math.round(Number(p.capitalLockDays) || 200)),
-        description: String(p.description || '').trim().slice(0, 300),
+        description: String(p.description || '').trim().slice(0, 1000),
       }));
 
     const safePaymentMethods: PaymentMethodConfig[] = (
@@ -3749,29 +4291,29 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? next.paymentMethods
         : DEFAULT_PLATFORM_CONFIG.paymentMethods
     )
-      .slice(0, 25)
+      .slice(0, 200)
       .map((pm, idx) => ({
         ...pm,
         id: sanitizeRuleId(pm.id || `PM_${idx + 1}`, `PM_${idx + 1}`),
-        name: String(pm.name || `Channel ${idx + 1}`).trim().slice(0, 80),
-        receivingAccount: String(pm.receivingAccount || '').trim().slice(0, 160),
-        withdrawAddress: String(pm.withdrawAddress ?? pm.receivingAccount ?? '').trim().slice(0, 160),
-        instructions: String(pm.instructions || '').trim().slice(0, 300),
+        name: String(pm.name || `Channel ${idx + 1}`).trim().slice(0, 120),
+        receivingAccount: String(pm.receivingAccount || '').trim().slice(0, 240),
+        withdrawAddress: String(pm.withdrawAddress ?? pm.receivingAccount ?? '').trim().slice(0, 240),
+        instructions: String(pm.instructions || '').trim().slice(0, 1000),
         minDepositUsd: Math.max(1, Number(pm.minDepositUsd) || 10),
         minWithdrawalUsd: Math.max(1, Number(pm.minWithdrawalUsd) || 10),
       }));
 
     const safeBannerAds: BannerAdConfig[] = (Array.isArray(next.bannerAds) ? next.bannerAds : [])
-      .slice(0, 15)
+      .slice(0, 100)
       .map((ad, idx) => ({
         id: sanitizeRuleId(ad.id || `ad_${idx + 1}`, `ad_${idx + 1}`),
         enabled: Boolean(ad.enabled),
-        title: String(ad.title || '').trim().slice(0, 120),
-        subtitle: String(ad.subtitle || '').trim().slice(0, 300),
-        badgeText: String(ad.badgeText || '').trim().slice(0, 40),
-        ctaText: String(ad.ctaText || 'Learn More').trim().slice(0, 40),
-        ctaUrl: String(ad.ctaUrl || '#coin-mining-desk').trim().slice(0, 300),
-        imageUrl: String(ad.imageUrl || '').trim().slice(0, 500),
+        title: String(ad.title || '').trim().slice(0, 200),
+        subtitle: String(ad.subtitle || '').trim().slice(0, 1000),
+        badgeText: String(ad.badgeText || '').trim().slice(0, 60),
+        ctaText: String(ad.ctaText || 'Learn More').trim().slice(0, 60),
+        ctaUrl: String(ad.ctaUrl || '#coin-mining-desk').trim().slice(0, 500),
+        imageUrl: String(ad.imageUrl || '').trim().slice(0, 1000),
         placement: ad.placement === 'all_pages' ? 'all_pages' : 'coin_page',
         theme: (['gold', 'emerald', 'sky', 'crimson'].includes(ad.theme)
           ? ad.theme
@@ -3782,18 +4324,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ? next.coinMiningPlans
       : []
     )
-      .slice(0, 20)
+      .slice(0, 100)
       .map((plan, idx) => {
         const minUsd = Math.max(1, Number(plan.minUsd) || 25);
         const maxUsd = Math.max(minUsd, Number(plan.maxUsd) || minUsd * 10);
         return {
           id: sanitizeRuleId(plan.id || `rig_${idx + 1}`, `rig_${idx + 1}`),
-          name: String(plan.name || `Mining Rig ${idx + 1}`).trim().slice(0, 80),
+          name: String(plan.name || `Mining Rig ${idx + 1}`).trim().slice(0, 120),
           minUsd,
           maxUsd,
           dailyInterestPercent: Math.max(0.1, Math.min(50, Number(plan.dailyInterestPercent) || 1.5)),
           durationDays: Math.max(1, Math.min(1000, Math.round(Number(plan.durationDays) || 30))),
-          hashRateLabel: String(plan.hashRateLabel || '100 TH/s').trim().slice(0, 40),
+          hashRateLabel: String(plan.hashRateLabel || '100 TH/s').trim().slice(0, 60),
           coinBonusPerUsd: Math.max(0, Number(plan.coinBonusPerUsd) || 0),
           enabled: Boolean(plan.enabled),
         };
@@ -3812,7 +4354,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const rawToken = next.pumpFunToken || DEFAULT_PLATFORM_CONFIG.pumpFunToken;
     const safePumpFunToken = {
-      name: String(rawToken.name || 'Alphatradex').trim().slice(0, 80) || 'Alphatradex',
+      name: String(rawToken.name || 'Alphatrdx.com').trim().slice(0, 80) || 'Alphatrdx.com',
       ticker: String(rawToken.ticker || 'ATX').trim().slice(0, 20) || 'ATX',
       mintAddress: String(rawToken.mintAddress || DEFAULT_PLATFORM_CONFIG.pumpFunToken.mintAddress)
         .trim()
@@ -3840,28 +4382,28 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? rawFx.accountTiers
         : defaultFx.accountTiers
     )
-      .slice(0, 6)
+      .slice(0, 50)
       .map((tier, idx) => ({
         id: validTierIds.includes(tier.id) ? tier.id : validTierIds[idx % 3],
-        name: String(tier.name || `Tier ${idx + 1}`).trim().slice(0, 40) || `Tier ${idx + 1}`,
-        tagline: String(tier.tagline || '').trim().slice(0, 160),
+        name: String(tier.name || `Tier ${idx + 1}`).trim().slice(0, 80) || `Tier ${idx + 1}`,
+        tagline: String(tier.tagline || '').trim().slice(0, 300),
         commissionPerLot: Math.max(0, Math.min(100, Number(tier.commissionPerLot) || 0)),
         spreadMultiplier: Math.max(0.05, Math.min(5, Number(tier.spreadMultiplier) || 1)),
         minDepositUsd: Math.max(1, Number(tier.minDepositUsd) || 10),
         maxLeverage: Math.max(10, Math.min(2000, Math.round(Number(tier.maxLeverage) || 500))),
-        executionType: String(tier.executionType || 'Market Execution').trim().slice(0, 60),
+        executionType: String(tier.executionType || 'Market Execution').trim().slice(0, 80),
         enabled: Boolean(tier.enabled),
       }));
 
     const safeCopyTraders: CopyTraderProfile[] = (
       Array.isArray(rawFx.copyTraders) ? rawFx.copyTraders : []
     )
-      .slice(0, 20)
+      .slice(0, 150)
       .map((ct, idx) => ({
         id: sanitizeRuleId(ct.id || `trader_${idx + 1}`, `trader_${idx + 1}`).slice(0, 64),
-        name: String(ct.name || `Master Trader ${idx + 1}`).trim().slice(0, 80),
-        handle: String(ct.handle || `@MASTER${idx + 1}`).trim().slice(0, 32),
-        strategy: String(ct.strategy || '').trim().slice(0, 300),
+        name: String(ct.name || `Master Trader ${idx + 1}`).trim().slice(0, 120),
+        handle: String(ct.handle || `@MASTER${idx + 1}`).trim().slice(0, 40),
+        strategy: String(ct.strategy || '').trim().slice(0, 1000),
         pairs: String(ct.pairs || 'EUR/USD · XAU/USD').trim().slice(0, 80),
         riskLevel: (['Low', 'Moderate', 'Dynamic'].includes(ct.riskLevel)
           ? ct.riskLevel
@@ -3910,7 +4452,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       bodyTemplate:
         String(rawAuto.bodyTemplate || DEFAULT_SUPPORT_AUTO_RESPONDER.bodyTemplate)
           .trim()
-          .slice(0, 2000) || DEFAULT_SUPPORT_AUTO_RESPONDER.bodyTemplate,
+          .slice(0, 5000) || DEFAULT_SUPPORT_AUTO_RESPONDER.bodyTemplate,
       slaUrgent:
         String(rawAuto.slaUrgent || DEFAULT_SUPPORT_AUTO_RESPONDER.slaUrgent)
           .trim()
@@ -3980,7 +4522,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const safeMarketingTemplates: MarketingCardTemplateConfig[] = (
       Array.isArray(rawMc.templates) ? rawMc.templates : defaultMc.templates
     )
-      .slice(0, 20)
+      .slice(0, 100)
       .map((tpl, idx) => {
         const cleanTpl: MarketingCardTemplateConfig = {
           id: sanitizeRuleId(tpl.id || `tpl_${idx + 1}`, `tpl_${idx + 1}`),
@@ -4045,7 +4587,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const safeHiwSteps: HowItWorksStepConfig[] = (
       Array.isArray(rawHiw.steps) && rawHiw.steps.length > 0 ? rawHiw.steps : defaultHiw.steps
     )
-      .slice(0, 8)
+      .slice(0, 50)
       .map((step, idx) => {
         const fb = defaultHiw.steps[idx] || defaultHiw.steps[0];
         const ctaTarget =
@@ -4054,15 +4596,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : fb.ctaTarget;
         return {
           id: sanitizeRuleId(step.id || `step_${idx + 1}`, `step_${idx + 1}`),
-          stepNumber: Math.max(1, Math.min(20, Math.round(Number(step.stepNumber) || idx + 1))),
+          stepNumber: Math.max(1, Math.min(100, Math.round(Number(step.stepNumber) || idx + 1))),
           enabled: step.enabled !== false,
-          title: sanitizeLoc(step.title, fb.title, 120),
-          description: sanitizeLoc(step.description, fb.description, 480),
+          title: sanitizeLoc(step.title, fb.title, 200),
+          description: sanitizeLoc(step.description, fb.description, 1200),
           highlights: (Array.isArray(step.highlights) ? step.highlights : fb.highlights)
-            .slice(0, 6)
-            .map((h) => String(h || '').trim().slice(0, 140))
+            .slice(0, 30)
+            .map((h) => String(h || '').trim().slice(0, 240))
             .filter(Boolean),
-          ctaLabel: String(step.ctaLabel || fb.ctaLabel).trim().slice(0, 48),
+          ctaLabel: String(step.ctaLabel || fb.ctaLabel).trim().slice(0, 64),
           ctaTarget,
         };
       });
@@ -4070,25 +4612,25 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const safeHiwVideos: MotionVideoCardConfig[] = (
       Array.isArray(rawHiw.videos) && rawHiw.videos.length > 0 ? rawHiw.videos : defaultHiw.videos
     )
-      .slice(0, 10)
+      .slice(0, 50)
       .map((vid, idx) => {
         const fb = defaultHiw.videos[idx] || defaultHiw.videos[0];
-        const rawUrl = String(vid.customVideoUrl || '').trim().slice(0, 500);
+        const rawUrl = String(vid.customVideoUrl || '').trim().slice(0, 1000);
         const safeVideoUrl =
           rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
         const safeScenes: MotionSceneBeat[] = (
           Array.isArray(vid.scenes) && vid.scenes.length > 0 ? vid.scenes : fb.scenes
         )
-          .slice(0, 6)
+          .slice(0, 30)
           .map((sc, sIdx) => {
             const sFb = fb.scenes[sIdx] || fb.scenes[0];
             return {
-              title: String(sc.title || sFb.title).trim().slice(0, 80),
-              headline: String(sc.headline || sFb.headline).trim().slice(0, 120),
-              caption: String(sc.caption || sFb.caption).trim().slice(0, 260),
-              metricLabel: String(sc.metricLabel || sFb.metricLabel).trim().slice(0, 48),
-              metricValue: String(sc.metricValue || sFb.metricValue).trim().slice(0, 48),
-              durationSec: Math.max(2, Math.min(12, Number(sc.durationSec) || 4.5)),
+              title: String(sc.title || sFb.title).trim().slice(0, 120),
+              headline: String(sc.headline || sFb.headline).trim().slice(0, 200),
+              caption: String(sc.caption || sFb.caption).trim().slice(0, 500),
+              metricLabel: String(sc.metricLabel || sFb.metricLabel).trim().slice(0, 64),
+              metricValue: String(sc.metricValue || sFb.metricValue).trim().slice(0, 64),
+              durationSec: Math.max(2, Math.min(20, Number(sc.durationSec) || 4.5)),
               accent: allowedAccents.includes(sc.accent) ? sc.accent : sFb.accent,
               visualType: allowedPresets.includes(sc.visualType)
                 ? sc.visualType
@@ -4097,12 +4639,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         const cleanVid: MotionVideoCardConfig = {
           id: sanitizeRuleId(vid.id || `video_${idx + 1}`, `video_${idx + 1}`),
-          stepNumber: Math.max(1, Math.min(20, Math.round(Number(vid.stepNumber) || idx + 1))),
+          stepNumber: Math.max(1, Math.min(100, Math.round(Number(vid.stepNumber) || idx + 1))),
           enabled: vid.enabled !== false,
-          title: sanitizeLoc(vid.title, fb.title, 120),
-          subtitle: sanitizeLoc(vid.subtitle, fb.subtitle, 220),
-          caption: sanitizeLoc(vid.caption, fb.caption, 320),
-          script: String(vid.script || fb.script).trim().slice(0, 1200),
+          title: sanitizeLoc(vid.title, fb.title, 200),
+          subtitle: sanitizeLoc(vid.subtitle, fb.subtitle, 400),
+          caption: sanitizeLoc(vid.caption, fb.caption, 600),
+          script: String(vid.script || fb.script).trim().slice(0, 4000),
           visualPreset: allowedPresets.includes(vid.visualPreset)
             ? vid.visualPreset
             : fb.visualPreset,
@@ -4135,33 +4677,33 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const safeLbEntries: LeaderboardEntry[] = (
       Array.isArray(rawLb.entries) ? rawLb.entries : defaultLb.entries
     )
-      .slice(0, 40)
+      .slice(0, 250)
       .map((entry, idx) => ({
         id: sanitizeRuleId(entry.id || `lb_${idx + 1}`, `lb_${idx + 1}`),
         category: allowedLbCats.includes(entry.category) ? entry.category : 'referrals',
         displayName:
-          String(entry.displayName || `Member ${idx + 1}`).trim().slice(0, 64) ||
+          String(entry.displayName || `Member ${idx + 1}`).trim().slice(0, 80) ||
           `Member ${idx + 1}`,
         handle:
           String(entry.handle || `ALPHA_${idx + 1}`)
             .trim()
             .toUpperCase()
             .replace(/[^A-Z0-9_-]/g, '')
-            .slice(0, 28) || `ALPHA_${idx + 1}`,
+            .slice(0, 32) || `ALPHA_${idx + 1}`,
         countryCode:
           String(entry.countryCode || 'US')
             .trim()
             .toUpperCase()
             .replace(/[^A-Z]/g, '')
             .slice(0, 2) || 'US',
-        tierLabel: String(entry.tierLabel || 'Pro').trim().slice(0, 28) || 'Pro',
+        tierLabel: String(entry.tierLabel || 'Pro').trim().slice(0, 40) || 'Pro',
         primaryMetricUsd: Math.max(
           0,
-          Math.min(10_000_000, Number(Number(entry.primaryMetricUsd || 0).toFixed(2)))
+          Math.min(100_000_000, Number(Number(entry.primaryMetricUsd || 0).toFixed(2)))
         ),
         secondaryMetricValue: Math.max(
           0,
-          Math.min(100_000, Math.round(Number(entry.secondaryMetricValue) || 0))
+          Math.min(1_000_000, Math.round(Number(entry.secondaryMetricValue) || 0))
         ),
         winRatePercent: Math.max(
           0,
@@ -4169,21 +4711,21 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ),
         trendDeltaPercent: Math.max(
           -100,
-          Math.min(999, Number(Number(entry.trendDeltaPercent || 0).toFixed(1)))
+          Math.min(9999, Number(Number(entry.trendDeltaPercent || 0).toFixed(1)))
         ),
         source: allowedLbSources.includes(entry.source) ? entry.source : 'demo_sample',
         enabled: entry.enabled !== false,
-        pinnedRank: Math.max(0, Math.min(40, Math.round(Number(entry.pinnedRank) || 0))),
+        pinnedRank: Math.max(0, Math.min(250, Math.round(Number(entry.pinnedRank) || 0))),
       }));
 
     const safeLeaderboardConfig: LeaderboardConfig = {
       enabled: rawLb.enabled !== false,
-      title: String(rawLb.title || defaultLb.title).trim().slice(0, 120) || defaultLb.title,
-      subtitle: String(rawLb.subtitle || defaultLb.subtitle).trim().slice(0, 220),
+      title: String(rawLb.title || defaultLb.title).trim().slice(0, 160) || defaultLb.title,
+      subtitle: String(rawLb.subtitle || defaultLb.subtitle).trim().slice(0, 400),
       activeTimeframe: allowedLbTimeframes.includes(rawLb.activeTimeframe)
         ? rawLb.activeTimeframe
         : 'monthly',
-      maxVisibleRows: Math.max(3, Math.min(25, Math.round(Number(rawLb.maxVisibleRows) || 8))),
+      maxVisibleRows: Math.max(3, Math.min(250, Math.round(Number(rawLb.maxVisibleRows) || 8))),
       showReferralTab: rawLb.showReferralTab !== false,
       showTradersTab: rawLb.showTradersTab !== false,
       allowClientSelfRank: rawLb.allowClientSelfRank !== false,
@@ -4268,7 +4810,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const safeCustomContracts = (
       Array.isArray(rawLp.customContracts) ? rawLp.customContracts : []
     )
-      .slice(0, 40)
+      .slice(0, 250)
       .map((entry, idx) => {
         const cleanPair = String(entry?.dexPairUrl || '').trim().slice(0, 300);
         const safePair = cleanPair && /^https?:\/\//i.test(cleanPair) ? cleanPair : '';
@@ -4333,17 +4875,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? rawBooster.tiers
         : DEFAULT_BOOSTER_CONFIG.tiers
     )
-      .slice(0, 12)
+      .slice(0, 100)
       .map((tier, idx) => ({
         id: sanitizeRuleId(tier.id || `booster_tier_${idx + 1}`, `booster_tier_${idx + 1}`),
-        name: String(tier.name || `Core Tier ${idx + 1}`).trim().slice(0, 80) || `Core Tier ${idx + 1}`,
-        capital: Math.max(10, Math.min(10000000, Number(tier.capital) || 100)),
+        name: String(tier.name || `Core Tier ${idx + 1}`).trim().slice(0, 120) || `Core Tier ${idx + 1}`,
+        capital: Math.max(10, Math.min(100000000, Number(tier.capital) || 100)),
         dailyPercent: Math.max(0.1, Math.min(50, Number(tier.dailyPercent) || 1.0)),
-        boostPowerLabel: String(tier.boostPowerLabel || '1.25 TH/u').trim().slice(0, 40) || '1.25 TH/u',
-        profitDays: Math.max(1, Math.min(1000, Math.round(Number(tier.profitDays) || 200))),
-        capitalLockDays: Math.max(0, Math.min(1000, Math.round(Number(tier.capitalLockDays) || 70))),
-        thermalEfficiency: String(tier.thermalEfficiency || '97.5%').trim().slice(0, 20) || '97.5%',
-        description: String(tier.description || '').trim().slice(0, 260),
+        boostPowerLabel: String(tier.boostPowerLabel || '1.25 TH/u').trim().slice(0, 60) || '1.25 TH/u',
+        profitDays: Math.max(1, Math.min(3650, Math.round(Number(tier.profitDays) || 200))),
+        capitalLockDays: Math.max(0, Math.min(3650, Math.round(Number(tier.capitalLockDays) || 70))),
+        thermalEfficiency: String(tier.thermalEfficiency || '97.5%').trim().slice(0, 32) || '97.5%',
+        description: String(tier.description || '').trim().slice(0, 1000),
         accent: allowedBoosterAccents.includes(tier.accent) ? tier.accent : 'amber',
         enabled: tier.enabled !== false,
       }));
@@ -4355,15 +4897,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           DEFAULT_BOOSTER_CONFIG.brandName
       )
         .trim()
-        .slice(0, 60) || DEFAULT_BOOSTER_CONFIG.brandName;
+        .slice(0, 80) || DEFAULT_BOOSTER_CONFIG.brandName;
 
     const safeBoosterConfig: BoosterConfig = {
       enabled: rawBooster.enabled !== false,
       brandName: resolvedBoosterBrandName,
-      tagline: String(rawBooster.tagline || DEFAULT_BOOSTER_CONFIG.tagline).trim().slice(0, 180),
+      tagline: String(rawBooster.tagline || DEFAULT_BOOSTER_CONFIG.tagline).trim().slice(0, 400),
       turboBonusLabel: String(rawBooster.turboBonusLabel || DEFAULT_BOOSTER_CONFIG.turboBonusLabel)
         .trim()
-        .slice(0, 80),
+        .slice(0, 120),
       tiers: safeBoosterTiers,
     };
 
@@ -4374,35 +4916,35 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? rawRoadmap.phases
         : DEFAULT_ROADMAP_CONFIG.phases
     )
-      .slice(0, 10)
+      .slice(0, 60)
       .map((ph, idx) => ({
         id: sanitizeRuleId(ph.id || `phase_${idx + 1}`, `phase_${idx + 1}`),
-        phaseLabel: String(ph.phaseLabel || `Phase 0${idx + 1}`).trim().slice(0, 32),
-        quarter: String(ph.quarter || '').trim().slice(0, 48),
-        title: String(ph.title || `Phase ${idx + 1}`).trim().slice(0, 140),
+        phaseLabel: String(ph.phaseLabel || `Phase 0${idx + 1}`).trim().slice(0, 48),
+        quarter: String(ph.quarter || '').trim().slice(0, 64),
+        title: String(ph.title || `Phase ${idx + 1}`).trim().slice(0, 200),
         status: allowedRoadmapStatuses.includes(ph.status) ? ph.status : 'upcoming',
-        description: String(ph.description || '').trim().slice(0, 320),
+        description: String(ph.description || '').trim().slice(0, 1000),
         milestones: (Array.isArray(ph.milestones) ? ph.milestones : [])
-          .map((m) => String(m || '').trim().slice(0, 160))
+          .map((m) => String(m || '').trim().slice(0, 260))
           .filter(Boolean)
-          .slice(0, 8),
+          .slice(0, 30),
       }));
 
     const safeRoadmapConfig: RoadmapConfig = {
       enabled: rawRoadmap.enabled !== false,
-      title: String(rawRoadmap.title || DEFAULT_ROADMAP_CONFIG.title).trim().slice(0, 120) || DEFAULT_ROADMAP_CONFIG.title,
-      subtitle: String(rawRoadmap.subtitle || DEFAULT_ROADMAP_CONFIG.subtitle).trim().slice(0, 260),
+      title: String(rawRoadmap.title || DEFAULT_ROADMAP_CONFIG.title).trim().slice(0, 180) || DEFAULT_ROADMAP_CONFIG.title,
+      subtitle: String(rawRoadmap.subtitle || DEFAULT_ROADMAP_CONFIG.subtitle).trim().slice(0, 600),
       phases: safeRoadmapPhases,
     };
 
     const cleanConfigPayload = {
       companyName:
-        String(next.companyName || DEFAULT_PLATFORM_CONFIG.companyName).trim().slice(0, 120) ||
-        'Alphatradex',
-      companyTagline: String(next.companyTagline || '').trim().slice(0, 200),
-      companyDescription: String(next.companyDescription || '').trim().slice(0, 1500),
-      companyGoal: String(next.companyGoal || '').trim().slice(0, 1500),
-      riskDisclosure: String(next.riskDisclosure || '').trim().slice(0, 1500),
+        String(next.companyName || DEFAULT_PLATFORM_CONFIG.companyName).trim().slice(0, 160) ||
+        'Alphatrdx.com',
+      companyTagline: String(next.companyTagline || '').trim().slice(0, 400),
+      companyDescription: String(next.companyDescription || '').trim().slice(0, 5000),
+      companyGoal: String(next.companyGoal || '').trim().slice(0, 5000),
+      riskDisclosure: String(next.riskDisclosure || '').trim().slice(0, 5000),
       trustpilotScore: clampScore(next.trustpilotScore, 4.9),
       trustpilotReviews: Math.max(0, Math.round(Number(next.trustpilotReviews) || 0)),
       nortonScore: clampScore(next.nortonScore, 4.9),
@@ -4444,6 +4986,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       boosterBrandName: resolvedBoosterBrandName,
       boosterConfig: safeBoosterConfig,
       roadmapConfig: safeRoadmapConfig,
+      exchangerConfig: next.exchangerConfig || DEFAULT_EXCHANGER_CONFIG,
       updatedAt: serverTimestamp(),
     };
 
@@ -4521,34 +5064,131 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         roadmapConfig: cleanConfigPayload.roadmapConfig,
         updatedAt: serverTimestamp(),
       },
+      exchanger: {
+        section: 'exchanger',
+        exchangerConfig: cleanConfigPayload.exchangerConfig,
+        updatedAt: serverTimestamp(),
+      },
     };
 
-    const commitModularBatch = async () => {
+    // Smart diff-only section writes: only write sections that actually changed
+    // compared to the active platformConfig, cutting Firestore writes by up to 89%
+    // and keeping rapid unlimited editing fast and quota-friendly.
+    const currentSectionSnapshots: Record<PlatformConfigSectionId, Record<string, unknown>> = {
+      general: {
+        companyName: platformConfig.companyName,
+        companyTagline: platformConfig.companyTagline,
+        companyDescription: platformConfig.companyDescription,
+        companyGoal: platformConfig.companyGoal,
+        riskDisclosure: platformConfig.riskDisclosure,
+        trustpilotScore: platformConfig.trustpilotScore,
+        trustpilotReviews: platformConfig.trustpilotReviews,
+        nortonScore: platformConfig.nortonScore,
+        isoScore: platformConfig.isoScore,
+        certikScore: platformConfig.certikScore,
+        minWithdrawalUsd: platformConfig.minWithdrawalUsd,
+        eliteCapitalLockDays: platformConfig.eliteCapitalLockDays,
+        totalProfitDays: platformConfig.totalProfitDays,
+        globalPaused: platformConfig.globalPaused,
+        depositsPaused: platformConfig.depositsPaused,
+        withdrawalsPaused: platformConfig.withdrawalsPaused,
+        signupsPaused: platformConfig.signupsPaused,
+        p2pPaused: platformConfig.p2pPaused,
+        moduleControls: platformConfig.moduleControls,
+        supportLinks: platformConfig.supportLinks,
+        supportAutoResponder: platformConfig.supportAutoResponder,
+        kycSettings: platformConfig.kycSettings,
+        dashboardAnnouncement: platformConfig.dashboardAnnouncement,
+      },
+      packages: {
+        packages: platformConfig.packages,
+        mlmRates: platformConfig.mlmRates,
+        mentorConfig: platformConfig.mentorConfig,
+      },
+      payments: {
+        depositWallets: platformConfig.depositWallets,
+        paymentMethods: platformConfig.paymentMethods,
+        web3PaymentConfig: platformConfig.web3PaymentConfig,
+        pumpFunToken: platformConfig.pumpFunToken,
+      },
+      marketing: {
+        marketingCardsConfig: platformConfig.marketingCardsConfig,
+        bannerAds: platformConfig.bannerAds,
+        howItWorksConfig: platformConfig.howItWorksConfig,
+        leaderboardConfig: platformConfig.leaderboardConfig,
+      },
+      trading: {
+        forexConfig: platformConfig.forexConfig,
+        coinMiningSettings: platformConfig.coinMiningSettings,
+        coinMiningPlans: platformConfig.coinMiningPlans,
+      },
+      boosters: {
+        boosterBrandName: platformConfig.boosterBrandName,
+        boosterConfig: platformConfig.boosterConfig,
+      },
+      launchpad: {
+        memeLaunchpadConfig: platformConfig.memeLaunchpadConfig,
+      },
+      roadmap: {
+        roadmapConfig: platformConfig.roadmapConfig,
+      },
+      exchanger: {
+        exchangerConfig: platformConfig.exchangerConfig,
+      },
+    };
+
+    const stripMeta = (obj: Record<string, unknown>) => {
+      const copy: Record<string, unknown> = {};
+      Object.keys(obj).forEach((k) => {
+        if (k !== 'section' && k !== 'updatedAt') copy[k] = obj[k];
+      });
+      return copy;
+    };
+
+    const changedEntries = (
+      Object.entries(sectionPayloads) as Array<[PlatformConfigSectionId, Record<string, unknown>]>
+    ).filter(([secId, secPayload]) => {
+      try {
+        return JSON.stringify(stripMeta(secPayload)) !== JSON.stringify(currentSectionSnapshots[secId]);
+      } catch {
+        return true;
+      }
+    });
+
+    const entriesToWrite: Array<[PlatformConfigSectionId, Record<string, unknown>]> =
+      changedEntries.length > 0 ? changedEntries : [['general', sectionPayloads.general]];
+
+    const commitModularBatch = async (forceRefresh = false) => {
+      const nowMs = Date.now();
+      const lastRefreshMs = Number((window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs || 0);
+      if (auth.currentUser && (forceRefresh || nowMs - lastRefreshMs > 240_000)) {
+        await auth.currentUser.getIdToken(true);
+        (window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs = nowMs;
+      }
       const batch = writeBatch(db);
-      (Object.entries(sectionPayloads) as Array<[PlatformConfigSectionId, Record<string, unknown>]>).forEach(
-        ([secId, secPayload]) => {
-          batch.set(doc(db, 'platform_config', secId), secPayload);
-        }
-      );
+      entriesToWrite.forEach(([secId, secPayload]) => {
+        batch.set(doc(db, 'platform_config', secId), secPayload, { merge: true });
+      });
       await batch.commit();
     };
 
     try {
       try {
-        await commitModularBatch();
+        await commitModularBatch(false);
       } catch (firstErr) {
-        if (auth.currentUser) {
-          await auth.currentUser.getIdToken(true);
-          await commitModularBatch();
+        const msg = firstErr instanceof Error ? firstErr.message.toLowerCase() : String(firstErr).toLowerCase();
+        if (msg.includes('permission') || msg.includes('unauthenticated') || msg.includes('403')) {
+          await commitModularBatch(true);
         } else {
           throw firstErr;
         }
       }
+      const writtenLabels = entriesToWrite.map(([id]) => id).join(', ');
       await writeAdminLog({
         action: 'CONFIG_PUBLISHED',
         targetUid: '',
-        targetLabel: 'platform_config/* (8 modular sections)',
-        details: `Global Pause=${Boolean(next.globalPaused)} · Deposits Paused=${Boolean(next.depositsPaused)} · Withdrawals Paused=${Boolean(next.withdrawalsPaused)} · Web3 Auto-Deposit=${safeWeb3PaymentConfig.autoDepositEnabled}`,
+        targetLabel: `platform_config/${writtenLabels}`,
+        details: `Updated ${entriesToWrite.length} section(s): ${writtenLabels} · Global Pause=${Boolean(next.globalPaused)} · Deposits Paused=${Boolean(next.depositsPaused)} · Withdrawals Paused=${Boolean(next.withdrawalsPaused)}`,
         amountUsd: 0,
       });
     } catch (err) {
@@ -4561,20 +5201,29 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     payload: Record<string, unknown>
   ) => {
     if (!authUser || !isAdminUser) throw new Error('Super Admin authorization required.');
-    const cleanSectionId = sanitizeRuleId(sectionId, 'custom').slice(0, 40);
+    const cleanSectionId = sanitizeRuleId(sectionId, 'custom').slice(0, 80);
     const docPayload: Record<string, unknown> = {
       ...payload,
       section: cleanSectionId,
       updatedAt: serverTimestamp(),
     };
     const sectionRef = doc(db, 'platform_config', cleanSectionId);
+    const writeSection = async (forceRefresh = false) => {
+      const nowMs = Date.now();
+      const lastRefreshMs = Number((window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs || 0);
+      if (auth.currentUser && (forceRefresh || nowMs - lastRefreshMs > 240_000)) {
+        await auth.currentUser.getIdToken(true);
+        (window as unknown as { __atxAdminTokenRefreshMs?: number }).__atxAdminTokenRefreshMs = nowMs;
+      }
+      await setDoc(sectionRef, docPayload, { merge: true });
+    };
     try {
       try {
-        await setDoc(sectionRef, docPayload);
+        await writeSection(false);
       } catch (firstErr) {
-        if (auth.currentUser) {
-          await auth.currentUser.getIdToken(true);
-          await setDoc(sectionRef, docPayload);
+        const msg = firstErr instanceof Error ? firstErr.message.toLowerCase() : String(firstErr).toLowerCase();
+        if (msg.includes('permission') || msg.includes('unauthenticated') || msg.includes('403')) {
+          await writeSection(true);
         } else {
           throw firstErr;
         }
@@ -4589,6 +5238,149 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `platform_config/${cleanSectionId}`);
     }
+  };
+
+  const saveLiveOverride: PlatformContextValue['saveLiveOverride'] = async ({
+    kind,
+    key,
+    value,
+    configField,
+    brandingPatch,
+  }) => {
+    if (!authUser || !authUser.emailVerified || !isAdminUser) {
+      throw new Error('Super Admin authorization required.');
+    }
+
+    const currentOverrides: LiveContentOverrides = {
+      text: { ...(platformConfig.liveOverrides?.text || {}) },
+      images: { ...(platformConfig.liveOverrides?.images || {}) },
+      brandLogoUrl: platformConfig.liveOverrides?.brandLogoUrl || '',
+      brandSubtitle: platformConfig.liveOverrides?.brandSubtitle || '',
+      updatedAtIso: new Date().toISOString(),
+    };
+
+    // Unified Branding Quick-Edit (updates canonical companyName/companyTagline + custom logo)
+    if (kind === 'branding' && brandingPatch) {
+      const generalPatch: Record<string, unknown> = {};
+      if (typeof brandingPatch.companyName === 'string' && brandingPatch.companyName.trim()) {
+        generalPatch.companyName = brandingPatch.companyName.trim().slice(0, 160);
+      }
+      if (typeof brandingPatch.companyTagline === 'string') {
+        generalPatch.companyTagline = brandingPatch.companyTagline.trim().slice(0, 400);
+      }
+      if (typeof brandingPatch.brandLogoUrl === 'string') {
+        currentOverrides.brandLogoUrl = brandingPatch.brandLogoUrl.trim().slice(0, 320_000);
+      }
+
+      // Optimistic live state update (zero reload)
+      setPlatformConfig((prev) => ({
+        ...prev,
+        ...(typeof generalPatch.companyName === 'string'
+          ? { companyName: generalPatch.companyName }
+          : {}),
+        ...(typeof generalPatch.companyTagline === 'string'
+          ? { companyTagline: generalPatch.companyTagline }
+          : {}),
+        liveOverrides: currentOverrides,
+      }));
+
+      const tasks: Promise<void>[] = [
+        updatePlatformConfigSection('live_overrides', { liveOverrides: currentOverrides }),
+      ];
+      if (Object.keys(generalPatch).length > 0) {
+        tasks.push(updatePlatformConfigSection('general', generalPatch));
+      }
+      await Promise.all(tasks);
+      return;
+    }
+
+    // Canonical config-backed fields (hero title, tagline, description, goal, risk disclosure, booster brand)
+    if (configField && configField !== 'brandLogoUrl') {
+      const maxLen =
+        configField === 'companyName'
+          ? 160
+          : configField === 'companyTagline'
+          ? 400
+          : configField === 'boosterBrandName'
+          ? 80
+          : 5000;
+      const cleanVal = String(value || '').trim().slice(0, maxLen);
+      if (configField === 'boosterBrandName') {
+        setPlatformConfig((prev) => ({
+          ...prev,
+          boosterBrandName: cleanVal || prev.boosterBrandName,
+          boosterConfig: prev.boosterConfig
+            ? { ...prev.boosterConfig, brandName: cleanVal || prev.boosterConfig.brandName }
+            : prev.boosterConfig,
+        }));
+        await updatePlatformConfigSection('boosters', {
+          boosterBrandName: cleanVal || DEFAULT_BOOSTER_CONFIG.brandName,
+          boosterConfig: {
+            ...(platformConfig.boosterConfig || DEFAULT_BOOSTER_CONFIG),
+            brandName: cleanVal || DEFAULT_BOOSTER_CONFIG.brandName,
+          },
+        });
+      } else {
+        setPlatformConfig((prev) => ({ ...prev, [configField]: cleanVal }));
+        await updatePlatformConfigSection('general', { [configField]: cleanVal });
+      }
+      return;
+    }
+
+    const cleanKey = String(key || '').trim().slice(0, 120);
+    if (!cleanKey) throw new Error('Invalid element key.');
+
+    if (kind === 'image' || configField === 'brandLogoUrl') {
+      const cleanUrl = String(value || '').trim().slice(0, 320_000);
+      if (configField === 'brandLogoUrl') {
+        currentOverrides.brandLogoUrl = cleanUrl;
+      } else {
+        currentOverrides.images[cleanKey] = cleanUrl;
+      }
+    } else {
+      currentOverrides.text[cleanKey] = String(value ?? '').slice(0, 5000);
+    }
+
+    setPlatformConfig((prev) => ({ ...prev, liveOverrides: currentOverrides }));
+    await updatePlatformConfigSection('live_overrides', { liveOverrides: currentOverrides });
+  };
+
+  const resetLiveOverride = async (kind: 'text' | 'image' | 'branding', key: string) => {
+    if (!authUser || !authUser.emailVerified || !isAdminUser) {
+      throw new Error('Super Admin authorization required.');
+    }
+    const currentOverrides: LiveContentOverrides = {
+      text: { ...(platformConfig.liveOverrides?.text || {}) },
+      images: { ...(platformConfig.liveOverrides?.images || {}) },
+      brandLogoUrl: platformConfig.liveOverrides?.brandLogoUrl || '',
+      brandSubtitle: platformConfig.liveOverrides?.brandSubtitle || '',
+      updatedAtIso: new Date().toISOString(),
+    };
+    if (kind === 'branding') {
+      currentOverrides.brandLogoUrl = '';
+      currentOverrides.brandSubtitle = '';
+    } else if (kind === 'image') {
+      delete currentOverrides.images[key];
+    } else {
+      delete currentOverrides.text[key];
+    }
+    setPlatformConfig((prev) => ({ ...prev, liveOverrides: currentOverrides }));
+    await updatePlatformConfigSection('live_overrides', { liveOverrides: currentOverrides });
+  };
+
+  const resetAllLiveOverrides = async () => {
+    if (!authUser || !authUser.emailVerified || !isAdminUser) {
+      throw new Error('Super Admin authorization required.');
+    }
+    const emptyOverrides: LiveContentOverrides = {
+      text: {},
+      images: {},
+      brandLogoUrl: '',
+      brandSubtitle: '',
+      updatedAtIso: new Date().toISOString(),
+    };
+    setPlatformConfig((prev) => ({ ...prev, liveOverrides: emptyOverrides }));
+    await updatePlatformConfigSection('live_overrides', { liveOverrides: emptyOverrides });
   };
 
   const recordAdminAudit = async (entry: Omit<AdminActionLog, 'id' | 'adminUid' | 'adminEmail' | 'createdAt'>) => {
@@ -5229,17 +6021,22 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const revokeMentorAccess = async (targetUid: string) => {
     let targetLabel = targetUid;
     try {
-      await runTransaction(db, async (tx) => {
-        const userRef = doc(db, 'users', targetUid);
-        const userSnap = await tx.get(userRef);
-        if (!userSnap.exists()) throw new Error('Target user not found.');
-        const cur = userSnap.data() as UserProfile;
-        targetLabel = `${cur.fullName} (${cur.handle})`;
-        tx.update(userRef, {
+      if (auth.currentUser) {
+        await auth.currentUser.getIdToken(true);
+      }
+      const userRef = doc(db, 'users', targetUid);
+      const userSnap = await getDoc(userRef);
+      if (!userSnap.exists()) throw new Error('Target user not found.');
+      const cur = userSnap.data() as UserProfile;
+      targetLabel = `${cur.fullName} (${cur.handle})`;
+      await setDoc(
+        userRef,
+        {
           isMentor: false,
           updatedAt: serverTimestamp(),
-        });
-      });
+        },
+        { merge: true }
+      );
       await recordAdminAudit({
         action: 'MENTOR_REVOKED',
         targetUid,
@@ -5252,9 +6049,105 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  const giftUserDepositWallet = async (params: {
+    targetUid: string;
+    amountUsd: number;
+    note?: string;
+  }) => {
+    if (!authUser || !authUser.emailVerified || !isAdminUser) {
+      throw new Error('Super Admin authorization required.');
+    }
+    const amount = Number(Number(params.amountUsd).toFixed(2));
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) {
+      throw new Error('Gift amount must be between $0.01 and $10,000,000.');
+    }
+    const cleanNote =
+      (params.note || '').trim().slice(0, 300) ||
+      'Super Admin Deposit Wallet Gift — ready for AI Trading package activation';
+    const notifId = makeId('gift_ntf');
+    const giftCode = `GIFT-${Math.floor(100000 + Math.random() * 900000)}`;
+    let targetLabel = params.targetUid;
+    let nextBal = 0;
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const userRef = doc(db, 'users', params.targetUid);
+        const snap = await tx.get(userRef);
+        if (!snap.exists()) throw new Error('Target user not found.');
+        const cur = snap.data() as UserProfile;
+        targetLabel = `${cur.fullName} (@${cur.handle})`;
+        nextBal = Number(((cur.usdBalance || 0) + amount).toFixed(2));
+
+        tx.update(userRef, {
+          usdBalance: nextBal,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.set(doc(db, 'users', params.targetUid, 'notifications', notifId), {
+          uid: params.targetUid,
+          type: 'deposit_gift',
+          ticketId: notifId,
+          ticketNumber: giftCode,
+          recipientEmail: (cur.email || 'client@alphatradex.pro').slice(0, 254),
+          senderName: `${platformConfig.companyName || 'AlphaTradex'} Admin Desk`.slice(0, 120),
+          title: `+$${amount.toFixed(2)} Deposit Wallet Gift Credited`.slice(0, 160),
+          emailSubject: `Deposit Wallet Gift Credited: +$${amount.toFixed(2)} USD`.slice(0, 200),
+          message: `You received a $${amount.toFixed(2)} USD gift directly in your Deposit Wallet (New Balance: $${nextBal.toFixed(2)}). You can immediately use these funds to activate any AI Trading package or open an Ultra Pro Account. Note: ${cleanNote}`.slice(0, 2500),
+          category: 'deposit',
+          priority: 'high',
+          estimatedResponseTime: 'Instant Credit',
+          read: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      await recordAdminAudit({
+        action: 'DEPOSIT_WALLET_GIFTED',
+        targetUid: params.targetUid,
+        targetLabel,
+        details: `Gifted +$${amount.toFixed(2)} to Deposit Wallet (New: $${nextBal.toFixed(2)}) · ${cleanNote}`,
+        amountUsd: amount,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${params.targetUid}`);
+    }
+  };
+
+  const adminSetUltraProStatus = async (targetUid: string, active: boolean) => {
+    if (!authUser || !authUser.emailVerified || !isAdminUser) {
+      throw new Error('Super Admin authorization required.');
+    }
+    let targetLabel = targetUid;
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) throw new Error('Target user not found.');
+      const cur = snap.data() as UserProfile;
+      targetLabel = `${cur.fullName} (@${cur.handle})`;
+      await updateDoc(userRef, {
+        ultraProAccountActive: active,
+        ultraProActivatedAtMs: active ? Date.now() : 0,
+        tradingBalance: Number((cur.tradingBalance || 0).toFixed(2)),
+        updatedAt: serverTimestamp(),
+      });
+      await recordAdminAudit({
+        action: active ? 'ULTRA_PRO_ACTIVATED_BY_ADMIN' : 'ULTRA_PRO_REVOKED_BY_ADMIN',
+        targetUid,
+        targetLabel,
+        details: active
+          ? 'Super Admin activated Ultra Pro Trading Account & unlocked Direct Deposit-to-Trading Wallet transfers'
+          : 'Super Admin revoked Ultra Pro Trading Account access',
+        amountUsd: 0,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${targetUid}`);
+    }
+  };
+
   const adjustUserBalance = async (params: {
     targetUid: string;
-    wallet: 'usdBalance' | 'profitBalance';
+    wallet: 'usdBalance' | 'profitBalance' | 'tradingBalance';
     mode: 'credit' | 'debit';
     amountUsd: number;
     reason: string;
@@ -5264,6 +6157,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       throw new Error('Adjustment amount must be greater than $0.00.');
     }
     const cleanReason = params.reason.trim().slice(0, 300) || 'Admin manual balance adjustment';
+    const walletLabel =
+      params.wallet === 'usdBalance'
+        ? 'Deposit Wallet'
+        : params.wallet === 'tradingBalance'
+        ? 'Trading Wallet'
+        : 'Income Wallet';
     let targetLabel = params.targetUid;
     let nextBal = 0;
 
@@ -5277,9 +6176,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const prevBal = Number(cur[params.wallet] || 0);
         if (params.mode === 'debit' && prevBal < amount) {
           throw new Error(
-            `Cannot debit $${amount.toFixed(2)}; current ${
-              params.wallet === 'usdBalance' ? 'Deposit Wallet' : 'Income Wallet'
-            } balance is $${prevBal.toFixed(2)}.`
+            `Cannot debit $${amount.toFixed(2)}; current ${walletLabel} balance is $${prevBal.toFixed(2)}.`
           );
         }
         nextBal =
@@ -5296,9 +6193,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         action: params.mode === 'credit' ? 'BALANCE_CREDITED' : 'BALANCE_DEBITED',
         targetUid: params.targetUid,
         targetLabel,
-        details: `${params.mode === 'credit' ? 'Credited +' : 'Debited -'}$${amount.toFixed(2)} on ${
-          params.wallet === 'usdBalance' ? 'Deposit Wallet' : 'Income Wallet'
-        } (New: $${nextBal.toFixed(2)}) · ${cleanReason}`,
+        details: `${params.mode === 'credit' ? 'Credited +' : 'Debited -'}$${amount.toFixed(2)} on ${walletLabel} (New: $${nextBal.toFixed(2)}) · ${cleanReason}`,
         amountUsd: params.mode === 'credit' ? amount : -amount,
       });
     } catch (err) {
@@ -5350,7 +6245,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await setDoc(threadRef, {
           uid,
           userName: (userProfile.fullName || 'Vault Client').slice(0, 120),
-          userEmail: (userProfile.email || authUser.email || 'client@alphatradex.pro').slice(0, 254),
+          userEmail: (userProfile.email || authUser.email || 'client@alphatrdx.com').slice(0, 254),
           userHandle: (userProfile.handle || 'CLIENT').slice(0, 32),
           status: 'open',
           lastMessage: cleanText.slice(0, 500),
@@ -5453,7 +6348,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const recipientEmail = (
       userProfile.email ||
       authUser.email ||
-      'client@alphatradex.pro'
+      'client@alphatrdx.com'
     ).slice(0, 254);
     const cleanUserName = (userProfile.fullName || 'Vault Client').slice(0, 120);
     const cleanHandle = (userProfile.handle || 'CLIENT').slice(0, 32);
@@ -5462,7 +6357,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const estimatedResponseTime = resolveTicketSla(params.priority).slice(0, 80);
     const senderName = (
       autoCfg.senderName ||
-      `${platformConfig.companyName || 'Alphatradex'} Support Desk`
+      `${platformConfig.companyName || 'Alphatrdx.com'} Support Desk`
     ).slice(0, 120);
 
     const templateVars = {
@@ -5473,7 +6368,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       priority: params.priority.toUpperCase(),
       referenceId: cleanRef,
       sla: estimatedResponseTime,
-      companyName: platformConfig.companyName || 'Alphatradex',
+      companyName: platformConfig.companyName || 'Alphatrdx.com',
     };
 
     const emailSubject = renderAutoResponseTemplate(
@@ -5603,7 +6498,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await setDoc(threadRef, {
           uid: targetUid,
           userName: (targetUser.fullName || 'Vault Client').slice(0, 120),
-          userEmail: (targetUser.email || 'client@alphatradex.pro').slice(0, 254),
+          userEmail: (targetUser.email || 'client@alphatrdx.com').slice(0, 254),
           userHandle: (targetUser.handle || 'CLIENT').slice(0, 32),
           status: 'open',
           lastMessage: cleanText.slice(0, 500),
@@ -5708,7 +6603,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const notifId = makeId('notif');
         const senderName = (
           autoCfg.senderName ||
-          `${platformConfig.companyName || 'Alphatradex'} Support Desk`
+          `${platformConfig.companyName || 'Alphatrdx.com'} Support Desk`
         ).slice(0, 120);
         const bodyLines = [
           `Hello ${tkt.userName || 'Vault Client'},`,
@@ -5718,7 +6613,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ? `\nOfficial Support Desk Response:\n${cleanReply}`
             : '\nA support specialist has updated your ticket stage. Open Track Ticket in your dashboard for live progress.',
           '',
-          `Regards,\n${platformConfig.companyName || 'Alphatradex'} Client Support Desk`,
+          `Regards,\n${platformConfig.companyName || 'Alphatrdx.com'} Client Support Desk`,
         ];
         try {
           await setDoc(doc(db, 'users', tkt.uid, 'notifications', notifId), {
@@ -5726,7 +6621,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             type: 'ticket_status_update',
             ticketId,
             ticketNumber: tkt.ticketNumber,
-            recipientEmail: (tkt.userEmail || 'client@alphatradex.pro').slice(0, 254),
+            recipientEmail: (tkt.userEmail || 'client@alphatrdx.com').slice(0, 254),
             senderName,
             title: `Ticket ${tkt.ticketNumber} Updated: ${statusLabel}`.slice(0, 160),
             emailSubject: `Ticket Update [${tkt.ticketNumber}]: Status is now ${statusLabel}`.slice(
@@ -6339,7 +7234,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     initialBuyUsd: number;
     lockDays: number;
   }): Promise<MemeLaunchpadToken> => {
-    if (!authUser || !userProfile) throw new Error('Sign in with a verified AlphaTradex account to launch a token.');
+    if (!authUser || !userProfile) throw new Error('Sign in with a verified Alphatrdx.com account to launch a token.');
     if (userProfile.suspended) {
       throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact support.'}`);
     }
@@ -6381,7 +7276,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       name: cleanName,
       ticker: cleanTicker,
       chain: params.chain === 'BSC' ? 'BSC' : 'Solana',
-      description: params.description.trim().slice(0, 600) || `Fair-launch meme token on ${params.chain} via alphatradex.pro.`,
+      description: params.description.trim().slice(0, 600) || `Fair-launch meme token on ${params.chain} via Alphatrdx.com.`,
       logoUrl: params.logoUrl.trim().slice(0, 260000),
       accentColor: params.accentColor.trim().slice(0, 24) || '#f59e0b',
       telegramUrl: params.telegramUrl.trim().slice(0, 240),
@@ -6461,7 +7356,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     side: 'buy' | 'sell';
     amountUsd: number;
   }): Promise<{ tokenQuantity: number; feeUsd: number; newProgress: number }> => {
-    if (!authUser || !userProfile) throw new Error('Sign in with a verified AlphaTradex account to trade.');
+    if (!authUser || !userProfile) throw new Error('Sign in with a verified Alphatrdx.com account to trade.');
     if (userProfile.suspended) {
       throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact support.'}`);
     }
@@ -6956,8 +7851,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         verifyWeb3AutoDeposit,
         requestWithdrawalOtp,
         verifyWithdrawalOtp,
+        setupTotp2fa,
+        enableTotp2fa,
+        verifyWithdrawalTotp,
+        verifyTotpAction,
+        updateTotpPolicies,
+        regenerateTotpBackupCodes,
+        disableTotp2fa,
         activatePackage,
         transferIncomeToDepositWallet,
+        activateUltraProAccount,
+        transferDepositToTradingWallet,
+        transferTradingWalletOut,
         claimInvestmentProfit,
         withdrawInstantProfit,
         requestManualCapitalWithdrawal,
@@ -6975,6 +7880,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         startCopyTrade,
         claimCopyTradeProfit,
         stopCopyTrade,
+        globalEditMode,
+        setGlobalEditMode,
+        saveLiveOverride,
+        resetLiveOverride,
+        resetAllLiveOverrides,
         updatePlatformConfig,
         updatePlatformConfigSection,
         approveCryptoDeposit,
@@ -6991,6 +7901,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateWithdrawalNote,
         giftMentorAccount,
         revokeMentorAccess,
+        giftUserDepositWallet,
+        adminSetUltraProStatus,
         adjustUserBalance,
         setUserSuspension,
         sendClientSupportMessage,

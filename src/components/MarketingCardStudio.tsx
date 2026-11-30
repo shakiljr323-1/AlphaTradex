@@ -85,7 +85,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
   // Strict Mentor Isolation: only expose Mentor Partner designation when userProfile.isMentor === true
   const rankPresets = useMemo(() => {
     const base = [
-      'AlphaTradex Investor',
+      'Alphatrdx.com Investor',
       'Team Leader',
       'Crypto & Gold Trader',
       'Verified Member',
@@ -105,10 +105,10 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
   );
 
   const [displayName, setDisplayName] = useState<string>(
-    userProfile.fullName || userProfile.handle || 'AlphaTradex Member'
+    userProfile.fullName || userProfile.handle || 'Alphatrdx.com Member'
   );
   const [rankTitle, setRankTitle] = useState<string>(
-    userProfile.isMentor ? 'Mentor Partner' : 'AlphaTradex Investor'
+    userProfile.isMentor ? 'Mentor Partner' : 'Alphatrdx.com Investor'
   );
   const [tagline, setTagline] = useState<string>(
     enabledTemplates[0]?.subheadline || studioConfig.defaultTagline
@@ -190,9 +190,9 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
 
   // Default referral caption kept in sync unless user manually edits
   const generatedCaption = useMemo(() => {
-    const company = platformConfig.companyName || 'AlphaTradex';
+    const company = platformConfig.companyName || 'Alphatrdx.com';
     const headline = (activeTemplate?.headline || studioConfig.defaultHeadline).replace(
-      /AlphaTradex/gi,
+      /AlphaTradex|Alphatrdx\.com|Alphatrdx/gi,
       company
     );
     const refPart =
@@ -234,7 +234,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
     // Sanitize rank for non-mentor users
     const safeRank =
       !userProfile.isMentor && /mentor/i.test(rankTitle)
-        ? 'AlphaTradex Investor'
+        ? 'Alphatrdx.com Investor'
         : rankTitle;
 
     void renderMarketingCardCanvas({
@@ -242,9 +242,9 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
       aspectRatio,
       themeId,
       template: activeTemplate,
-      companyName: platformConfig.companyName || 'AlphaTradex',
-      coinName: platformConfig.pumpFunToken?.name || 'ALPHATRADEX',
-      displayName: displayName.trim() || userProfile.fullName || 'AlphaTradex Member',
+      companyName: platformConfig.companyName || 'Alphatrdx.com',
+      coinName: platformConfig.pumpFunToken?.name || 'ALPHATRDX.COM',
+      displayName: displayName.trim() || userProfile.fullName || 'Alphatrdx.com Member',
       rankTitle: safeRank.trim(),
       tagline: tagline.trim() || activeTemplate.subheadline || studioConfig.defaultTagline,
       referralCode: userProfile.handle || 'ALPHA',
@@ -362,7 +362,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
       }
       const slug = (activeTemplate?.id || 'card').replace(/[^a-z0-9_-]/gi, '-');
       const ratioTag = aspectRatio.replace(':', 'x');
-      const filename = `alphatradex-${slug}-${ratioTag}-${userProfile.handle || 'member'}.${format}`;
+      const filename = `alphatrdx-${slug}-${ratioTag}-${userProfile.handle || 'member'}.${format}`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -396,10 +396,10 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
     try {
       const blob = await exportCanvasBlob('image/png');
       const shareText = customCaption.trim() || generatedCaption;
-      const company = platformConfig.companyName || 'AlphaTradex';
+      const company = platformConfig.companyName || 'Alphatrdx.com';
 
       if (blob && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        const file = new File([blob], `alphatradex-promo-card.png`, { type: 'image/png' });
+        const file = new File([blob], `alphatrdx-promo-card.png`, { type: 'image/png' });
         const canShareFile =
           typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
 
@@ -426,7 +426,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `alphatradex-promo-${aspectRatio.replace(':', 'x')}.png`;
+        a.download = `alphatrdx-promo-${aspectRatio.replace(':', 'x')}.png`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -787,7 +787,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
                   maxLength={38}
                   value={rankTitle}
                   onChange={(e) => setRankTitle(e.target.value)}
-                  placeholder="AlphaTradex Investor"
+                  placeholder="Alphatrdx.com Investor"
                   className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>

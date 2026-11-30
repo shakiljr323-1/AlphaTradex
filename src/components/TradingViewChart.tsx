@@ -382,7 +382,7 @@ export const AlphatradexLiveChart: React.FC<AlphatradexChartProps> = ({
     buildAnchoredSeries(meta, interval, liveSpotPrice ?? meta.fallbackSpot)
   );
   const [spotPrice, setSpotPrice] = useState<number>(liveSpotPrice ?? meta.fallbackSpot);
-  const [feedSource, setFeedSource] = useState<string>('Alphatradex Live FX Stream');
+  const [feedSource, setFeedSource] = useState<string>('Alphatrdx.com Live FX Stream');
   const [visibleCount, setVisibleCount] = useState<number>(64);
   const [panOffset, setPanOffset] = useState<number>(0); // Candles offset from right edge
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -448,7 +448,7 @@ export const AlphatradexLiveChart: React.FC<AlphatradexChartProps> = ({
               last.high = Math.max(last.high, last.close);
               last.low = Math.min(last.low, last.close);
               setCandles(parsed);
-              setFeedSource(`Alphatradex Live Spot · ${meta.label}`);
+              setFeedSource(`Alphatrdx.com Live Spot · ${meta.label}`);
               return;
             }
           }
@@ -496,7 +496,7 @@ export const AlphatradexLiveChart: React.FC<AlphatradexChartProps> = ({
               }
               if (pts.length >= 15) {
                 setCandles(pts);
-                setFeedSource(`Alphatradex ECB Spot History · ${meta.label}`);
+                setFeedSource(`Alphatrdx.com ECB Spot History · ${meta.label}`);
                 return;
               }
             }
@@ -509,7 +509,7 @@ export const AlphatradexLiveChart: React.FC<AlphatradexChartProps> = ({
       if (!cancelled) {
         anchorEnd = targetSpot;
         setCandles(buildAnchoredSeries(meta, interval, anchorEnd, 130));
-        setFeedSource(`Alphatradex Live Spot Feed · ${meta.label}`);
+        setFeedSource(`Alphatrdx.com Live Spot Feed · ${meta.label}`);
       }
     };
 
@@ -708,13 +708,13 @@ export const AlphatradexLiveChart: React.FC<AlphatradexChartProps> = ({
       ctx.fillText(formatAxisTime(visibleCandles[i].timeMs, interval), x, height - 18);
     }
 
-    // 2. Proprietary Alphatradex Canvas Watermark (unmistakably Alphatradex's own chart)
+    // 2. Proprietary Alphatrdx.com Canvas Watermark (unmistakably Alphatrdx.com's own chart)
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = 'rgba(245, 158, 11, 0.065)';
-    ctx.fillText('ALPHATRADEX', padLeft + plotW / 2, padTop + priceH * 0.44);
+    ctx.fillText('ALPHATRDX.COM', padLeft + plotW / 2, padTop + priceH * 0.44);
     ctx.font = '600 11px "JetBrains Mono", monospace';
     ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.fillText(`${meta.label} · PROPRIETARY LIVE TERMINAL`, padLeft + plotW / 2, padTop + priceH * 0.44 + 26);
@@ -1052,13 +1052,13 @@ export const AlphatradexLiveChart: React.FC<AlphatradexChartProps> = ({
 
   return (
     <div className="w-full h-[430px] sm:h-[490px] rounded-xl overflow-hidden border border-slate-800/95 bg-[#060A14] flex flex-col select-none">
-      {/* Proprietary Alphatradex Terminal Chart Top HUD */}
+      {/* Proprietary Alphatrdx.com Terminal Chart Top HUD */}
       <div className="px-3.5 py-2.5 bg-[#0B1221] border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-1.5 pr-2.5 border-r border-slate-800">
             <AlphatradexCrestMark sizeClass="w-5 h-5" />
             <span className="font-display font-bold text-white tracking-tight text-xs">
-              ALPHATRADEX
+              ALPHATRDX.COM
             </span>
             <span className="px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-500/35 text-[9px] font-mono font-bold text-orange-300 uppercase">
               Pro Chart
@@ -1273,7 +1273,7 @@ export const AlphatradexTickerTape: React.FC<{
       <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 shrink-0">
         <AlphatradexCrestMark sizeClass="w-4 h-4" />
         <span className="font-mono text-[10px] font-bold text-amber-400 tracking-wider uppercase whitespace-nowrap">
-          Alphatradex Feed
+          Alphatrdx.com Feed
         </span>
       </div>
 

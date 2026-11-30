@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  ArrowLeftRight,
   Ban,
   Bell,
   CheckCircle2,
@@ -31,9 +32,11 @@ import {
   Menu,
   MessageCircle,
   PauseCircle,
+  Pencil,
   PlayCircle,
   Plus,
   Power,
+  RotateCcw,
   Save,
   Search,
   Settings,
@@ -89,6 +92,7 @@ import {
   Web3VerifiedTx,
   Withdrawal,
 } from '../types/platform';
+import { formatTimestamp } from '../utils/investmentMath';
 import { BannerAdSlot } from './AlphatradexCoinHub';
 import { CapitalRequestModal } from './CapitalRequestModal';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
@@ -102,6 +106,7 @@ import { AdminCashflowAnalyticsCard } from './AdminCashflowAnalyticsCard';
 import { AdminPromoVouchersPanel } from './AdminPromoVouchersPanel';
 import { AdminFinancialExportPanel } from './AdminFinancialExportPanel';
 import { AdminEcosystemControlsPanel } from './AdminEcosystemControlsPanel';
+import { AdminExchangerPanel } from './AdminExchangerPanel';
 import { BoosterManagement } from './BoosterManagement';
 import { LaunchpadConfig } from './LaunchpadConfig';
 
@@ -138,17 +143,23 @@ type AdminTab =
   | 'booster-engine'
   | 'launchpad-config'
   | 'ecosystem-controls'
+  | 'exchanger-admin'
   | 'promo-vouchers'
   | 'financial-export'
   | 'email-api'
   | 'audit';
 
-export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitAdmin }) => {
+export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean) => void }> = ({
+  onExitAdmin,
+}) => {
   const {
     authUser,
     platformConfig,
     marketingCardStats,
     signOutUser,
+    globalEditMode,
+    setGlobalEditMode,
+    resetAllLiveOverrides,
     updatePlatformConfig,
     approveCryptoDeposit,
     rejectCryptoDeposit,
@@ -164,6 +175,8 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
     updateWithdrawalNote,
     giftMentorAccount,
     revokeMentorAccess,
+    giftUserDepositWallet,
+    adminSetUltraProStatus,
     adjustUserBalance,
     setUserSuspension,
     createPromoCode,
@@ -176,6 +189,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
   const [draftConfig, setDraftConfig] = useState<PlatformConfig>(platformConfig);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmResetLiveEdits, setConfirmResetLiveEdits] = useState(false);
   const [previewKycUser, setPreviewKycUser] = useState<UserProfile | null>(null);
   const [breakdownModalWd, setBreakdownModalWd] = useState<Withdrawal | null>(null);
 
@@ -210,11 +224,16 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
 
   const [manageClient, setManageClient] = useState<UserProfile | null>(null);
   const [manageClientSubTab, setManageClientSubTab] = useState<'controls' | 'deposits' | 'withdrawals' | 'packages' | 'forex'>('controls');
-  const [balWallet, setBalWallet] = useState<'usdBalance' | 'profitBalance'>('usdBalance');
+  const [balWallet, setBalWallet] = useState<'usdBalance' | 'profitBalance' | 'tradingBalance'>('usdBalance');
   const [balMode, setBalMode] = useState<'credit' | 'debit'>('credit');
   const [balAmount, setBalAmount] = useState('');
   const [balReason, setBalReason] = useState('');
   const [suspendReasonDraft, setSuspendReasonDraft] = useState('');
+
+  const [quickGiftUser, setQuickGiftUser] = useState<UserProfile | null>(null);
+  const [depositGiftTargetUid, setDepositGiftTargetUid] = useState('');
+  const [depositGiftAmount, setDepositGiftAmount] = useState('100');
+  const [depositGiftNote, setDepositGiftNote] = useState('Super Admin Deposit Wallet Gift for AI Package Purchase');
 
   const [mentorTargetUid, setMentorTargetUid] = useState('');
   const [mentorGiftAmount, setMentorGiftAmount] = useState(
@@ -246,7 +265,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
     let cancelled = false;
     void (async () => {
       try {
-        const token = await authUser.getIdToken();
+        const token = await authUser.getIdToken(true);
         if (cancelled) return;
         await Promise.allSettled([
           fetch('/api/admin/email-config', {
@@ -513,7 +532,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `alphatradex-clients-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `alphatrdx-clients-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -559,7 +578,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `alphatradex-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `alphatrdx-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     notify('ok', 'Full platform JSON backup exported.');
@@ -633,6 +652,11 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
           Icon: Link2,
         },
         {
+          id: 'exchanger-admin',
+          label: `Exchanger & Waitlist (${(platformConfig.exchangerConfig?.status || 'soon').toUpperCase()})`,
+          Icon: ArrowLeftRight,
+        },
+        {
           id: 'ecosystem-controls',
           label: 'Meme Launchpad & Roadmap',
           Icon: Sparkles,
@@ -679,11 +703,11 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
             <AlphatradexLogo3D
               variant="mark"
               size="sm"
-              companyName={draftConfig.companyName || 'Alphatradex'}
+              companyName={draftConfig.companyName || 'Alphatrdx.com'}
             />
             <div className="min-w-0">
               <div className="font-display font-bold text-white text-sm truncate">Super Admin</div>
-              <div className="text-[10px] font-mono text-orange-400 truncate">/admin Control Desk</div>
+              <div className="text-[10px] font-mono text-orange-400 truncate">/shakil Control Desk</div>
             </div>
           </div>
           <button
@@ -730,7 +754,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
         <div className="p-3 border-t border-slate-800/80 space-y-1.5 shrink-0">
           <button
             type="button"
-            onClick={onExitAdmin}
+            onClick={() => onExitAdmin(true)}
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/60"
           >
             <ArrowLeft className="w-4 h-4 text-slate-500" />
@@ -773,8 +797,57 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden md:inline text-xs font-mono text-slate-500">{authUser?.email}</span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden xl:inline text-xs font-mono text-slate-500">{authUser?.email}</span>
+
+            {/* Global Edit Mode Toggle (Live Frontend Pencil Overlay) */}
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={globalEditMode}
+                onClick={() => {
+                  const nextVal = !globalEditMode;
+                  setGlobalEditMode(nextVal);
+                  notify(
+                    'ok',
+                    nextVal
+                      ? 'Global Edit Mode enabled. Click "Live Editor" to overlay Quick Edit pencil icons on the frontend.'
+                      : 'Global Edit Mode disabled.'
+                  );
+                }}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 focus:outline-none"
+                title="Toggle Global Edit Mode (overlays Quick Edit pencil icons across the live frontend)"
+              >
+                <Pencil
+                  className={`w-3.5 h-3.5 ${globalEditMode ? 'text-amber-600' : 'text-slate-400'}`}
+                />
+                <span className="hidden sm:inline">Global Edit Mode</span>
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    globalEditMode ? 'bg-amber-500' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      globalEditMode ? 'translate-x-[18px]' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
+              </button>
+              {globalEditMode && (
+                <button
+                  type="button"
+                  onClick={() => onExitAdmin(true)}
+                  className="ml-1 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-amber-300 text-[11px] font-bold transition-colors"
+                  title="Open live public site with Quick Edit pencil icons active"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Live Editor</span>
+                </button>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => {
@@ -858,6 +931,134 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
           {/* TAB 0: OVERVIEW & GLOBAL KILL SWITCHES */}
           {tab === 'overview' && (
             <section className="space-y-6">
+              {/* Global Edit Mode — Live Frontend Visual Editor Card */}
+              {(() => {
+                const liveTextCount = Object.keys(platformConfig.liveOverrides?.text || {}).length;
+                const liveImgCount = Object.keys(platformConfig.liveOverrides?.images || {}).length;
+                const hasCustomLogo = Boolean(platformConfig.liveOverrides?.brandLogoUrl?.trim());
+                const totalLiveOverrides = liveTextCount + liveImgCount + (hasCustomLogo ? 1 : 0);
+
+                return (
+                  <div className="bg-slate-950 text-white border border-slate-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/40 flex items-center justify-center shrink-0">
+                          <Pencil className="w-4 h-4 text-amber-400" />
+                        </span>
+                        <h2 className="font-display font-bold text-base text-white">
+                          Global Edit Mode — Live Frontend Visual Editor
+                        </h2>
+                        <span className="text-xs font-mono text-amber-300">
+                          {globalEditMode ? 'Active' : 'Off'} · {totalLiveOverrides} live{' '}
+                          {totalLiveOverrides === 1 ? 'override' : 'overrides'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
+                        Enable Global Edit Mode to overlay Quick Edit pencil icons across every text
+                        block, image, and branding element on the live frontend. Updates sync
+                        directly to Firestore and appear immediately for all visitors without
+                        reloading.
+                      </p>
+                      <div className="text-[11px] font-mono text-slate-400">
+                        Text overrides: {liveTextCount} · Image overrides: {liveImgCount} · Custom
+                        logo: {hasCustomLogo ? 'Active' : 'Default 3D Crest'}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={globalEditMode}
+                        onClick={() => {
+                          const nextVal = !globalEditMode;
+                          setGlobalEditMode(nextVal);
+                          notify(
+                            'ok',
+                            nextVal
+                              ? 'Global Edit Mode enabled. Launch the live site to click any Quick Edit pencil icon.'
+                              : 'Global Edit Mode turned off.'
+                          );
+                        }}
+                        className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold border transition-colors ${
+                          globalEditMode
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200 hover:bg-amber-500/30'
+                            : 'bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-500'
+                        }`}
+                      >
+                        <span>{globalEditMode ? 'Edit Mode: ON' : 'Edit Mode: OFF'}</span>
+                        <span
+                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                            globalEditMode ? 'bg-amber-400' : 'bg-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-slate-950 transition-transform ${
+                              globalEditMode ? 'translate-x-[18px]' : 'translate-x-1'
+                            }`}
+                          />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!globalEditMode) setGlobalEditMode(true);
+                          onExitAdmin(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open Live Frontend Editor</span>
+                      </button>
+
+                      {totalLiveOverrides > 0 && !confirmResetLiveEdits && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetLiveEdits(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-rose-950 border border-slate-700 hover:border-rose-500/60 text-slate-300 hover:text-rose-200 text-xs font-semibold transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Reset All</span>
+                        </button>
+                      )}
+
+                      {confirmResetLiveEdits && (
+                        <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-950/90 border border-rose-500/60 text-xs">
+                          <span className="text-rose-200 font-semibold">Clear all overrides?</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setConfirmResetLiveEdits(false);
+                              setBusy(true);
+                              try {
+                                await resetAllLiveOverrides();
+                                notify('ok', 'All live frontend overrides restored to defaults.');
+                              } catch (err) {
+                                notify('err', formatUiError(err));
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmResetLiveEdits(false)}
+                            className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Financial & Platform Telemetry KPIs */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -1798,8 +1999,9 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                         <th className="py-2.5 pr-3">Handle / Upline</th>
                         <th className="py-2.5 pr-3">KYC</th>
                         <th className="py-2.5 pr-3">ID Document</th>
-                        <th className="py-2.5 pr-3">USD Vault</th>
-                        <th className="py-2.5 pr-3">Profit Bal</th>
+                        <th className="py-2.5 pr-3">Deposit Bal</th>
+                        <th className="py-2.5 pr-3">Income Bal</th>
+                        <th className="py-2.5 pr-3">Trading Bal</th>
                         <th className="py-2.5 pr-3">Invested</th>
                         <th className="py-2.5 text-right">Controls</th>
                       </tr>
@@ -1810,6 +2012,11 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                           <td className="py-2.5 pr-3">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-semibold text-slate-900">{u.fullName}</span>
+                              {u.ultraProAccountActive && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-bold uppercase">
+                                  ULTRA PRO
+                                </span>
+                              )}
                               {u.suspended && (
                                 <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[9px] font-bold uppercase">
                                   SUSPENDED
@@ -1868,10 +2075,26 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                           <td className="py-2.5 pr-3 font-mono tabular-nums text-emerald-700">
                             ${u.profitBalance.toFixed(2)}
                           </td>
+                          <td className="py-2.5 pr-3 font-mono tabular-nums text-amber-700 font-semibold">
+                            ${(u.tradingBalance || 0).toFixed(2)}
+                          </td>
                           <td className="py-2.5 pr-3 font-mono tabular-nums">
                             ${u.totalInvested.toFixed(2)}
                           </td>
                           <td className="py-2.5 text-right whitespace-nowrap space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQuickGiftUser(u);
+                                setDepositGiftAmount('100');
+                                setDepositGiftNote('Super Admin Deposit Wallet Gift for AI Package Purchase');
+                              }}
+                              className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-500 inline-flex items-center gap-1"
+                              title="Gift USD directly to this user's Deposit Wallet so they can buy packages"
+                            >
+                              <Gift className="w-3 h-3" />
+                              Gift $
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -1962,9 +2185,192 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
             </section>
           )}
 
-          {/* TAB 2: MENTOR GIFTED ACCOUNTS & OVERRIDE COMMISSION */}
+          {/* TAB 2: DEPOSIT WALLET GIFTS & MENTOR GIFTED ACCOUNTS */}
           {tab === 'mentors' && (
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <section className="space-y-6">
+              {/* Direct Deposit Wallet Dollar Gift Panel */}
+              <div className="bg-gradient-to-br from-emerald-50 via-white to-white border border-emerald-200 rounded-2xl p-6 shadow-sm">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-6 space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-md">
+                          <Gift className="w-3.5 h-3.5" />
+                          Instant Deposit Wallet Gift
+                        </span>
+                        <h2 className="font-display font-bold text-slate-900 text-lg mt-2">
+                          Gift Dollars to Any User&apos;s Deposit Wallet
+                        </h2>
+                        <p className="text-xs text-slate-600 mt-1">
+                          Credit USD directly into a registered user&apos;s <strong className="text-slate-900">Deposit Wallet</strong> so they can immediately purchase any AI Trading package or activate an Ultra Pro Trading Account ($1,000). The user receives an instant in-app gift notification.
+                        </p>
+                      </div>
+                    </div>
+
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!depositGiftTargetUid) {
+                          notify('err', 'Select a client account to gift Deposit Wallet dollars.');
+                          return;
+                        }
+                        const amt = Number(depositGiftAmount);
+                        if (!Number.isFinite(amt) || amt <= 0) {
+                          notify('err', 'Enter a valid USD gift amount.');
+                          return;
+                        }
+                        setBusy(true);
+                        try {
+                          const targetUser = allUsers.find((x) => x.uid === depositGiftTargetUid);
+                          await giftUserDepositWallet({
+                            targetUid: depositGiftTargetUid,
+                            amountUsd: amt,
+                            note: depositGiftNote,
+                          });
+                          notify(
+                            'ok',
+                            `Gifted +$${amt.toFixed(2)} to ${targetUser?.fullName || 'user'}'s Deposit Wallet. They can now purchase packages immediately.`
+                          );
+                          setDepositGiftAmount('100');
+                        } catch (err) {
+                          notify('err', formatUiError(err));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="space-y-3"
+                    >
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Select Client Account
+                        </label>
+                        <select
+                          required
+                          value={depositGiftTargetUid}
+                          onChange={(e) => setDepositGiftTargetUid(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-xs bg-white focus:border-emerald-500 focus:outline-none"
+                        >
+                          <option value="">-- Choose Registered User --</option>
+                          {allUsers.map((u) => (
+                            <option key={u.uid} value={u.uid}>
+                              {u.fullName} ({u.handle}) — Deposit: ${u.usdBalance.toFixed(2)} — {u.email}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            Gift Amount (USD)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            step="0.01"
+                            required
+                            value={depositGiftAmount}
+                            onChange={(e) => setDepositGiftAmount(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono font-bold text-sm bg-white focus:border-emerald-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            Quick Presets
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[50, 100, 500, 1000, 2500].map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setDepositGiftAmount(String(preset))}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-colors ${
+                                  Number(depositGiftAmount) === preset
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                                }`}
+                              >
+                                ${preset.toLocaleString()}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Gift Note (Visible to Client)
+                        </label>
+                        <input
+                          type="text"
+                          value={depositGiftNote}
+                          onChange={(e) => setDepositGiftNote(e.target.value)}
+                          placeholder="e.g. Welcome package bonus, VIP Deposit Gift"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:border-emerald-500 focus:outline-none"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={busy || !depositGiftTargetUid}
+                        className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                      >
+                        <Gift className="w-4 h-4" />
+                        {busy
+                          ? 'Crediting Deposit Wallet...'
+                          : `Gift $${Number(depositGiftAmount || 0).toFixed(2)} to Deposit Wallet`}
+                      </button>
+                    </form>
+                  </div>
+
+                  <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-display font-bold text-slate-900 text-sm">
+                        Recent Deposit Wallet Gifts
+                      </h3>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {allAdminLogs.filter((l) => l.action === 'DEPOSIT_WALLET_GIFTED').length} logged
+                      </span>
+                    </div>
+                    {allAdminLogs.filter((l) => l.action === 'DEPOSIT_WALLET_GIFTED').length === 0 ? (
+                      <p className="text-xs text-slate-500 py-6 text-center">
+                        No Deposit Wallet dollar gifts recorded yet. Select a user on the left to send an instant package-ready USD gift.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {allAdminLogs
+                          .filter((l) => l.action === 'DEPOSIT_WALLET_GIFTED')
+                          .slice(0, 12)
+                          .map((log) => (
+                            <div
+                              key={log.id}
+                              className="p-3 rounded-lg bg-emerald-50/60 border border-emerald-100 flex items-start justify-between gap-3 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 truncate">
+                                  {log.targetLabel || log.targetUid}
+                                </div>
+                                <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">
+                                  {log.details}
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <div className="font-mono font-bold text-emerald-700 tabular-nums">
+                                  +${Number(log.amountUsd || 0).toFixed(2)}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {formatTimestamp(log.createdAt)}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
                 <h2 className="font-display font-bold text-slate-900 text-base">
                   Gift Mentor Account (Automatic {mentorMultiplier}× Volume Rule)
@@ -2143,6 +2549,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                   </div>
                 )}
               </div>
+            </div>
             </section>
           )}
 
@@ -2655,11 +3062,11 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
 
                 <div className="md:col-span-4">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Announcement Title (max 120 chars)
+                    Announcement Title (max 240 chars)
                   </label>
                   <input
                     type="text"
-                    maxLength={120}
+                    maxLength={240}
                     value={draftConfig.dashboardAnnouncement.title}
                     onChange={(e) =>
                       setDraftConfig({
@@ -2677,11 +3084,11 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
 
                 <div className="md:col-span-12">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Announcement Message (max 500 chars)
+                    Announcement Message (max 2500 chars)
                   </label>
                   <textarea
                     rows={3}
-                    maxLength={500}
+                    maxLength={2500}
                     value={draftConfig.dashboardAnnouncement.message}
                     onChange={(e) =>
                       setDraftConfig({
@@ -2911,10 +3318,10 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                   <div>
                     <h2 className="font-display font-bold text-slate-900 text-lg flex items-center gap-2">
                       <Sparkles className="w-5 h-5 text-orange-600" />
-                      Banner Ad Manager (Alphatradex Coin Page &amp; Site-Wide)
+                      Banner Ad Manager (Alphatrdx.com Coin Page &amp; Site-Wide)
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Run promotional banner ads on the Alphatradex Coin page or globally across all pages. Supports external links or in-page mining jump links (#coin-mining-desk).
+                      Run promotional banner ads on the Alphatrdx.com Coin page or globally across all pages. Supports external links or in-page mining jump links (#coin-mining-desk).
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -2924,7 +3331,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                         const newAd: BannerAdConfig = {
                           id: `ad_${Date.now().toString(36)}`,
                           enabled: true,
-                          title: 'New Alphatradex ($ATX) Promotion',
+                          title: 'New Alphatrdx.com ($ATX) Promotion',
                           subtitle: 'Stake or tap daily to grow your on-chain allocation.',
                           badgeText: 'Featured',
                           ctaText: 'Start Mining',
@@ -4759,7 +5166,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                           },
                         })
                       }
-                      placeholder="support@alphatradex.pro"
+                      placeholder="support@alphatrdx.com"
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono"
                     />
                   </div>
@@ -4813,6 +5220,8 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
 
           {tab === 'launchpad-config' && <LaunchpadConfig onNotify={notify} />}
 
+          {tab === 'exchanger-admin' && <AdminExchangerPanel onNotify={notify} />}
+
           {tab === 'ecosystem-controls' && (
             <AdminEcosystemControlsPanel
               allLaunchpadTokens={allLaunchpadTokens}
@@ -4845,7 +5254,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
           {tab === 'email-api' && authUser && (
             <AdminResendEmailSettingsPanel
               authUserEmail={authUser.email || ''}
-              getIdToken={() => authUser.getIdToken()}
+              getIdToken={() => authUser.getIdToken(true)}
               allUsers={allUsers}
               auditLogs={allAuditLogs}
               onNotify={notify}
@@ -5152,7 +5561,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
               </div>
 
               {/* Client Summary Bar */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-50 border-b border-slate-200 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-4 bg-slate-50 border-b border-slate-200 text-xs">
                 <div>
                   <div className="text-slate-500">Deposit Wallet</div>
                   <div className="font-mono font-bold text-sm text-slate-900 tabular-nums">
@@ -5166,15 +5575,21 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                   </div>
                 </div>
                 <div>
+                  <div className="text-slate-500">Trading Wallet</div>
+                  <div className="font-mono font-bold text-sm text-amber-700 tabular-nums">
+                    ${(liveClient.tradingBalance || 0).toFixed(2)}
+                  </div>
+                </div>
+                <div>
                   <div className="text-slate-500">Total Invested</div>
                   <div className="font-mono font-bold text-sm text-slate-900 tabular-nums">
                     ${liveClient.totalInvested.toFixed(2)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Total Withdrawn</div>
-                  <div className="font-mono font-bold text-sm text-orange-600 tabular-nums">
-                    ${liveClient.totalWithdrawn.toFixed(2)}
+                  <div className="text-slate-500">Ultra Pro Status</div>
+                  <div className={`font-bold text-xs mt-0.5 ${liveClient.ultraProAccountActive ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {liveClient.ultraProAccountActive ? 'ACTIVE ($1,000 Tier)' : 'LOCKED'}
                   </div>
                 </div>
               </div>
@@ -5208,6 +5623,49 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
               <div className="p-5 max-h-[65vh] overflow-y-auto space-y-5 text-xs">
                 {manageClientSubTab === 'controls' && (
                   <div className="space-y-5">
+                    {/* Ultra Pro Trading Account Toggle */}
+                    <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="font-display font-bold text-slate-900 text-sm flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-amber-600" />
+                          Ultra Pro Trading Account ($1,000 Tier)
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          {liveClient.ultraProAccountActive
+                            ? 'Active — Client can transfer directly from Deposit Wallet to Trading Wallet and execute live trades.'
+                            : 'Locked — Client must pay $1,000 from Deposit Wallet (or you can grant Ultra Pro access manually here).'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const nextState = !liveClient.ultraProAccountActive;
+                            await adminSetUltraProStatus(liveClient.uid, nextState);
+                            notify(
+                              'ok',
+                              nextState
+                                ? `Activated Ultra Pro Trading Account for ${liveClient.fullName}.`
+                                : `Revoked Ultra Pro Trading Account for ${liveClient.fullName}.`
+                            );
+                          } catch (err) {
+                            notify('err', formatUiError(err));
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className={`px-4 py-2 rounded-lg font-semibold text-white whitespace-nowrap transition-colors ${
+                          liveClient.ultraProAccountActive
+                            ? 'bg-slate-700 hover:bg-slate-800'
+                            : 'bg-amber-600 hover:bg-amber-500'
+                        }`}
+                      >
+                        {liveClient.ultraProAccountActive ? 'Revoke Ultra Pro' : 'Activate Ultra Pro'}
+                      </button>
+                    </div>
+
                     {/* Direct Wallet Credit / Debit */}
                     <form
                       onSubmit={async (e) => {
@@ -5253,11 +5711,14 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                           <label className="block font-semibold text-slate-700 mb-1">Target Wallet</label>
                           <select
                             value={balWallet}
-                            onChange={(e) => setBalWallet(e.target.value as 'usdBalance' | 'profitBalance')}
+                            onChange={(e) =>
+                              setBalWallet(e.target.value as 'usdBalance' | 'profitBalance' | 'tradingBalance')
+                            }
                             className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
                           >
                             <option value="usdBalance">Deposit Wallet (usdBalance)</option>
                             <option value="profitBalance">Income Wallet (profitBalance)</option>
+                            <option value="tradingBalance">Trading Wallet (tradingBalance)</option>
                           </select>
                         </div>
                         <div>
@@ -5522,6 +5983,130 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: () => void }> = ({ onExitA
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Quick Gift USD to Deposit Wallet Modal */}
+      {quickGiftUser && (() => {
+        const liveTarget = allUsers.find((x) => x.uid === quickGiftUser.uid) || quickGiftUser;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full overflow-hidden shadow-2xl">
+              <div className="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Gift className="w-5 h-5" />
+                  <div>
+                    <div className="font-display font-bold text-sm">Gift Dollars to Deposit Wallet</div>
+                    <div className="text-[11px] text-emerald-100">
+                      {liveTarget.fullName} ({liveTarget.handle})
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQuickGiftUser(null)}
+                  className="text-xs px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-white"
+                >
+                  Close
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const amt = Number(depositGiftAmount);
+                  if (!Number.isFinite(amt) || amt <= 0) {
+                    notify('err', 'Enter a positive USD gift amount.');
+                    return;
+                  }
+                  setBusy(true);
+                  try {
+                    await giftUserDepositWallet({
+                      targetUid: liveTarget.uid,
+                      amountUsd: amt,
+                      note: depositGiftNote,
+                    });
+                    notify(
+                      'ok',
+                      `Gifted +$${amt.toFixed(2)} USD to ${liveTarget.fullName}'s Deposit Wallet for package purchase.`
+                    );
+                    setQuickGiftUser(null);
+                  } catch (err) {
+                    notify('err', formatUiError(err));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="p-5 space-y-4 text-xs"
+              >
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                  <div>
+                    <div className="text-slate-500">Current Deposit Wallet</div>
+                    <div className="font-mono font-bold text-base text-slate-900 tabular-nums">
+                      ${liveTarget.usdBalance.toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-slate-500">After Gift</div>
+                    <div className="font-mono font-bold text-base text-emerald-700 tabular-nums">
+                      ${(liveTarget.usdBalance + Math.max(0, Number(depositGiftAmount) || 0)).toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Gift Amount (USD)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    step="0.01"
+                    required
+                    value={depositGiftAmount}
+                    onChange={(e) => setDepositGiftAmount(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-300 font-mono font-bold text-base bg-white"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {[50, 100, 250, 500, 1000, 5000].map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setDepositGiftAmount(String(p))}
+                        className={`px-2.5 py-1 rounded-md font-mono font-semibold border ${
+                          Number(depositGiftAmount) === p
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                        }`}
+                      >
+                        +${p.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Note for Client</label>
+                  <input
+                    type="text"
+                    value={depositGiftNote}
+                    onChange={(e) => setDepositGiftNote(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  />
+                </div>
+
+                <p className="text-[11px] text-slate-500">
+                  Credited immediately to the user&apos;s Deposit Wallet so they can buy AI Trading packages or activate an Ultra Pro Account ($1,000).
+                </p>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2"
+                >
+                  <Gift className="w-4 h-4" />
+                  {busy ? 'Sending Gift...' : `Send +$${Number(depositGiftAmount || 0).toFixed(2)} Gift Now`}
+                </button>
+              </form>
             </div>
           </div>
         );

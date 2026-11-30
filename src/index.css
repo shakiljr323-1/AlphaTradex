@@ -55,3 +55,43 @@
 .animate-ticker-scroll:hover {
   animation-play-state: paused;
 }
+
+@keyframes rig-frame-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.animate-rig-frame-eco {
+  animation: rig-frame-pulse 4.2s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.animate-rig-frame-pro {
+  animation: rig-frame-pulse 3s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.animate-rig-frame-institutional {
+  animation: rig-frame-pulse 2.1s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.animate-rig-frame-overdrive {
+  animation: rig-frame-pulse 1.45s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rig-frame-eco,
+  .animate-rig-frame-pro,
+  .animate-rig-frame-institutional,
+  .animate-rig-frame-overdrive {
+    animation: none;
+    opacity: 0.7;
+  }
+}

@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Clock,
   FileCheck,
+  KeyRound,
+  Lock,
   Mail,
   Phone,
   ShieldCheck,
@@ -23,11 +25,13 @@ import {
 import { confirmFirebasePhoneOtp, sendFirebasePhoneOtp } from '../lib/firebase';
 import { IdType, UserProfile } from '../types/platform';
 import { compressImageToDataUrl, formatTimestamp } from '../utils/investmentMath';
+import { ProfileSecurity2faTab } from './ProfileSecurity2faTab';
 
 interface ProfileManagementViewProps {
   userProfile: UserProfile;
   authEmail: string;
   usesPasswordProvider: boolean;
+  initialTab?: 'profile' | 'security';
   onUpdateProfileAvatar: (avatarData: string, fullName?: string) => Promise<void>;
   onUpdateUserPhone: (params: {
     countryCode: string;
@@ -47,7 +51,48 @@ interface ProfileManagementViewProps {
     idPhotoData: string;
     portraitPhotoData: string;
   }) => Promise<void>;
+  onSetupTotp2fa: () => Promise<{
+    ok: boolean;
+    secretFormatted: string;
+    otpauthUri: string;
+    qrDataUrl: string;
+    issuer: string;
+    expiresInSeconds: number;
+  }>;
+  onEnableTotp2fa: (code: string) => Promise<{
+    ok: boolean;
+    enabled: boolean;
+    enrolledAtMs: number;
+    backupCodes: string[];
+    backupCodesRemaining: number;
+  }>;
+  onVerifyTotpAction: (
+    code: string,
+    action: string
+  ) => Promise<{
+    ok: boolean;
+    verified: boolean;
+    usedBackupCode: boolean;
+    backupCodesRemaining: number;
+  }>;
+  onUpdateTotpPolicies: (params: {
+    code: string;
+    requireForWithdrawals: boolean;
+    requireForSensitiveChanges: boolean;
+  }) => Promise<{
+    ok: boolean;
+    requireForWithdrawals: boolean;
+    requireForSensitiveChanges: boolean;
+    backupCodesRemaining: number;
+  }>;
+  onRegenerateTotpBackupCodes: (code: string) => Promise<{
+    ok: boolean;
+    backupCodes: string[];
+    backupCodesRemaining: number;
+  }>;
+  onDisableTotp2fa: (code: string) => Promise<{ ok: boolean; enabled: boolean }>;
   onOpenKycVerification?: () => void;
+  onOpenSecurityCenter?: () => void;
   onNotify: (type: 'ok' | 'err', text: string) => void;
 }
 
@@ -55,13 +100,22 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
   userProfile,
   authEmail,
   usesPasswordProvider,
+  initialTab = 'profile',
   onUpdateProfileAvatar,
   onUpdateUserPhone,
   onUpdateAccountEmail,
   onSubmitKyc,
+  onSetupTotp2fa,
+  onEnableTotp2fa,
+  onVerifyTotpAction,
+  onUpdateTotpPolicies,
+  onRegenerateTotpBackupCodes,
+  onDisableTotp2fa,
   onOpenKycVerification,
+  onOpenSecurityCenter,
   onNotify,
 }) => {
+  const [activeSettingsTab, setActiveSettingsTab] = useState<'profile' | 'security'>(initialTab);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const kycIdInputRef = useRef<HTMLInputElement | null>(null);
   const kycPortraitInputRef = useRef<HTMLInputElement | null>(null);
@@ -73,8 +127,18 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
 
   const [newEmail, setNewEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
+  const [emailTotpCode, setEmailTotpCode] = useState('');
   const [emailBusy, setEmailBusy] = useState(false);
   const [pendingEmailNotice, setPendingEmailNotice] = useState<string | null>(null);
+  const [phoneTotpCode, setPhoneTotpCode] = useState('');
+
+  const requiresTotpForSensitiveChanges =
+    userProfile.twoFactorEnabled === true &&
+    userProfile.twoFactorRequireForSensitiveChanges !== false;
+
+  useEffect(() => {
+    setActiveSettingsTab(initialTab);
+  }, [initialTab]);
 
   const [phoneCountryCode, setPhoneCountryCode] = useState(userProfile.countryCode || 'BD');
   const initialCountry = getCountryByCode(userProfile.countryCode || 'BD');
@@ -176,11 +240,22 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
   const handleEmailUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     setPendingEmailNotice(null);
+    if (requiresTotpForSensitiveChanges && emailTotpCode.trim().length < 6) {
+      onNotify(
+        'err',
+        'Enter your 6-digit Google Authenticator code (or backup code) to authorize changing your account email.'
+      );
+      return;
+    }
     setEmailBusy(true);
     try {
+      if (requiresTotpForSensitiveChanges) {
+        await onVerifyTotpAction(emailTotpCode.trim(), 'update_email');
+      }
       const res = await onUpdateAccountEmail(newEmail, currentPassword || undefined);
       setNewEmail('');
       setCurrentPassword('');
+      setEmailTotpCode('');
       if (res.status === 'verification_sent') {
         const msg = `Verification link sent to ${res.email}. Click the link in your new inbox to complete updating your account email.`;
         setPendingEmailNotice(msg);
@@ -242,7 +317,7 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
                 Profile Management
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Customize your profile avatar, review your KYC verification status, and manage your account email address.
+                Customize your profile avatar, manage KYC verification, account email, and Google Authenticator 2FA security.
               </p>
             </div>
           </div>
@@ -255,7 +330,51 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
           </span>
         </div>
 
-        {/* Avatar Upload + Profile Identity Row */}
+        {/* Profile Settings Tab Bar: Profile & KYC | Security (2FA) */}
+        <div
+          role="tablist"
+          aria-label="Profile settings sections"
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-800"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSettingsTab === 'profile'}
+            onClick={() => setActiveSettingsTab('profile')}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+              activeSettingsTab === 'profile'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            <span>Profile &amp; KYC</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSettingsTab === 'security'}
+            onClick={() => setActiveSettingsTab('security')}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+              activeSettingsTab === 'security'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Security</span>
+            <span
+              className={`text-[11px] font-mono ${
+                userProfile.twoFactorEnabled ? 'text-emerald-400' : 'text-amber-400'
+              }`}
+            >
+              · {userProfile.twoFactorEnabled ? '2FA On' : 'Setup 2FA'}
+            </span>
+          </button>
+        </div>
+
+        {/* Avatar Upload + Profile Identity Row (Profile Tab) */}
+        {activeSettingsTab === 'profile' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center pt-2 border-t border-slate-800/80">
           <div className="lg:col-span-5 flex flex-col sm:flex-row items-center gap-4">
             <div className="relative shrink-0">
@@ -367,9 +486,26 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
             </div>
           </form>
         </div>
+        )}
       </div>
 
+      {/* SECURITY TAB: GOOGLE AUTHENTICATOR 2FA */}
+      {activeSettingsTab === 'security' && (
+        <ProfileSecurity2faTab
+          userProfile={userProfile}
+          authEmail={authEmail}
+          onSetupTotp2fa={onSetupTotp2fa}
+          onEnableTotp2fa={onEnableTotp2fa}
+          onUpdateTotpPolicies={onUpdateTotpPolicies}
+          onRegenerateTotpBackupCodes={onRegenerateTotpBackupCodes}
+          onDisableTotp2fa={onDisableTotp2fa}
+          onOpenSecurityCenter={onOpenSecurityCenter}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* Two-Column Grid: KYC Status & Account Email Update */}
+      {activeSettingsTab === 'profile' && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* KYC Verification Status Card */}
         <div className="lg:col-span-6 bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-6 space-y-4 shadow-xl">
@@ -655,9 +791,32 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
                 </div>
               )}
 
+              {requiresTotpForSensitiveChanges && (
+                <div>
+                  <label className="block text-xs font-semibold text-emerald-300 mb-1 flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Google Authenticator 2FA Code (Required)</span>
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="text"
+                    maxLength={12}
+                    required
+                    value={emailTotpCode}
+                    onChange={(e) => setEmailTotpCode(e.target.value.slice(0, 12))}
+                    placeholder="Enter 6-digit Authenticator or backup code"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-500/40 bg-slate-900/90 text-white font-mono text-sm placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={emailBusy || !newEmail.trim()}
+                disabled={
+                  emailBusy ||
+                  !newEmail.trim() ||
+                  (requiresTotpForSensitiveChanges && emailTotpCode.trim().length < 6)
+                }
                 className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold transition-colors"
               >
                 {emailBusy ? 'Updating Email...' : 'Update Account Email'}
@@ -670,8 +829,10 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
           </p>
         </div>
       </div>
+      )}
 
       {/* Country & Phone Number Verification Card */}
+      {activeSettingsTab === 'profile' && (
       <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-6 space-y-4 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -751,9 +912,20 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
                   onNotify('err', phoneCheck.error || 'Enter a valid phone number.');
                   return;
                 }
+                if (requiresTotpForSensitiveChanges && phoneTotpCode.trim().length < 6) {
+                  onNotify(
+                    'err',
+                    'Enter your 6-digit Google Authenticator code below to authorize updating your phone number.'
+                  );
+                  return;
+                }
                 if (!phoneRecaptchaRef.current) return;
                 setPhoneBusy(true);
                 try {
+                  if (requiresTotpForSensitiveChanges) {
+                    await onVerifyTotpAction(phoneTotpCode.trim(), 'update_phone');
+                    setPhoneTotpCode('');
+                  }
                   const { confirmation } = await sendFirebasePhoneOtp(
                     phoneCheck.fullNumber,
                     phoneRecaptchaRef.current
@@ -793,13 +965,23 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
             >
               {phoneBusy ? 'Sending...' : 'Verify SMS'}
             </button>
-            <button
+              <button
               type="button"
               disabled={phoneBusy || !phoneCheck.valid}
               onClick={async () => {
                 if (!phoneCheck.valid) return;
+                if (requiresTotpForSensitiveChanges && phoneTotpCode.trim().length < 6) {
+                  onNotify(
+                    'err',
+                    'Enter your 6-digit Google Authenticator code below to authorize updating your phone number.'
+                  );
+                  return;
+                }
                 setPhoneBusy(true);
                 try {
+                  if (requiresTotpForSensitiveChanges) {
+                    await onVerifyTotpAction(phoneTotpCode.trim(), 'update_phone');
+                  }
                   await onUpdateUserPhone({
                     countryCode: activePhoneCountry.code,
                     countryName: activePhoneCountry.name,
@@ -809,6 +991,7 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
                       userProfile.phoneVerified === true &&
                       userProfile.phoneNumber === phoneCheck.fullNumber,
                   });
+                  setPhoneTotpCode('');
                   onNotify('ok', `Phone number ${phoneCheck.fullNumber} saved to profile.`);
                 } catch (err) {
                   onNotify('err', err instanceof Error ? err.message : 'Failed to save phone number.');
@@ -822,6 +1005,24 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
             </button>
           </div>
         </div>
+
+        {requiresTotpForSensitiveChanges && (
+          <div className="p-3 rounded-xl bg-slate-900/75 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <label className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5 shrink-0">
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>Authenticator 2FA Code (Required to Save Phone):</span>
+            </label>
+            <input
+              type="text"
+              inputMode="text"
+              maxLength={12}
+              value={phoneTotpCode}
+              onChange={(e) => setPhoneTotpCode(e.target.value.slice(0, 12))}
+              placeholder="6-digit Authenticator or backup code"
+              className="flex-1 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 font-mono text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+            />
+          </div>
+        )}
 
         {phoneOtpStep === 'sent' && (
           <div className="p-3 rounded-xl bg-slate-900/90 border border-orange-500/40 flex flex-wrap items-center gap-2">
@@ -886,6 +1087,7 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
 
         <div ref={phoneRecaptchaRef} />
       </div>
+      )}
     </section>
   );
 };

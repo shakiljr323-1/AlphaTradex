@@ -32,7 +32,7 @@ interface LaunchpadConfigProps {
   onNotify?: (type: 'ok' | 'err', msg: string) => void;
 }
 
-const MAX_CONTRACTS = 40;
+const MAX_CONTRACTS = 250;
 
 const STATUS_META: Record<
   LaunchpadContractDeploymentStatus,

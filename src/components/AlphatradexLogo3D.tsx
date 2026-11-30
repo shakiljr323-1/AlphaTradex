@@ -2,8 +2,17 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import { ArrowUpRight, Bot, Coins, Globe, ShieldCheck, Target, Users } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  Bot,
+  Coins,
+  Globe,
+  ShieldCheck,
+  Target,
+} from 'lucide-react';
 import { NavSection } from '../types/platform';
+import { usePlatform } from '../context/PlatformContext';
 
 export interface AlphatradexLogo3DProps {
   variant?: 'mark' | 'badge' | 'hero';
@@ -24,6 +33,8 @@ const SIZE_MAP: Record<NonNullable<AlphatradexLogo3DProps['size']>, string> = {
 
 const _targetQuat = new THREE.Quaternion();
 const _targetEuler = new THREE.Euler();
+const _instDummy = new THREE.Object3D();
+const _tmpColor = new THREE.Color();
 
 function createPrecisionDialTexture(): THREE.CanvasTexture {
   const size = 512;
@@ -82,6 +93,57 @@ function createPrecisionDialTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createSymbolCoinTexture(
+  symbol: string,
+  bgStart: string,
+  bgEnd: string,
+  ringColor: string,
+  textColor = '#FFFFFF'
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const cx = size / 2;
+    const cy = size / 2;
+    const grad = ctx.createRadialGradient(cx - 32, cy - 32, 16, cx, cy, 126);
+    grad.addColorStop(0, bgStart);
+    grad.addColorStop(1, bgEnd);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 126, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner milled coin ridge
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 108, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 94, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = textColor;
+    ctx.font = '800 124px Outfit, Plus Jakarta Sans, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(symbol, cx, cy + 7);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createContactShadowTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -112,7 +174,9 @@ export const AlphatradexCrestMark: React.FC<{
   sizeClass?: string;
   companyName?: string;
   className?: string;
-}> = ({ sizeClass = 'w-10 h-10', companyName = 'Alphatradex', className = '' }) => {
+}> = ({ sizeClass = 'w-10 h-10', companyName = 'Alphatrdx.com', className = '' }) => {
+  const { platformConfig } = usePlatform();
+  const customLogoUrl = platformConfig.liveOverrides?.brandLogoUrl?.trim() || '';
   const uid = useId().replace(/:/g, '');
   const goldGrad = `atx-gold-${uid}`;
   const goldDarkGrad = `atx-gold-dark-${uid}`;
@@ -122,11 +186,32 @@ export const AlphatradexCrestMark: React.FC<{
   const cyberGrad = `atx-cy-${uid}`;
   const glowId = `atx-glow-${uid}`;
 
+  if (customLogoUrl) {
+    return (
+      <span
+        data-edit-kind="branding"
+        data-edit-key="brand_logo"
+        data-edit-label="Site Brand & Logo"
+        className={`relative inline-flex items-center justify-center shrink-0 select-none group overflow-hidden rounded-lg ${sizeClass} ${className}`}
+        title={`${companyName} — Official Brand Mark`}
+      >
+        <img
+          src={customLogoUrl}
+          alt={companyName}
+          className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+        />
+      </span>
+    );
+  }
+
   return (
     <span
+      data-edit-kind="branding"
+      data-edit-key="brand_logo"
+      data-edit-label="Site Brand & Logo"
       className={`relative inline-flex items-center justify-center shrink-0 select-none group ${sizeClass} ${className}`}
       aria-hidden="true"
-      title={`${companyName} — AI Trading · Forex · Token Mining · Vault`}
+      title={`${companyName} — Trading · Mining · Exchanger · BTC Vault`}
     >
       <svg
         viewBox="0 0 64 64"
@@ -171,7 +256,6 @@ export const AlphatradexCrestMark: React.FC<{
           </filter>
         </defs>
 
-        {/* Extruded 3D bottom shadow bevel */}
         <path
           d="M32 5.5L55 18.8V45.2L32 58.5L9 45.2V18.8L32 5.5Z"
           fill="#020617"
@@ -179,26 +263,22 @@ export const AlphatradexCrestMark: React.FC<{
           opacity="0.78"
         />
 
-        {/* Chamfered outer 24K metallic gold vault shield */}
         <path
           d="M32 4L55.5 17.5V44.5L32 58L8.5 44.5V17.5L32 4Z"
           fill={`url(#${rimGrad})`}
         />
 
-        {/* Inner recessed obsidian prism vault chamber */}
         <path
           d="M32 7.2L52.6 19.1V42.9L32 54.8L11.4 42.9V19.1L32 7.2Z"
           fill={`url(#${obsidianGrad})`}
         />
 
-        {/* Upper-left glass prism specular reflection */}
         <path
           d="M32 7.2L52.6 19.1L32 30.8L11.4 19.1L32 7.2Z"
           fill="#FFFFFF"
           opacity="0.065"
         />
 
-        {/* Subtle inner precision vault ring */}
         <circle
           cx="32"
           cy="31"
@@ -209,22 +289,18 @@ export const AlphatradexCrestMark: React.FC<{
           strokeDasharray="2.5 3.2"
         />
 
-        {/* 3 Ascending Trading Candlesticks (Forex & Quant Growth Signal) */}
+        {/* Trading Candlesticks */}
         <g>
-          {/* Candle 1 (left, emerald) */}
           <line x1="24.5" y1="32" x2="24.5" y2="43.5" stroke="#34D399" strokeWidth="1.2" strokeLinecap="round" />
           <rect x="22.6" y="34.8" width="3.8" height="6.2" rx="0.9" fill={`url(#${emeraldGrad})`} />
 
-          {/* Candle 2 (center, emerald) */}
           <line x1="32" y1="25" x2="32" y2="41.5" stroke="#6EE7B7" strokeWidth="1.3" strokeLinecap="round" />
           <rect x="30" y="28.2" width="4" height="9.4" rx="0.9" fill={`url(#${emeraldGrad})`} />
 
-          {/* Candle 3 (right, breakout gold/emerald) */}
           <line x1="39.5" y1="19.5" x2="39.5" y2="38" stroke="#FDE047" strokeWidth="1.3" strokeLinecap="round" />
           <rect x="37.5" y="22.2" width="4" height="10.8" rx="0.9" fill={`url(#${goldGrad})`} />
         </g>
 
-        {/* 3D Extruded "A" Vault Arch Shadow Depth */}
         <path
           d="M32 14.2L45.2 45.2H39.4L36.5 38.2H27.5L24.6 45.2H18.8L32 14.2ZM32 22.8L29.1 32.6H34.9L32 22.8Z"
           fill={`url(#${goldDarkGrad})`}
@@ -232,14 +308,12 @@ export const AlphatradexCrestMark: React.FC<{
           opacity="0.92"
         />
 
-        {/* Primary 24K Brushed Gold "A" Vault Arch */}
         <path
           d="M32 14.2L45.2 45.2H39.4L36.5 38.2H27.5L24.6 45.2H18.8L32 14.2ZM32 22.8L29.1 32.6H34.9L32 22.8Z"
           fill={`url(#${goldGrad})`}
           filter={`url(#${glowId})`}
         />
 
-        {/* Upward Breakout Market Vector Arrow cutting across */}
         <path
           d="M17.5 37.8L28.5 29.8L34.2 32.6L46.8 18.4"
           stroke="#38BDF8"
@@ -255,7 +329,6 @@ export const AlphatradexCrestMark: React.FC<{
           strokeLinejoin="round"
         />
 
-        {/* Orbital gyro ring accent (Token + Global Ecosystem) */}
         <ellipse
           cx="32"
           cy="31"
@@ -267,7 +340,6 @@ export const AlphatradexCrestMark: React.FC<{
           strokeOpacity="0.72"
         />
 
-        {/* AI Neural Core Apex Gem */}
         <polygon
           points="32,8.8 35.2,12 32,15.2 28.8,12"
           fill={`url(#${cyberGrad})`}
@@ -279,15 +351,52 @@ export const AlphatradexCrestMark: React.FC<{
   );
 };
 
+interface AnimatedCandleBar {
+  body: THREE.Mesh;
+  wick: THREE.Mesh;
+  mat: THREE.MeshPhysicalMaterial;
+  baseX: number;
+  baseY: number;
+  phase: number;
+  speed: number;
+  amp: number;
+}
+
+interface BitcoinBubbleUnit {
+  group: THREE.Group;
+  coin: THREE.Mesh;
+  shell: THREE.Mesh;
+  xBase: number;
+  zBase: number;
+  y: number;
+  speed: number;
+  phase: number;
+  popY: number;
+  radius: number;
+}
+
+interface BurstSpark {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+  scale: number;
+  isGold: boolean;
+}
+
 /**
- * Interactive WebGL 3D Alphatradex Emblem for Home Hero showcase.
- * Composite 10-part kinetic sculpture:
- * - Precision machined chronograph dial + beveled obsidian hex vault
- * - Brushed 24K gold hexagonal bezel + 6 titanium locking bolts (InstancedMesh)
- * - Sculpted 3D "A" Vault Arch + 3 glowing emerald/gold ascending trading candlesticks
- * - Extruded golden upward breakout trajectory arrow + Sapphire AI Neural apex core
- * - Twin counter-rotating orbital gyroscopes with 4 domain satellites (ATX Coin, AI Core, Forex Globe, Vault Prism)
- * - Soft radial studio contact shadow + drag/hover damped kinematics
+ * Interactive WebGL 3D Alphatrdx.com Visual Ecosystem Stage:
+ * - Central brushed 24K gold hexagonal vault + sculpted "A" monogram
+ * - 5 Live oscillating Up/Down Trading Candlesticks (bullish emerald / bearish crimson / breakout gold)
+ * - Orbiting composite 3D ASIC Mining Machine (chassis, cooling fins, twin high-RPM fans, hash LEDs)
+ * - Orbiting 3D Exchanger Swap System (counter-rotating swap arcs, arrowheads, USD <-> USDT energy transfer)
+ * - Rising iridescent Bitcoin (₿) Bubble Blast system with radial shockwave ring & InstancedMesh spark pop bursts
+ * - Drag 3D emblem to inspect + click/tap anywhere on stage to trigger a live Bitcoin Bubble Blast!
  */
 const HeroLogoWebGLStage: React.FC<{
   companyName: string;
@@ -342,7 +451,7 @@ const HeroLogoWebGLStage: React.FC<{
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.2;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setClearColor(0x000000, 0);
@@ -357,8 +466,8 @@ const HeroLogoWebGLStage: React.FC<{
     renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 60);
-    camera.position.set(0, 0.16, 7.35);
+    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 60);
+    camera.position.set(0, 0.18, 7.65);
     camera.lookAt(0, -0.02, 0);
 
     // Studio reflection environment
@@ -368,10 +477,10 @@ const HeroLogoWebGLStage: React.FC<{
     pmremGenerator.dispose();
 
     // 3-point + studio softbox lighting
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1c1917, 0.9);
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1c1917, 0.95);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffe4b5, 2.7);
+    const keyLight = new THREE.DirectionalLight(0xffe4b5, 2.75);
     keyLight.position.set(4.5, 5.5, 6);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -381,12 +490,12 @@ const HeroLogoWebGLStage: React.FC<{
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.8);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.9);
     rimLight.position.set(-5.2, -2.0, -4.5);
     scene.add(rimLight);
 
-    const coreAmberLight = new THREE.PointLight(0xf59e0b, 3.6, 10, 1.7);
-    coreAmberLight.position.set(0.3, 0.25, 2.35);
+    const coreAmberLight = new THREE.PointLight(0xf59e0b, 3.8, 11, 1.7);
+    coreAmberLight.position.set(0.3, 0.25, 2.45);
     scene.add(coreAmberLight);
 
     if (!isSoftwareGl) {
@@ -397,12 +506,19 @@ const HeroLogoWebGLStage: React.FC<{
       scene.add(softbox);
     }
 
-    // Procedural Textures (dial & contact shadow)
+    // Procedural Textures
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const dialTex = createPrecisionDialTexture();
-    dialTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    dialTex.anisotropy = maxAniso;
     const shadowTex = createContactShadowTexture();
+    const btcCoinTex = createSymbolCoinTexture('₿', '#FDE047', '#EA580C', '#FEF08A', '#FFFFFF');
+    btcCoinTex.anisotropy = maxAniso;
+    const usdtCoinTex = createSymbolCoinTexture('₮', '#34D399', '#047857', '#A7F3D0', '#FFFFFF');
+    usdtCoinTex.anisotropy = maxAniso;
+    const usdCoinTex = createSymbolCoinTexture('$', '#FBBF24', '#B45309', '#FDE68A', '#FFFFFF');
+    usdCoinTex.anisotropy = maxAniso;
 
-    // PBR Materials with >= 0.25 roughness separation between adjacent parts
+    // PBR Materials
     const goldMat = new THREE.MeshPhysicalMaterial({
       color: 0xf59e0b,
       metalness: 0.94,
@@ -439,13 +555,34 @@ const HeroLogoWebGLStage: React.FC<{
       roughness: 0.38,
     });
 
-    const emeraldCandleMat = new THREE.MeshPhysicalMaterial({
+    const darkChassisMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      metalness: 0.75,
+      roughness: 0.42,
+    });
+
+    const fanBladeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      metalness: 0.45,
+      roughness: 0.22,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.65,
+    });
+
+    const hashLedMat = new THREE.MeshStandardMaterial({
+      color: 0x34d399,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.8,
+      roughness: 0.2,
+    });
+
+    const emeraldSwapMat = new THREE.MeshPhysicalMaterial({
       color: 0x10b981,
-      metalness: 0.15,
-      roughness: 0.12,
+      metalness: 0.25,
+      roughness: 0.14,
       clearcoat: 1.0,
       emissive: 0x10b981,
-      emissiveIntensity: 1.25,
+      emissiveIntensity: 1.1,
     });
 
     const cyberCoreMat = new THREE.MeshPhysicalMaterial({
@@ -479,10 +616,47 @@ const HeroLogoWebGLStage: React.FC<{
       depthWrite: false,
     });
 
+    const bubbleShellMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfef3c7,
+      metalness: 0.08,
+      roughness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.26,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.22,
+      depthWrite: false,
+    });
+
+    const btcFaceMat = new THREE.MeshStandardMaterial({
+      map: btcCoinTex,
+      metalness: 0.6,
+      roughness: 0.22,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.28,
+    });
+
+    const usdtFaceMat = new THREE.MeshStandardMaterial({
+      map: usdtCoinTex,
+      metalness: 0.5,
+      roughness: 0.22,
+      emissive: 0x065f46,
+      emissiveIntensity: 0.25,
+    });
+
+    const usdFaceMat = new THREE.MeshStandardMaterial({
+      map: usdCoinTex,
+      metalness: 0.62,
+      roughness: 0.2,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.25,
+    });
+
     const energyRingMat = new THREE.MeshStandardMaterial({
       color: 0xfbbf24,
       emissive: 0xf97316,
-      emissiveIntensity: 1.5,
+      emissiveIntensity: 1.45,
       roughness: 0.25,
       metalness: 0.5,
     });
@@ -492,7 +666,7 @@ const HeroLogoWebGLStage: React.FC<{
 
     // 1. Hexagonal Obsidian Vault Backplate
     const hexOuter = new THREE.Shape();
-    const hexRadius = 1.6;
+    const hexRadius = 1.56;
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI / 3) * i - Math.PI / 2;
       const x = Math.cos(a) * hexRadius;
@@ -515,15 +689,15 @@ const HeroLogoWebGLStage: React.FC<{
     emblemGroup.add(hexBackMesh);
 
     // 2. Machined Precision Chronograph Market Dial Disc
-    const dialGeo = new THREE.CircleGeometry(1.26, 64);
+    const dialGeo = new THREE.CircleGeometry(1.22, 64);
     const dialMesh = new THREE.Mesh(dialGeo, dialFaceMat);
     dialMesh.position.z = 0.025;
     emblemGroup.add(dialMesh);
 
     // 3. Machined Gold Hexagonal Outer Frame Bezel
     const frameShape = new THREE.Shape();
-    const outerR = 1.74;
-    const innerR = 1.55;
+    const outerR = 1.7;
+    const innerR = 1.51;
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI / 3) * i - Math.PI / 2;
       const x = Math.cos(a) * outerR;
@@ -558,59 +732,82 @@ const HeroLogoWebGLStage: React.FC<{
 
     // 4. Sculpted 3D "A" Vault Monogram
     const letterShape = new THREE.Shape();
-    letterShape.moveTo(0, 1.06);
-    letterShape.lineTo(0.86, -0.92);
-    letterShape.lineTo(0.47, -0.92);
-    letterShape.lineTo(0.26, -0.38);
-    letterShape.lineTo(-0.26, -0.38);
-    letterShape.lineTo(-0.47, -0.92);
-    letterShape.lineTo(-0.86, -0.92);
+    letterShape.moveTo(0, 1.02);
+    letterShape.lineTo(0.84, -0.88);
+    letterShape.lineTo(0.46, -0.88);
+    letterShape.lineTo(0.25, -0.36);
+    letterShape.lineTo(-0.25, -0.36);
+    letterShape.lineTo(-0.46, -0.88);
+    letterShape.lineTo(-0.84, -0.88);
     letterShape.closePath();
 
     const letterAperture = new THREE.Path();
-    letterAperture.moveTo(0, 0.36);
-    letterAperture.lineTo(-0.18, -0.1);
-    letterAperture.lineTo(0.18, -0.1);
+    letterAperture.moveTo(0, 0.34);
+    letterAperture.lineTo(-0.17, -0.1);
+    letterAperture.lineTo(0.17, -0.1);
     letterAperture.closePath();
     letterShape.holes.push(letterAperture);
 
     const letterGeo = new THREE.ExtrudeGeometry(letterShape, {
-      depth: 0.26,
+      depth: 0.24,
       bevelEnabled: true,
-      bevelThickness: 0.06,
-      bevelSize: 0.045,
+      bevelThickness: 0.055,
+      bevelSize: 0.042,
       bevelSegments: 4,
     });
     letterGeo.center();
     const letterMesh = new THREE.Mesh(letterGeo, brightGoldMat);
-    letterMesh.position.set(0, 0.02, 0.2);
+    letterMesh.position.set(0, 0.02, 0.16);
     emblemGroup.add(letterMesh);
 
-    // 5. Three Ascending 3D Trading Candlestick Pillars (inside & stepping upward)
+    // 5. LIVE UP/DOWN 5-BAR TRADING CANDLESTICK ENGINE (Dynamic Bullish Green / Bearish Red)
     const candleGroup = new THREE.Group();
-    candleGroup.position.set(0, -0.06, 0.4);
-    const candleSpecs = [
-      { x: -0.4, y: -0.26, h: 0.36, wickH: 0.62, mat: emeraldCandleMat },
-      { x: 0.0, y: -0.06, h: 0.54, wickH: 0.86, mat: emeraldCandleMat },
-      { x: 0.4, y: 0.16, h: 0.68, wickH: 1.0, mat: brightGoldMat },
+    candleGroup.position.set(0, -0.06, 0.42);
+    const candleBars: AnimatedCandleBar[] = [];
+    const candleConfigs = [
+      { x: -0.68, baseY: -0.26, phase: 0.0, speed: 2.05, amp: 0.26 },
+      { x: -0.34, baseY: -0.14, phase: 1.35, speed: 2.55, amp: 0.3 },
+      { x: 0.0, baseY: -0.02, phase: 2.5, speed: 1.9, amp: 0.32 },
+      { x: 0.34, baseY: 0.08, phase: 3.7, speed: 2.35, amp: 0.34 },
+      { x: 0.68, baseY: 0.18, phase: 4.9, speed: 2.75, amp: 0.3 },
     ];
-    candleSpecs.forEach((spec) => {
-      const bodyGeo = new THREE.BoxGeometry(0.145, spec.h, 0.14);
-      const bodyMesh = new THREE.Mesh(bodyGeo, spec.mat);
-      bodyMesh.position.set(spec.x, spec.y, 0.02);
-      candleGroup.add(bodyMesh);
+    const sharedCandleGeo = new THREE.BoxGeometry(0.135, 1, 0.135);
+    const sharedWickGeo = new THREE.CylinderGeometry(0.017, 0.017, 1, 10);
 
-      const wickGeo = new THREE.CylinderGeometry(0.018, 0.018, spec.wickH, 10);
-      const wickMesh = new THREE.Mesh(wickGeo, titaniumMat);
-      wickMesh.position.set(spec.x, spec.y, 0.02);
-      candleGroup.add(wickMesh);
+    candleConfigs.forEach((cfg) => {
+      const barMat = new THREE.MeshPhysicalMaterial({
+        color: 0x10b981,
+        metalness: 0.16,
+        roughness: 0.14,
+        clearcoat: 1.0,
+        emissive: 0x10b981,
+        emissiveIntensity: 1.25,
+      });
+      const body = new THREE.Mesh(sharedCandleGeo, barMat);
+      body.position.set(cfg.x, cfg.baseY, 0.02);
+      candleGroup.add(body);
+
+      const wick = new THREE.Mesh(sharedWickGeo, titaniumMat);
+      wick.position.set(cfg.x, cfg.baseY, 0.02);
+      candleGroup.add(wick);
+
+      candleBars.push({
+        body,
+        wick,
+        mat: barMat,
+        baseX: cfg.x,
+        baseY: cfg.baseY,
+        phase: cfg.phase,
+        speed: cfg.speed,
+        amp: cfg.amp,
+      });
     });
     emblemGroup.add(candleGroup);
 
     // 6. Ascending Breakout Trajectory Vector Arrow
     const arrowShape = new THREE.Shape();
-    arrowShape.moveTo(-0.66, -0.44);
-    arrowShape.lineTo(-0.59, -0.5);
+    arrowShape.moveTo(-0.68, -0.44);
+    arrowShape.lineTo(-0.61, -0.5);
     arrowShape.lineTo(-0.02, -0.1);
     arrowShape.lineTo(0.22, -0.22);
     arrowShape.lineTo(0.69, 0.44);
@@ -623,126 +820,343 @@ const HeroLogoWebGLStage: React.FC<{
     arrowShape.closePath();
 
     const arrowGeo = new THREE.ExtrudeGeometry(arrowShape, {
-      depth: 0.075,
+      depth: 0.065,
       bevelEnabled: true,
-      bevelThickness: 0.02,
-      bevelSize: 0.018,
+      bevelThickness: 0.018,
+      bevelSize: 0.015,
       bevelSegments: 2,
     });
     const arrowMesh = new THREE.Mesh(arrowGeo, cyberCoreMat);
-    arrowMesh.position.set(0, 0.02, 0.49);
+    arrowMesh.position.set(0, 0.03, 0.54);
     emblemGroup.add(arrowMesh);
 
     // 7. Sapphire Neural AI Core Diamond Apex + Halo
-    const apexGeo = new THREE.OctahedronGeometry(0.18, 0);
+    const apexGeo = new THREE.OctahedronGeometry(0.17, 0);
     const apexMesh = new THREE.Mesh(apexGeo, cyberCoreMat);
-    apexMesh.position.set(0, 1.28, 0.24);
+    apexMesh.position.set(0, 1.24, 0.24);
     emblemGroup.add(apexMesh);
 
-    const apexRingGeo = new THREE.TorusGeometry(0.26, 0.02, 10, 40);
+    const apexRingGeo = new THREE.TorusGeometry(0.25, 0.02, 10, 40);
     const apexRing = new THREE.Mesh(apexRingGeo, brightGoldMat);
-    apexRing.position.set(0, 1.28, 0.24);
+    apexRing.position.set(0, 1.24, 0.24);
     apexRing.rotation.x = Math.PI * 0.4;
     emblemGroup.add(apexRing);
 
     // 8. Six Corner Titanium Locking Rivets (InstancedMesh)
-    const rivetGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.38, 16);
+    const rivetGeo = new THREE.CylinderGeometry(0.064, 0.064, 0.36, 16);
     const rivetInst = new THREE.InstancedMesh(rivetGeo, titaniumMat, 6);
-    const dummy = new THREE.Object3D();
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI / 3) * i - Math.PI / 2;
-      dummy.position.set(Math.cos(a) * 1.64, Math.sin(a) * 1.64, 0.02);
-      dummy.rotation.set(Math.PI / 2, 0, 0);
-      dummy.updateMatrix();
-      rivetInst.setMatrixAt(i, dummy.matrix);
+      _instDummy.position.set(Math.cos(a) * 1.6, Math.sin(a) * 1.6, 0.02);
+      _instDummy.rotation.set(Math.PI / 2, 0, 0);
+      _instDummy.scale.set(1, 1, 1);
+      _instDummy.updateMatrix();
+      rivetInst.setMatrixAt(i, _instDummy.matrix);
     }
     rivetInst.computeBoundingSphere();
     emblemGroup.add(rivetInst);
 
     // 9. Protective Optical Glass Rim Ring
-    const glassRingGeo = new THREE.TorusGeometry(1.32, 0.04, 16, 72);
+    const glassRingGeo = new THREE.TorusGeometry(1.28, 0.038, 16, 72);
     const glassRing = new THREE.Mesh(glassRingGeo, glassBezelMat);
     glassRing.position.z = 0.28;
     glassRing.renderOrder = 3;
     emblemGroup.add(glassRing);
 
-    // 10. Twin Counter-Rotating Orbital Rings + 4 Ecosystem Satellites
+    // =========================================================================
+    // 10. ORBITAL ECOSYSTEM MODULES:
+    //     (A) 3D ASIC MINING MACHINE RIG (left orbit)
+    //     (B) 3D EXCHANGER SWAP SYSTEM (right orbit)
+    //     (C) Twin Counter-Rotating Orbital Gyroscopes
+    // =========================================================================
     const orbitGroup1 = new THREE.Group();
-    orbitGroup1.rotation.set(Math.PI * 0.34, 0.26, 0.12);
+    orbitGroup1.rotation.set(Math.PI * 0.34, 0.22, 0.1);
     scene.add(orbitGroup1);
-
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.14, 0.026, 16, 110), goldMat);
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.022, 14, 110), goldMat);
     orbitGroup1.add(ring1);
 
-    // Satellite A: ATX Minted Gold Coin
-    const coinGroup = new THREE.Group();
-    coinGroup.position.set(2.14, 0, 0);
-    const coinBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.055, 24), brightGoldMat);
-    coinBody.rotation.x = Math.PI / 2;
-    coinGroup.add(coinBody);
-    const coinRim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.02, 10, 24), goldMat);
-    coinGroup.add(coinRim);
-    orbitGroup1.add(coinGroup);
-
-    // Satellite B: AI Neural Quantum Node (opposite side of orbit 1)
-    const aiNode = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), cyberCoreMat);
-    aiNode.position.set(-2.14, 0, 0);
-    orbitGroup1.add(aiNode);
-
     const orbitGroup2 = new THREE.Group();
-    orbitGroup2.rotation.set(-Math.PI * 0.3, -0.32, 0.24);
+    orbitGroup2.rotation.set(-Math.PI * 0.32, -0.28, 0.2);
     scene.add(orbitGroup2);
-
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.42, 0.017, 12, 110), energyRingMat);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.48, 0.015, 12, 110), energyRingMat);
     orbitGroup2.add(ring2);
 
-    // Satellite C: Global Forex Meridian Sphere
-    const fxGlobeGroup = new THREE.Group();
-    fxGlobeGroup.position.set(0, 2.42, 0);
-    fxGlobeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.125, 20, 16), emeraldCandleMat));
-    const fxMeridian = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.014, 8, 28), brightGoldMat);
-    fxMeridian.rotation.x = Math.PI * 0.35;
-    fxGlobeGroup.add(fxMeridian);
-    orbitGroup2.add(fxGlobeGroup);
+    // --- (A) COMPOSITE 3D ASIC MINING MACHINE RIG (Left Flank, always legible) ---
+    const miningRigGroup = new THREE.Group();
+    miningRigGroup.position.set(-2.42, -0.22, 0.38);
+    miningRigGroup.rotation.set(0.14, 0.44, -0.05);
+    scene.add(miningRigGroup);
 
-    // Satellite D: Vault Gem Prism
-    const vaultGem = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), brightGoldMat);
-    vaultGem.position.set(0, -2.42, 0);
-    vaultGem.rotation.set(0.6, 0.7, 0.3);
-    orbitGroup2.add(vaultGem);
+    // Main brushed aluminum ASIC housing
+    const asicChassis = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.48, 0.42), darkChassisMat);
+    miningRigGroup.add(asicChassis);
+
+    // Gold top trim rails + heat-sink fins
+    const asicTopPlate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.44), goldMat);
+    asicTopPlate.position.y = 0.25;
+    miningRigGroup.add(asicTopPlate);
+
+    for (let f = -2; f <= 2; f++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.09, 0.36), titaniumMat);
+      fin.position.set(f * 0.14, 0.3, 0);
+      miningRigGroup.add(fin);
+    }
+
+    // Dual front cooling fan shrouds + spinning 4-blade rotors
+    const miningFanRotors: THREE.Group[] = [];
+    [-0.18, 0.18].forEach((fx) => {
+      const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 10, 24), goldMat);
+      shroud.position.set(fx, -0.02, 0.22);
+      miningRigGroup.add(shroud);
+
+      const rotor = new THREE.Group();
+      rotor.position.set(fx, -0.02, 0.22);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 12), brightGoldMat);
+      hub.rotation.x = Math.PI / 2;
+      rotor.add(hub);
+
+      for (let b = 0; b < 4; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.038, 0.012), fanBladeMat);
+        blade.rotation.z = (b * Math.PI) / 2;
+        rotor.add(blade);
+      }
+      miningRigGroup.add(rotor);
+      miningFanRotors.push(rotor);
+    });
+
+    // Glowing hash-rate LED bar + rising hash micro-cubes
+    const hashBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.035, 0.025), hashLedMat);
+    hashBar.position.set(0, 0.18, 0.215);
+    miningRigGroup.add(hashBar);
+
+    const hashCubes: THREE.Mesh[] = [];
+    const hashCubeGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+    for (let h = 0; h < 3; h++) {
+      const hc = new THREE.Mesh(hashCubeGeo, h === 1 ? brightGoldMat : emeraldSwapMat);
+      hc.position.set((h - 1) * 0.18, 0.44 + h * 0.14, 0);
+      miningRigGroup.add(hc);
+      hashCubes.push(hc);
+    }
+
+    // --- (B) COMPOSITE 3D MULTI-CURRENCY EXCHANGER SYSTEM (Right Flank) ---
+    const exchangerGroup = new THREE.Group();
+    exchangerGroup.position.set(2.42, 0.12, 0.4);
+    exchangerGroup.rotation.set(0.12, -0.4, 0.04);
+    scene.add(exchangerGroup);
+
+    // Counter-rotating circular exchange swap arrows
+    const swapArrowsGroup = new THREE.Group();
+    exchangerGroup.add(swapArrowsGroup);
+
+    const upperArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.48, 0.036, 12, 36, Math.PI * 0.72),
+      brightGoldMat
+    );
+    upperArc.rotation.z = Math.PI * 0.14;
+    swapArrowsGroup.add(upperArc);
+
+    const upperTip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.17, 12), brightGoldMat);
+    upperTip.position.set(-0.44, 0.2, 0);
+    upperTip.rotation.z = Math.PI * 0.68;
+    swapArrowsGroup.add(upperTip);
+
+    const lowerArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.48, 0.036, 12, 36, Math.PI * 0.72),
+      emeraldSwapMat
+    );
+    lowerArc.rotation.z = Math.PI * 1.14;
+    swapArrowsGroup.add(lowerArc);
+
+    const lowerTip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.17, 12), emeraldSwapMat);
+    lowerTip.position.set(0.44, -0.2, 0);
+    lowerTip.rotation.z = -Math.PI * 0.32;
+    swapArrowsGroup.add(lowerTip);
+
+    // Twin Exchanging Currency Discs (USD Gold <-> USDT Emerald)
+    const swapCoinGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.055, 28);
+    const usdCoinMesh = new THREE.Mesh(swapCoinGeo, [goldMat, usdFaceMat, usdFaceMat]);
+    usdCoinMesh.rotation.x = Math.PI / 2;
+    usdCoinMesh.position.set(-0.18, 0.1, 0.08);
+    exchangerGroup.add(usdCoinMesh);
+
+    const usdtCoinMesh = new THREE.Mesh(swapCoinGeo, [emeraldSwapMat, usdtFaceMat, usdtFaceMat]);
+    usdtCoinMesh.rotation.x = Math.PI / 2;
+    usdtCoinMesh.position.set(0.18, -0.1, -0.06);
+    exchangerGroup.add(usdtCoinMesh);
+
+    // Central luminous liquidity swap pulse sphere
+    const swapPulseOrb = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 16), cyberCoreMat);
+    exchangerGroup.add(swapPulseOrb);
+
+    // =========================================================================
+    // 11. BITCOIN (₿) BUBBLE BLAST SYSTEM (Rising BTC Bubbles + Shockwave + Pop Sparks)
+    // =========================================================================
+    const bubbleRoot = new THREE.Group();
+    scene.add(bubbleRoot);
+
+    const btcBubbleCoinGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.042, 24);
+    const bubbleSphereGeo = new THREE.SphereGeometry(0.23, 22, 18);
+
+    const bitcoinBubbles: BitcoinBubbleUnit[] = [];
+    const bubbleSeeds = [
+      { x: -1.38, z: 0.75, y: -1.1, speed: 0.52, popY: 1.48, radius: 0.96, phase: 0.2 },
+      { x: 1.44, z: 0.68, y: -0.2, speed: 0.58, popY: 1.56, radius: 1.05, phase: 1.7 },
+      { x: -0.78, z: 1.08, y: 0.62, speed: 0.48, popY: 1.62, radius: 0.88, phase: 3.1 },
+      { x: 0.92, z: 1.02, y: -0.78, speed: 0.62, popY: 1.52, radius: 0.92, phase: 4.4 },
+      { x: 0.08, z: 1.18, y: -1.45, speed: 0.55, popY: 1.68, radius: 1.0, phase: 5.5 },
+    ];
+
+    bubbleSeeds.forEach((seed) => {
+      const grp = new THREE.Group();
+      grp.position.set(seed.x, seed.y, seed.z);
+      grp.scale.setScalar(seed.radius);
+
+      const coin = new THREE.Mesh(btcBubbleCoinGeo, [brightGoldMat, btcFaceMat, btcFaceMat]);
+      coin.rotation.x = Math.PI / 2;
+      grp.add(coin);
+
+      const shell = new THREE.Mesh(bubbleSphereGeo, bubbleShellMat);
+      shell.renderOrder = 4;
+      grp.add(shell);
+
+      bubbleRoot.add(grp);
+      bitcoinBubbles.push({
+        group: grp,
+        coin,
+        shell,
+        xBase: seed.x,
+        zBase: seed.z,
+        y: seed.y,
+        speed: seed.speed,
+        phase: seed.phase,
+        popY: seed.popY,
+        radius: seed.radius,
+      });
+    });
+
+    // Expanding Blast Shockwave Rings (pool of 3)
+    const shockwaves: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; active: boolean }[] = [];
+    const shockGeo = new THREE.RingGeometry(0.14, 0.2, 28);
+    for (let s = 0; s < 3; s++) {
+      const sMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const sMesh = new THREE.Mesh(shockGeo, sMat);
+      sMesh.visible = false;
+      scene.add(sMesh);
+      shockwaves.push({ mesh: sMesh, mat: sMat, life: 0, active: false });
+    }
+    let nextShockwaveIdx = 0;
+
+    // InstancedMesh Bitcoin Blast Sparks (60 reusable golden/emerald burst droplets)
+    const MAX_SPARKS = 60;
+    const sparkGeo = new THREE.OctahedronGeometry(0.048, 0);
+    const sparkMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.6,
+      roughness: 0.15,
+      metalness: 0.85,
+    });
+    const sparkInst = new THREE.InstancedMesh(sparkGeo, sparkMat, MAX_SPARKS);
+    sparkInst.frustumCulled = false;
+    scene.add(sparkInst);
+
+    const sparks: BurstSpark[] = Array.from({ length: MAX_SPARKS }, (_, idx) => ({
+      active: false,
+      x: 0,
+      y: -99,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      life: 0,
+      maxLife: 0.75,
+      scale: 0,
+      isGold: idx % 3 !== 0,
+    }));
+    let sparkCursor = 0;
+
+    const triggerBubbleBlast = (bx: number, by: number, bz: number, burstCount = 14) => {
+      // Activate shockwave ring
+      const sw = shockwaves[nextShockwaveIdx % shockwaves.length];
+      nextShockwaveIdx += 1;
+      sw.active = true;
+      sw.life = 0;
+      sw.mesh.visible = true;
+      sw.mesh.position.set(bx, by, bz);
+      sw.mesh.scale.setScalar(0.5);
+      sw.mat.opacity = 0.92;
+
+      // Spawn radial golden & emerald blast sparks
+      for (let i = 0; i < burstCount; i++) {
+        const sp = sparks[sparkCursor % MAX_SPARKS];
+        sparkCursor += 1;
+        const theta = (i / burstCount) * Math.PI * 2 + Math.random() * 0.45;
+        const phi = (Math.random() - 0.35) * Math.PI * 0.85;
+        const speed = 1.15 + Math.random() * 1.45;
+        sp.active = true;
+        sp.x = bx;
+        sp.y = by;
+        sp.z = bz;
+        sp.vx = Math.cos(theta) * Math.cos(phi) * speed;
+        sp.vy = Math.sin(phi) * speed + 0.45;
+        sp.vz = Math.sin(theta) * Math.cos(phi) * speed * 0.65;
+        sp.life = 0;
+        sp.maxLife = 0.58 + Math.random() * 0.35;
+        sp.scale = 0.85 + Math.random() * 0.65;
+        sp.isGold = i % 4 !== 0;
+      }
+    };
+
+    // Hide all sparks initially
+    for (let i = 0; i < MAX_SPARKS; i++) {
+      _instDummy.position.set(0, -99, 0);
+      _instDummy.scale.setScalar(0.0001);
+      _instDummy.updateMatrix();
+      sparkInst.setMatrixAt(i, _instDummy.matrix);
+      _tmpColor.setHex(i % 4 !== 0 ? 0xfde047 : 0x34d399);
+      sparkInst.setColorAt(i, _tmpColor);
+    }
+    sparkInst.instanceMatrix.needsUpdate = true;
+    if (sparkInst.instanceColor) sparkInst.instanceColor.needsUpdate = true;
 
     // Ambient Golden Micro-Particles
-    const pCount = 56;
+    const pCount = 52;
     const pPos = new Float32Array(pCount * 3);
     for (let i = 0; i < pCount; i++) {
-      const r = 1.9 + Math.random() * 1.4;
+      const r = 2.0 + Math.random() * 1.5;
       const theta = Math.random() * Math.PI * 2;
       pPos[i * 3] = Math.cos(theta) * r;
-      pPos[i * 3 + 1] = (Math.random() - 0.5) * 3.1;
-      pPos[i * 3 + 2] = Math.sin(theta) * r - 0.4;
+      pPos[i * 3 + 1] = (Math.random() - 0.5) * 3.2;
+      pPos[i * 3 + 2] = Math.sin(theta) * r - 0.5;
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     const pMat = new THREE.PointsMaterial({
       color: 0xfde047,
-      size: 0.048,
+      size: 0.045,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.7,
     });
     const particles = new THREE.Points(pGeo, pMat);
     scene.add(particles);
 
     // Studio Contact Shadow Grounding Disc
     const shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, 1.8),
+      new THREE.PlaneGeometry(5.6, 1.9),
       new THREE.MeshBasicMaterial({
         map: shadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.75,
+        opacity: 0.72,
       })
     );
-    shadowPlane.position.set(0, -1.92, -0.2);
+    shadowPlane.position.set(0, -1.96, -0.2);
     shadowPlane.rotation.x = -Math.PI / 2;
     scene.add(shadowPlane);
 
@@ -750,10 +1164,11 @@ const HeroLogoWebGLStage: React.FC<{
       renderer.compile(scene, camera);
     }
 
-    // Pointer hover + drag interaction
+    // Pointer hover + drag + click-to-blast interaction
     let pointerX = 0;
     let pointerY = 0;
     let isDragging = false;
+    let dragDistance = 0;
     let dragStartX = 0;
     let dragStartY = 0;
     let dragOffsetY = 0;
@@ -761,6 +1176,7 @@ const HeroLogoWebGLStage: React.FC<{
 
     const onPointerDown = (e: PointerEvent) => {
       isDragging = true;
+      dragDistance = 0;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
     };
@@ -770,13 +1186,24 @@ const HeroLogoWebGLStage: React.FC<{
       pointerX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
       pointerY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
       if (isDragging) {
-        dragOffsetY += (e.clientX - dragStartX) * 0.009;
-        dragOffsetX = Math.max(-0.55, Math.min(0.55, dragOffsetX + (e.clientY - dragStartY) * 0.006));
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        dragDistance += Math.abs(dx) + Math.abs(dy);
+        dragOffsetY += dx * 0.009;
+        dragOffsetX = Math.max(-0.55, Math.min(0.55, dragOffsetX + dy * 0.006));
         dragStartX = e.clientX;
         dragStartY = e.clientY;
       }
     };
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
+      if (isDragging && dragDistance < 6) {
+        const rect = container.getBoundingClientRect();
+        if (rect.width && rect.height) {
+          const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 3.6;
+          const ny = -((e.clientY - rect.top) / rect.height - 0.5) * 2.4;
+          triggerBubbleBlast(nx, ny, 1.05, 18);
+        }
+      }
       isDragging = false;
     };
     const onPointerLeave = () => {
@@ -848,43 +1275,175 @@ const HeroLogoWebGLStage: React.FC<{
 
         const focusBiasY =
           domain === 'ai-trading'
-            ? -0.25
+            ? -0.22
             : domain === 'pump-fun'
-            ? 0.28
+            ? 0.36
+            : domain === 'exchanger'
+            ? -0.36
             : domain === 'forex'
-            ? -0.12
+            ? -0.1
             : domain === 'mentor-referral'
-            ? 0.15
+            ? 0.14
             : 0;
         const focusBiasX = domain === 'forex' ? -0.14 : domain === 'pump-fun' ? 0.1 : 0;
 
-        const targetY = Math.sin(elapsed * 0.72) * 0.26 + pointerX * 0.42 + dragOffsetY + focusBiasY;
-        const targetX = Math.cos(elapsed * 0.56) * 0.1 - pointerY * 0.28 + dragOffsetX + focusBiasX;
+        const targetY = Math.sin(elapsed * 0.72) * 0.24 + pointerX * 0.38 + dragOffsetY + focusBiasY;
+        const targetX = Math.cos(elapsed * 0.56) * 0.09 - pointerY * 0.24 + dragOffsetX + focusBiasX;
         _targetEuler.set(targetX, targetY, 0, 'XYZ');
         _targetQuat.setFromEuler(_targetEuler);
         emblemGroup.quaternion.slerp(_targetQuat, 1 - Math.exp(-5.0 * delta));
-        emblemGroup.position.y = Math.sin(elapsed * 1.4) * 0.075;
+        emblemGroup.position.y = Math.sin(elapsed * 1.4) * 0.065;
 
-        // Subtle candlestick elevation pulse
-        candleGroup.position.y = -0.08 + Math.sin(elapsed * 2.2) * 0.018;
+        // 1. Live Up/Down Trading Candlesticks Animation
+        const candleBoost = domain === 'ai-trading' || domain === 'forex' ? 1.45 : 1.0;
+        for (let i = 0; i < candleBars.length; i++) {
+          const bar = candleBars[i];
+          const wave = Math.sin(elapsed * bar.speed * candleBoost + bar.phase);
+          const subWave = Math.cos(elapsed * (bar.speed * 0.65) + bar.phase * 1.4);
+          const heightVal = 0.22 + (wave * 0.5 + 0.5) * 0.52;
+          const yPos = bar.baseY + wave * bar.amp * 0.55;
 
+          bar.body.scale.y = heightVal;
+          bar.body.position.y = yPos;
+          bar.wick.scale.y = heightVal + 0.24 + Math.abs(subWave) * 0.16;
+          bar.wick.position.y = yPos;
+
+          // Dynamic Bullish Emerald / Breakout Gold / Bearish Rose coloring
+          if (wave > 0.62) {
+            bar.mat.color.setHex(0xfde047);
+            bar.mat.emissive.setHex(0xf59e0b);
+          } else if (wave >= -0.12) {
+            bar.mat.color.setHex(0x10b981);
+            bar.mat.emissive.setHex(0x059669);
+          } else {
+            bar.mat.color.setHex(0xf43f5e);
+            bar.mat.emissive.setHex(0xe11d48);
+          }
+        }
+
+        // 2. Apex Neural Core & Gyro Rings
         apexMesh.rotation.y += delta * 1.65;
         apexRing.rotation.y -= delta * 1.1;
 
-        const orbitSpeed = domain ? 1.55 : 1.0;
-        orbitGroup1.rotation.z += delta * 0.48 * orbitSpeed;
-        orbitGroup1.rotation.y += delta * 0.16 * orbitSpeed;
-        coinGroup.rotation.y += delta * 2.2;
-        aiNode.rotation.x += delta * 1.8;
+        const orbitSpeed = domain ? 1.5 : 1.0;
+        orbitGroup1.rotation.z += delta * 0.44 * orbitSpeed;
+        orbitGroup1.rotation.y += delta * 0.15 * orbitSpeed;
+        orbitGroup2.rotation.z -= delta * 0.36 * orbitSpeed;
+        orbitGroup2.rotation.x += delta * 0.12 * orbitSpeed;
 
-        orbitGroup2.rotation.z -= delta * 0.38 * orbitSpeed;
-        orbitGroup2.rotation.x += delta * 0.14 * orbitSpeed;
-        fxGlobeGroup.rotation.y += delta * 1.5;
-        vaultGem.rotation.y += delta * 1.4;
+        // 3. 3D ASIC Mining Machine Kinematics (high-RPM fans + hash LED pulse + rising cubes)
+        const miningScaleTarget = domain === 'pump-fun' ? 1.22 : 1.0;
+        const curMiningScale = THREE.MathUtils.damp(miningRigGroup.scale.x, miningScaleTarget, 5.5, delta);
+        miningRigGroup.scale.setScalar(curMiningScale);
+        miningRigGroup.position.y = -0.22 + Math.sin(elapsed * 1.7 + 0.4) * 0.11;
+        miningRigGroup.rotation.y = 0.44 + Math.sin(elapsed * 0.9) * 0.18;
+
+        const fanSpin = domain === 'pump-fun' ? 18.0 : 10.5;
+        miningFanRotors[0].rotation.z -= delta * fanSpin;
+        miningFanRotors[1].rotation.z += delta * fanSpin;
+        hashLedMat.emissiveIntensity = 1.2 + Math.sin(elapsed * 7.5) * 0.75;
+
+        for (let h = 0; h < hashCubes.length; h++) {
+          const hc = hashCubes[h];
+          const t = (elapsed * 0.85 + h * 0.33) % 1;
+          hc.position.y = 0.34 + t * 0.62;
+          hc.rotation.x += delta * 2.2;
+          hc.rotation.y += delta * 2.6;
+          hc.scale.setScalar(Math.sin(t * Math.PI) * 1.05);
+        }
+
+        // 4. 3D Exchanger Swap System Kinematics (counter-rotating swap arrows + orbiting currency coins)
+        const exchScaleTarget = domain === 'exchanger' ? 1.24 : 1.0;
+        const curExchScale = THREE.MathUtils.damp(exchangerGroup.scale.x, exchScaleTarget, 5.5, delta);
+        exchangerGroup.scale.setScalar(curExchScale);
+        exchangerGroup.position.y = 0.12 + Math.cos(elapsed * 1.65) * 0.11;
+        exchangerGroup.rotation.y = -0.4 + Math.cos(elapsed * 0.85) * 0.18;
+
+        const swapSpin = domain === 'exchanger' ? 3.2 : 1.65;
+        swapArrowsGroup.rotation.z -= delta * swapSpin;
+        usdCoinMesh.rotation.z += delta * 1.9;
+        usdtCoinMesh.rotation.z -= delta * 1.9;
+        const exchangeAngle = elapsed * 2.1;
+        usdCoinMesh.position.set(Math.cos(exchangeAngle) * 0.22, Math.sin(exchangeAngle) * 0.12, 0.08);
+        usdtCoinMesh.position.set(-Math.cos(exchangeAngle) * 0.22, -Math.sin(exchangeAngle) * 0.12, -0.05);
+        swapPulseOrb.scale.setScalar(0.85 + Math.sin(elapsed * 6.0) * 0.25);
+
+        // 5. Bitcoin (₿) Bubble Float & Pop Blast Simulation
+        for (let b = 0; b < bitcoinBubbles.length; b++) {
+          const unit = bitcoinBubbles[b];
+          unit.y += delta * unit.speed;
+          unit.group.position.x = unit.xBase + Math.sin(elapsed * 1.6 + unit.phase) * 0.22;
+          unit.group.position.y = unit.y;
+          unit.group.position.z = unit.zBase + Math.cos(elapsed * 1.2 + unit.phase) * 0.14;
+          unit.coin.rotation.z += delta * 2.4;
+
+          // Subtle bubble inflation before popping
+          const progress = Math.max(0, Math.min(1, (unit.y + 1.6) / (unit.popY + 1.6)));
+          const puff = progress > 0.82 ? 1 + (progress - 0.82) * 1.45 : 0.72 + progress * 0.34;
+          unit.group.scale.setScalar(unit.radius * puff);
+
+          if (unit.y >= unit.popY) {
+            triggerBubbleBlast(
+              unit.group.position.x,
+              unit.group.position.y,
+              unit.group.position.z,
+              12
+            );
+            unit.y = -1.65 - Math.random() * 0.45;
+            unit.xBase = (Math.random() - 0.5) * 3.1;
+          }
+        }
+
+        // Update Shockwave Blast Rings
+        for (let s = 0; s < shockwaves.length; s++) {
+          const sw = shockwaves[s];
+          if (!sw.active) continue;
+          sw.life += delta * 2.2;
+          if (sw.life >= 1) {
+            sw.active = false;
+            sw.mesh.visible = false;
+          } else {
+            sw.mesh.scale.setScalar(0.6 + sw.life * 3.1);
+            sw.mat.opacity = (1 - sw.life) * 0.85;
+          }
+        }
+
+        // Update InstancedMesh Blast Sparks
+        let anySparkChanged = false;
+        for (let i = 0; i < MAX_SPARKS; i++) {
+          const sp = sparks[i];
+          if (!sp.active) continue;
+          anySparkChanged = true;
+          sp.life += delta;
+          if (sp.life >= sp.maxLife) {
+            sp.active = false;
+            _instDummy.position.set(0, -99, 0);
+            _instDummy.scale.setScalar(0.0001);
+          } else {
+            sp.vy -= delta * 1.85;
+            sp.x += sp.vx * delta;
+            sp.y += sp.vy * delta;
+            sp.z += sp.vz * delta;
+            const remain = 1 - sp.life / sp.maxLife;
+            _instDummy.position.set(sp.x, sp.y, sp.z);
+            _instDummy.rotation.set(sp.life * 6, sp.life * 8, 0);
+            _instDummy.scale.setScalar(sp.scale * remain);
+          }
+          _instDummy.updateMatrix();
+          sparkInst.setMatrixAt(i, _instDummy.matrix);
+        }
+        if (anySparkChanged) {
+          sparkInst.instanceMatrix.needsUpdate = true;
+        }
 
         particles.rotation.y += delta * 0.12;
       } else {
         emblemGroup.rotation.set(0.08, -0.22, 0);
+        candleBars.forEach((bar, idx) => {
+          const h = 0.34 + idx * 0.08;
+          bar.body.scale.y = h;
+          bar.wick.scale.y = h + 0.24;
+        });
       }
 
       renderer.render(scene, camera);
@@ -915,6 +1474,9 @@ const HeroLogoWebGLStage: React.FC<{
       });
       dialTex.dispose();
       shadowTex.dispose();
+      btcCoinTex.dispose();
+      usdtCoinTex.dispose();
+      usdCoinTex.dispose();
       pGeo.dispose();
       pMat.dispose();
       envTarget.dispose();
@@ -937,7 +1499,7 @@ const HeroLogoWebGLStage: React.FC<{
     <div
       ref={mountRef}
       className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
-      aria-label={`${companyName} Interactive 3D Ecosystem Emblem`}
+      aria-label={`${companyName} Interactive 3D Ecosystem Emblem — Click for Bitcoin Bubble Blast`}
     />
   );
 };
@@ -945,7 +1507,7 @@ const HeroLogoWebGLStage: React.FC<{
 export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
   variant = 'mark',
   size = 'md',
-  companyName = 'Alphatradex',
+  companyName = 'Alphatrdx.com',
   companyGoal = 'Automated Mon–Fri AI trading vaults, daily coin mining & tap rewards, real-time Forex market access, and multi-tier crypto payouts.',
   tokenTicker = 'ATX',
   onSelectFeature,
@@ -964,33 +1526,33 @@ export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
     }[] = [
       {
         id: 'ai-trading',
-        title: 'AI Quant Trading',
-        detail: 'Mon–Fri 200-day algorithmic yield vaults',
+        title: 'AI Quant & Candles',
+        detail: 'Live up/down Mon–Fri algorithmic yield vaults',
         Icon: Bot,
         accent: 'text-orange-400',
         ringHover: 'hover:border-orange-500/60',
       },
       {
-        id: 'forex',
-        title: 'Live Forex Market',
-        detail: 'Real-time FX charts & copy trade terminal',
-        Icon: Globe,
-        accent: 'text-emerald-400',
-        ringHover: 'hover:border-emerald-500/60',
-      },
-      {
         id: 'pump-fun',
-        title: `${tokenTicker} Token Mining`,
-        detail: '3D ASIC hash rigs + daily free tap yield',
+        title: `${tokenTicker} Mining Machine`,
+        detail: '3D ASIC hash rigs + BTC & token tap yield',
         Icon: Coins,
         accent: 'text-amber-400',
         ringHover: 'hover:border-amber-400/60',
       },
       {
-        id: 'mentor-referral',
-        title: 'Crypto Vault & MLM',
-        detail: 'USDT / SOL payouts, P2P & L1–L3 rewards',
-        Icon: Users,
+        id: 'exchanger',
+        title: 'Exchanger System',
+        detail: 'E-Wallets, Crypto & Gift Cards instant swap',
+        Icon: ArrowLeftRight,
+        accent: 'text-emerald-400',
+        ringHover: 'hover:border-emerald-500/60',
+      },
+      {
+        id: 'forex',
+        title: 'Forex & BTC Vault',
+        detail: 'Live FX terminal, USDT / SOL & L1–L3 payouts',
+        Icon: Globe,
         accent: 'text-sky-400',
         ringHover: 'hover:border-sky-400/60',
       },
@@ -1006,11 +1568,11 @@ export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 50% 30%, rgba(245, 158, 11, 0.22) 0%, rgba(16, 185, 129, 0.08) 32%, rgba(56, 189, 248, 0.04) 50%, rgba(7, 11, 22, 0.98) 78%)',
+              'radial-gradient(circle at 50% 30%, rgba(245, 158, 11, 0.22) 0%, rgba(16, 185, 129, 0.09) 34%, rgba(56, 189, 248, 0.05) 54%, rgba(7, 11, 22, 0.98) 78%)',
           }}
         />
 
-        {/* Visual Header Strip (clean typographic separator, zero pill clutter) */}
+        {/* Visual Header Strip */}
         <div className="relative z-10 px-4 py-3 border-b border-slate-800/80 flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 min-w-0">
             <AlphatradexCrestMark sizeClass="w-7 h-7" companyName={companyName} />
@@ -1019,21 +1581,21 @@ export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
                 {companyName} Visual Ecosystem
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                Drag 3D emblem · Hover a pillar to inspect
+                Drag 3D emblem · Click for BTC blast · Hover a pillar
               </div>
             </div>
           </div>
           <span className="font-mono text-[11px] text-amber-300/90 whitespace-nowrap shrink-0">
-            AI · Forex · Mining · Vault
+            Candles · Mining · Exchanger · BTC
           </span>
         </div>
 
         {/* Unobstructed Interactive 3D WebGL Sculpture Viewport */}
-        <div className="relative z-10 w-full h-[235px] sm:h-[270px]">
+        <div className="relative z-10 w-full h-[245px] sm:h-[280px]">
           <HeroLogoWebGLStage companyName={companyName} focusedDomain={focusedDomain} />
         </div>
 
-        {/* 4 Core Platform Pillars (Hover focuses 3D orbits; Click navigates directly) */}
+        {/* 4 Core Platform Pillars (Hover focuses 3D modules; Click navigates directly) */}
         <div className="relative z-10 p-4 border-t border-slate-800/80 bg-[#080D1A] space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {ecosystemFeatures.map(({ id, title, detail, Icon, accent, ringHover }) => (
@@ -1072,7 +1634,13 @@ export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
                 <span>KYC &amp; Crypto Custody</span>
               </span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">{companyGoal}</p>
+            <p
+              data-edit-config="companyGoal"
+              data-edit-label="Platform Mission Statement"
+              className="text-xs text-slate-300 leading-relaxed"
+            >
+              {companyGoal}
+            </p>
           </div>
         </div>
       </div>

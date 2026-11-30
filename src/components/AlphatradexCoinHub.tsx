@@ -488,7 +488,7 @@ export const AlphatradexCoinHub: React.FC<AlphatradexCoinHubProps> = ({
     Math.round((effectiveDailyTapped / Math.max(1, settings.dailyTapLimitCoins)) * 100)
   );
   const ticker = platformConfig.pumpFunToken.ticker || 'ATX';
-  const coinName = platformConfig.pumpFunToken.name || 'Alphatradex';
+  const coinName = platformConfig.pumpFunToken.name || 'Alphatrdx.com';
 
   const parsedStakeUsd = Number(stakeAmount) || 0;
   const estDailyInterestUsd = selectedPlan ? (parsedStakeUsd * selectedPlan.dailyInterestPercent) / 100 : 0;

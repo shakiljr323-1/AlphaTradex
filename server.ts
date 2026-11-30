@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -1190,14 +1191,14 @@ async function startServer() {
       };
 
       const userPrompt = String(body.prompt || '').trim().slice(0, 800);
-      const videoTitle = String(body.videoTitle || 'How AlphaTradex Works').trim().slice(0, 120);
+      const videoTitle = String(body.videoTitle || 'How Alphatrdx.com Works').trim().slice(0, 120);
       const existingScript = String(body.existingScript || '').trim().slice(0, 1000);
       const visualPreset = ['overview', 'signup', 'package', 'dashboard'].includes(
         String(body.visualPreset || '')
       )
         ? String(body.visualPreset)
         : 'overview';
-      const companyName = String(body.companyName || 'AlphaTradex').trim().slice(0, 80);
+      const companyName = String(body.companyName || 'Alphatrdx.com').trim().slice(0, 80);
 
       if (!userPrompt && !existingScript) {
         res.status(400).json({ error: 'Please provide a motion prompt or tutorial script.' });
@@ -1326,18 +1327,273 @@ STRICT COMPLIANCE RULES:
     }
   });
 
+  const waitlistFilePath = path.resolve(__dirname, '.exchanger_waitlist.json');
+  const firebaseConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  const waitlistEmailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const superAdminEmailLower = (process.env.SUPER_ADMIN_EMAIL || 'alphatrdx@gmail.com')
+    .trim()
+    .toLowerCase();
+  const allowedWaitlistCategories = new Set([
+    'all',
+    'e-wallets',
+    'crypto',
+    'gift-cards',
+    'instant-payouts',
+    'virtual-cards',
+    'telegram-mini-app',
+  ]);
+
+  interface WaitlistRecord {
+    email: string;
+    preferredCategory: string;
+    preferredPair: string;
+    registeredAtIso: string;
+  }
+
+  const readWaitlistEntries = (): WaitlistRecord[] => {
+    if (!fs.existsSync(waitlistFilePath)) return [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(waitlistFilePath, 'utf8'));
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (item): item is WaitlistRecord =>
+          Boolean(item) && typeof item === 'object' && typeof item.email === 'string'
+      );
+    } catch {
+      return [];
+    }
+  };
+
+  const writeWaitlistEntries = (entries: WaitlistRecord[]) => {
+    try {
+      fs.writeFileSync(waitlistFilePath, JSON.stringify(entries.slice(-5000), null, 2), 'utf8');
+    } catch {
+      // Ignore read-only filesystem errors in ephemeral containers
+    }
+  };
+
+  const verifySuperAdminRequest = async (req: express.Request): Promise<{ ok: boolean; email?: string }> => {
+    const authHeader = String(req.headers.authorization || '').trim();
+    if (!authHeader.startsWith('Bearer ')) {
+      return { ok: false };
+    }
+    const idToken = authHeader.slice(7).trim();
+    if (!idToken || idToken.length > 4096) {
+      return { ok: false };
+    }
+    let firebaseApiKey = '';
+    try {
+      if (fs.existsSync(firebaseConfigPath)) {
+        const cfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8')) as { apiKey?: string };
+        firebaseApiKey = String(cfg.apiKey || '').trim();
+      }
+    } catch {
+      firebaseApiKey = '';
+    }
+    if (!firebaseApiKey) {
+      return { ok: false };
+    }
+    try {
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+      if (!lookupRes.ok) return { ok: false };
+      const lookupData = (await lookupRes.json()) as {
+        users?: Array<{ email?: string; emailVerified?: boolean; customAttributes?: string }>;
+      };
+      const user = lookupData.users?.[0];
+      if (!user || user.emailVerified !== true) {
+        return { ok: false };
+      }
+      const email = String(user.email || '').trim().toLowerCase();
+      let hasAdminClaim = false;
+      if (user.customAttributes) {
+        try {
+          const claims = JSON.parse(user.customAttributes) as { admin?: boolean; role?: string };
+          hasAdminClaim = claims.admin === true || claims.role === 'super_admin' || claims.role === 'admin';
+        } catch {
+          hasAdminClaim = false;
+        }
+      }
+      if (email === superAdminEmailLower || hasAdminClaim) {
+        return { ok: true, email };
+      }
+      return { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  };
+
+  app.get('/api/exchanger/waitlist', async (req, res) => {
+    try {
+      const authCheck = await verifySuperAdminRequest(req);
+      if (!authCheck.ok) {
+        res.status(403).json({ error: 'Super Admin authentication required.' });
+        return;
+      }
+      const entries = readWaitlistEntries().sort((a, b) =>
+        String(b.registeredAtIso || '').localeCompare(String(a.registeredAtIso || ''))
+      );
+      res.json({ ok: true, total: entries.length, entries });
+    } catch {
+      res.status(500).json({ error: 'Unable to load exchanger waitlist right now.' });
+    }
+  });
+
+  app.delete('/api/exchanger/waitlist', async (req, res) => {
+    try {
+      const authCheck = await verifySuperAdminRequest(req);
+      if (!authCheck.ok) {
+        res.status(403).json({ error: 'Super Admin authentication required.' });
+        return;
+      }
+      const body = (req.body || {}) as Record<string, unknown>;
+      const rawEmail = String(body.email || req.query.email || '')
+        .trim()
+        .toLowerCase();
+      if (!rawEmail || !waitlistEmailRegex.test(rawEmail)) {
+        res.status(400).json({ error: 'Valid email address required.' });
+        return;
+      }
+      const entries = readWaitlistEntries();
+      const filtered = entries.filter((item) => item.email.toLowerCase() !== rawEmail);
+      writeWaitlistEntries(filtered);
+      res.json({ ok: true, removed: entries.length - filtered.length, total: filtered.length });
+    } catch {
+      res.status(500).json({ error: 'Unable to remove waitlist entry right now.' });
+    }
+  });
+
+  app.post('/api/exchanger/waitlist', (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const rawEmail = String(body.email || '').trim().toLowerCase();
+      if (!rawEmail || rawEmail.length > 254 || !waitlistEmailRegex.test(rawEmail)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+
+      const rawCategory = String(body.preferredCategory || 'all').trim().toLowerCase();
+      const preferredCategory = allowedWaitlistCategories.has(rawCategory) ? rawCategory : 'all';
+      const preferredPair = String(body.preferredPair || '').trim().slice(0, 80);
+
+      const entries = readWaitlistEntries();
+
+      const existingIdx = entries.findIndex((item) => item.email === rawEmail);
+      const record: WaitlistRecord = {
+        email: rawEmail,
+        preferredCategory,
+        preferredPair,
+        registeredAtIso: new Date().toISOString(),
+      };
+
+      if (existingIdx >= 0) {
+        entries[existingIdx] = record;
+      } else {
+        entries.push(record);
+      }
+
+      writeWaitlistEntries(entries);
+
+      res.json({
+        ok: true,
+        alreadyRegistered: existingIdx >= 0,
+        email: rawEmail,
+        preferredCategory,
+        registeredAtIso: record.registeredAtIso,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to register waitlist request right now.' });
+    }
+  });
+
+  // Completely disable legacy /admin routes (case-insensitive) and redirect straight to Home (/).
+  // Backend API routes live under /api/admin/* and are unaffected by this path match.
+  app.all(/^\/admin(\/.*)?$/i, (_req, res) => {
+    res.redirect(302, '/');
+  });
+
   const distDir = path.resolve(__dirname, 'dist');
   const hasDistBuild = fs.existsSync(path.join(distDir, 'index.html'));
   const isProd =
     process.env.NODE_ENV === 'production' ||
     (process.env.npm_lifecycle_event === 'start' && hasDistBuild);
 
+  const httpServer = http.createServer(app);
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
+    const hmrEnabled = process.env.ENABLE_HMR === 'true' && process.env.DISABLE_HMR !== 'true';
+    if (!hmrEnabled) {
+      process.env.DISABLE_HMR = 'true';
+    }
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrEnabled ? { server: httpServer } : false,
+        ws: hmrEnabled ? undefined : false,
+        watch: hmrEnabled ? {} : null,
+      },
       appType: 'spa',
     });
+
+    if (!hmrEnabled) {
+      const noWsViteClient = `
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (!url || (url[0] !== '.' && url[0] !== '/')) return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://vite.dev');
+  return pathname + '?' + queryToInject + (search ? '&' + search.slice(1) : '') + hash;
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay extends HTMLElement {}
+`;
+      app.get('/@vite/client', (_req, res) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(noWsViteClient);
+      });
+    }
+
     app.use(vite.middlewares);
   } else {
     app.use(express.static(distDir));
@@ -1351,7 +1607,7 @@ STRICT COMPLIANCE RULES:
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
 
     // Background Auto-Publisher: pre-warm and periodically publish fresh Forex & Crypto market news

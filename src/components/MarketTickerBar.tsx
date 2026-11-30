@@ -252,7 +252,7 @@ export const MarketTickerBar: React.FC<MarketTickerBarProps> = ({
     const platformTokenItem: TickerAsset = {
       id: 'atx',
       symbol: `${tokenTicker}/USD`,
-      name: pumpFunToken?.name || 'Alphatradex',
+      name: pumpFunToken?.name || 'Alphatrdx.com',
       price: Number(pumpFunToken?.priceUsd || 0.00042),
       change24h: Number(pumpFunToken?.change24hPercent || 0),
       decimals: Number(pumpFunToken?.priceUsd || 0) < 0.01 ? 6 : 4,

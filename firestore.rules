@@ -40,7 +40,7 @@ service cloud.firestore {
       return isVerifiedUser() && (
         request.auth.token.admin == true ||
         request.auth.token.role == 'admin' ||
-        (request.auth.token.email is string && request.auth.token.email.lower() == 'shakiljr323@gmail.com') ||
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'alphatrdx@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -62,9 +62,9 @@ service cloud.firestore {
     function isValidPlatformConfigSection(data) {
       return data is map
         && data.keys().size() >= 1
-        && data.keys().size() <= 45
+        && data.keys().size() <= 120
         && data.updatedAt == request.time
-        && (!('section' in data) || isNonEmptyString(data.section, 40));
+        && (!('section' in data) || isNonEmptyString(data.section, 80));
     }
 
     function isValidMarketingCardStats(data) {
@@ -93,8 +93,12 @@ service cloud.firestore {
         'kycReviewedAtMs', 'kycReviewedBy',
         'countryCode', 'countryName', 'phoneDialPrefix', 'phoneNumber', 'phoneVerified',
         'whitelistStrictMode', 'whitelist24hLockEnabled', 'autoCompoundConfig',
+        'twoFactorEnabled', 'twoFactorRequireForWithdrawals',
+        'twoFactorRequireForSensitiveChanges', 'twoFactorEnrolledAtMs',
+        'twoFactorBackupCodesRemaining',
         'suspended', 'suspensionReason',
-        'usdBalance', 'profitBalance',
+        'usdBalance', 'profitBalance', 'tradingBalance',
+        'ultraProAccountActive', 'ultraProActivatedAtMs',
         'totalInvested', 'totalWithdrawn', 'isMentor', 'mentorGiftedCapital',
         'mentorRequiredVolume', 'mentorBroughtVolume', 'createdAt', 'updatedAt'
       ])
@@ -137,6 +141,11 @@ service cloud.firestore {
       && (!('phoneVerified' in data) || data.phoneVerified is bool)
       && (!('whitelistStrictMode' in data) || data.whitelistStrictMode is bool)
       && (!('whitelist24hLockEnabled' in data) || data.whitelist24hLockEnabled is bool)
+      && (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool)
+      && (!('twoFactorRequireForWithdrawals' in data) || data.twoFactorRequireForWithdrawals is bool)
+      && (!('twoFactorRequireForSensitiveChanges' in data) || data.twoFactorRequireForSensitiveChanges is bool)
+      && (!('twoFactorEnrolledAtMs' in data) || (data.twoFactorEnrolledAtMs is number && data.twoFactorEnrolledAtMs >= 0))
+      && (!('twoFactorBackupCodesRemaining' in data) || (data.twoFactorBackupCodesRemaining is number && data.twoFactorBackupCodesRemaining >= 0 && data.twoFactorBackupCodesRemaining <= 16))
       && (!('autoCompoundConfig' in data) || (
         data.autoCompoundConfig is map &&
         data.autoCompoundConfig.keys().hasAll([
@@ -161,6 +170,9 @@ service cloud.firestore {
       && (!('suspensionReason' in data) || isBoundedString(data.suspensionReason, 300))
       && data.usdBalance is number && data.usdBalance >= 0
       && data.profitBalance is number && data.profitBalance >= 0
+      && (!('tradingBalance' in data) || (data.tradingBalance is number && data.tradingBalance >= 0))
+      && (!('ultraProAccountActive' in data) || data.ultraProAccountActive is bool)
+      && (!('ultraProActivatedAtMs' in data) || (data.ultraProActivatedAtMs is number && data.ultraProActivatedAtMs >= 0))
       && data.totalInvested is number && data.totalInvested >= 0
       && data.totalWithdrawn is number && data.totalWithdrawn >= 0
       && data.isMentor is bool
@@ -739,9 +751,13 @@ service cloud.firestore {
       ])
       && isValidId(data.uid) && data.uid == request.auth.uid
       && isNonEmptyString(data.userName, 120)
-      && data.direction == 'income_to_deposit'
-      && data.fromWallet == 'Income Wallet'
-      && data.toWallet == 'Deposit Wallet'
+      && (
+        (data.direction == 'income_to_deposit' && data.fromWallet == 'Income Wallet' && data.toWallet == 'Deposit Wallet')
+        || (data.direction == 'deposit_to_trading' && data.fromWallet == 'Deposit Wallet' && data.toWallet == 'Trading Wallet')
+        || (data.direction == 'trading_to_deposit' && data.fromWallet == 'Trading Wallet' && data.toWallet == 'Deposit Wallet')
+        || (data.direction == 'trading_to_income' && data.fromWallet == 'Trading Wallet' && data.toWallet == 'Income Wallet')
+        || (data.direction == 'ultra_pro_activation' && data.fromWallet == 'Deposit Wallet' && data.toWallet == 'Ultra Pro Account' && data.amountUsd == 1000)
+      )
       && data.amountUsd is number && data.amountUsd >= 1 && data.amountUsd <= 10000000
       && isBoundedString(data.note, 200)
       && data.status == 'approved'
@@ -1009,7 +1025,7 @@ service cloud.firestore {
         'priority', 'estimatedResponseTime', 'read', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.uid) && data.uid == userId
-      && data.type in ['ticket_received', 'ticket_status_update', 'support_reply']
+      && data.type in ['ticket_received', 'ticket_status_update', 'support_reply', 'deposit_gift']
       && isValidId(data.ticketId)
       && isNonEmptyString(data.ticketNumber, 32)
       && isNonEmptyString(data.recipientEmail, 254)
@@ -1042,6 +1058,7 @@ service cloud.firestore {
 
     match /config/{docId} {
       allow get: if isValidId(docId);
+      allow list: if isAdmin();
       allow create, update: if isValidId(docId) && isAdmin() && isValidPlatformConfigSection(incoming());
       allow delete: if false;
     }
@@ -1063,6 +1080,9 @@ service cloud.firestore {
         && incoming().kycStatus in ['unsubmitted', 'pending']
         && incoming().usdBalance == 0
         && incoming().profitBalance == 0
+        && (!('tradingBalance' in incoming()) || incoming().tradingBalance == 0)
+        && (!('ultraProAccountActive' in incoming()) || incoming().ultraProAccountActive == false)
+        && (!('ultraProActivatedAtMs' in incoming()) || incoming().ultraProActivatedAtMs == 0)
         && incoming().totalInvested == 0
         && incoming().totalWithdrawn == 0
         && incoming().isMentor == false
@@ -1111,6 +1131,9 @@ service cloud.firestore {
               'avatarData', 'email', 'fullName',
               'countryCode', 'countryName', 'phoneDialPrefix', 'phoneNumber', 'phoneVerified',
               'whitelistStrictMode', 'whitelist24hLockEnabled', 'autoCompoundConfig',
+              'twoFactorEnabled', 'twoFactorRequireForWithdrawals',
+              'twoFactorRequireForSensitiveChanges', 'twoFactorEnrolledAtMs',
+              'twoFactorBackupCodesRemaining',
               'updatedAt'
             ])
           )
@@ -1121,8 +1144,32 @@ service cloud.firestore {
             && incoming().isMentor == existing().isMentor
             && incoming().mentorGiftedCapital == existing().mentorGiftedCapital
             && incoming().mentorRequiredVolume == existing().mentorRequiredVolume
+            && (
+              !('tradingBalance' in incoming().diff(existing()).affectedKeys())
+              || ('ultraProAccountActive' in existing() && existing().ultraProAccountActive == true)
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'usdBalance', 'profitBalance', 'totalInvested', 'totalWithdrawn', 'updatedAt'
+              'usdBalance', 'profitBalance', 'tradingBalance', 'totalInvested', 'totalWithdrawn', 'updatedAt'
+            ])
+          )
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().kycStatus == existing().kycStatus
+            && incoming().isMentor == existing().isMentor
+            && incoming().mentorGiftedCapital == existing().mentorGiftedCapital
+            && incoming().mentorRequiredVolume == existing().mentorRequiredVolume
+            && (!('ultraProAccountActive' in existing()) || existing().ultraProAccountActive == false)
+            && incoming().ultraProAccountActive == true
+            && incoming().usdBalance <= existing().usdBalance - 1000
+            && incoming().usdBalance >= 0
+            && (
+              !('tradingBalance' in incoming())
+              || (('tradingBalance' in existing()) && incoming().tradingBalance == existing().tradingBalance)
+              || (!('tradingBalance' in existing()) && incoming().tradingBalance == 0)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'usdBalance', 'tradingBalance', 'ultraProAccountActive', 'ultraProActivatedAtMs', 'updatedAt'
             ])
           )
           || (
@@ -1273,6 +1320,38 @@ service cloud.firestore {
           );
         allow delete: if false;
       }
+
+      match /security/{docId} {
+        allow get: if isValidId(userId) && docId == 'totp' && isOwner(userId);
+        allow list: if false;
+        allow create, update: if isValidId(userId)
+          && docId == 'totp'
+          && isVerifiedUser()
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().keys().hasAll([
+            'uid', 'enabled', 'encMode', 'encryptedSecret', 'iv', 'authTag',
+            'backupSalt', 'backupCodeHashes', 'lastUsedStep', 'enrolledAtMs', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'uid', 'enabled', 'encMode', 'encryptedSecret', 'iv', 'authTag',
+            'backupSalt', 'backupCodeHashes', 'lastUsedStep', 'enrolledAtMs', 'updatedAt'
+          ])
+          && incoming().uid == userId
+          && incoming().enabled is bool
+          && incoming().encMode in ['env_v1', 'project_v1']
+          && isBoundedString(incoming().encryptedSecret, 512)
+          && isBoundedString(incoming().iv, 64)
+          && isBoundedString(incoming().authTag, 64)
+          && isBoundedString(incoming().backupSalt, 64)
+          && incoming().backupCodeHashes is list
+          && incoming().backupCodeHashes.size() <= 16
+          && (incoming().backupCodeHashes.size() == 0 || incoming().backupCodeHashes[0] is string)
+          && incoming().lastUsedStep is number && incoming().lastUsedStep >= 0
+          && incoming().enrolledAtMs is number && incoming().enrolledAtMs >= 0
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
     }
 
     match /handles/{handle} {
@@ -1291,6 +1370,7 @@ service cloud.firestore {
 
     match /referrals/{referralId} {
       allow get: if isValidId(referralId) && isSignedIn() && (
+        resource == null ||
         existing().referrerUid == request.auth.uid ||
         existing().refereeUid == request.auth.uid ||
         isAdmin()
@@ -1476,7 +1556,14 @@ service cloud.firestore {
       allow create: if isValidId(transferId)
         && isVerifiedUser()
         && isValidWalletTransfer(incoming())
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (
+          incoming().direction in ['income_to_deposit', 'ultra_pro_activation']
+          || (
+            'ultraProAccountActive' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultraProAccountActive == true
+          )
+        );
       allow update, delete: if false;
     }
 
@@ -1576,6 +1663,9 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidForexTrade(incoming())
         && incoming().uid == request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && 'ultraProAccountActive' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultraProAccountActive == true
         && incoming().status == 'open'
         && incoming().closePrice == 0
         && incoming().realizedPnlUsd == 0
@@ -1609,6 +1699,9 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidCopyTradeSubscription(incoming())
         && incoming().uid == request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && 'ultraProAccountActive' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultraProAccountActive == true
         && incoming().status == 'active'
         && incoming().claimedProfitUsd == 0
         && incoming().createdAt == request.time
@@ -1715,7 +1808,7 @@ service cloud.firestore {
     }
 
     match /web3VerifiedTxs/{txKey} {
-      allow get: if isValidId(txKey) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow get: if isValidId(txKey) && isSignedIn() && (resource == null || existing().uid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow create: if isValidId(txKey)
         && isVerifiedUser()
@@ -1762,7 +1855,7 @@ service cloud.firestore {
 
     match /adminSecrets/{docId} {
       allow get: if isValidId(docId) && docId in ['emailConfig', 'telegramConfig'] && isAdmin();
-      allow list: if false;
+      allow list: if isAdmin();
       allow create, update: if isValidId(docId)
         && isAdmin()
         && (
@@ -1810,7 +1903,7 @@ service cloud.firestore {
     }
 
     match /memeLaunchpadTokens/{tokenId} {
-      allow get: if isValidId(tokenId) && (existing().status != 'delisted' || isAdmin());
+      allow get: if isValidId(tokenId) && (resource == null || existing().status != 'delisted' || isAdmin());
       allow list: if resource.data.status != 'delisted' || isAdmin();
       allow create: if isValidId(tokenId)
         && isVerifiedUser()

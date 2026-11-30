@@ -22,7 +22,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
           {backLabel}
         </button>
         <span className="text-xs font-mono text-slate-400">
-          Last Updated: November 24, 2026 | Domain: alphatradex.pro
+          Last Updated: November 24, 2026 | Domain: Alphatrdx.com
         </span>
       </div>
 
@@ -33,26 +33,26 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             LEGAL AGREEMENT &amp; RISK DISCLOSURE
           </div>
           <h1 className="font-display font-extrabold text-white text-2xl sm:text-3xl tracking-tight">
-            Terms and Conditions — AlphaTradeX.pro
+            Terms and Conditions — Alphatrdx.com
           </h1>
           <p className="text-xs font-mono text-slate-400">
-            Last Updated: November 24, 2026 | Domain: alphatradex.pro
+            Last Updated: November 24, 2026 | Domain: Alphatrdx.com
           </p>
         </header>
 
         <div className="space-y-4 text-sm leading-relaxed text-slate-300">
           <p>
             These Terms and Conditions (&quot;Terms&quot;) govern your access to and use of{' '}
-            <strong className="text-white">AlphaTradeX.pro</strong> (&quot;AlphaTradeX&quot;,
+            <strong className="text-white">Alphatrdx.com</strong> (&quot;ALPHATRDX&quot;,
             &quot;Company&quot;, &quot;we&quot;, &quot;our&quot;, or &quot;us&quot;), including
             our website (
             <a
-              href="https://alphatradex.pro"
+              href="https://alphatrdx.com"
               target="_blank"
               rel="noreferrer"
               className="text-orange-400 hover:underline inline-flex items-center gap-1 font-mono text-xs"
             >
-              https://alphatradex.pro
+              https://alphatrdx.com
               <ExternalLink className="w-3 h-3" />
             </a>
             ), account/KYC portal, investment packages, Forex market features, AI Trading tools,
@@ -62,7 +62,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
           </p>
           <p className="font-medium text-slate-200">
             By registering an account, completing KYC verification, depositing funds, or using any
-            part of AlphaTradeX.pro, you confirm that you have read, understood, and agreed to be
+            part of Alphatrdx.com, you confirm that you have read, understood, and agreed to be
             bound by these Terms.
           </p>
         </div>
@@ -73,7 +73,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
           </h2>
           <p className="text-sm leading-relaxed">
             You must be of legal age in your jurisdiction and legally capable of entering into
-            binding agreements to use AlphaTradeX.pro.
+            binding agreements to use Alphatrdx.com.
           </p>
           <p className="text-sm leading-relaxed">
             You agree to provide accurate, complete, and current registration and Know Your Customer
@@ -101,7 +101,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             <p className="text-sm leading-relaxed text-amber-100/90">
               Any daily targets, projected returns, historical performance figures, AI signals,
               copy-trading statistics, mining estimates, or countdown/schedule displays on
-              AlphaTradeX.pro are illustrative targets or projections only and do not constitute
+              Alphatrdx.com are illustrative targets or projections only and do not constitute
               guaranteed returns, financial advice, or investment promises.
             </p>
             <p className="text-sm leading-relaxed text-amber-100/90">
@@ -117,19 +117,19 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
           </h2>
           <p className="text-sm leading-relaxed">
             By choosing to invest, trade, copy trade, mine tokens, or allocate funds on
-            AlphaTradeX.pro, you explicitly acknowledge and agree that you do so voluntarily and at
+            Alphatrdx.com, you explicitly acknowledge and agree that you do so voluntarily and at
             your sole financial risk.
           </p>
           <p className="text-sm leading-relaxed">
             You accept full responsibility for your investment and participation decisions and agree
-            that AlphaTradeX.pro, its founders, officers, employees, affiliates, mentors, and
+            that Alphatrdx.com, its founders, officers, employees, affiliates, mentors, and
             service providers shall not be liable for any trading losses, investment losses, missed
             targets, market volatility, token price depreciation, mining output variations, or
             opportunity costs incurred by you.
           </p>
           <p className="text-sm leading-relaxed">
             To the maximum extent permitted by applicable law, you agree not to bring legal claims,
-            lawsuits, chargebacks, or regulatory/civil actions against AlphaTradeX.pro or its
+            lawsuits, chargebacks, or regulatory/civil actions against Alphatrdx.com or its
             operators arising out of normal market fluctuations, trading/investment losses, or risk
             events inherent to digital assets and financial markets, provided there is no proven
             intentional fraud or willful misconduct on the part of the Company.
@@ -195,7 +195,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             6. Limitation of Liability
           </h2>
           <p className="text-sm leading-relaxed">
-            To the fullest extent permitted by law, AlphaTradeX.pro and its affiliates shall not be
+            To the fullest extent permitted by law, Alphatrdx.com and its affiliates shall not be
             liable for any indirect, incidental, special, consequential, or punitive damages,
             including loss of profits, loss of anticipated gains, loss of data, business
             interruption, or loss of digital assets arising from your use of or inability to use the
@@ -204,7 +204,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
           <p className="text-sm leading-relaxed">
             Without limiting the foregoing, in any event where liability is established by a
             competent authority or court and not excluded by law, the aggregate liability of
-            AlphaTradeX.pro to you shall not exceed the net platform fees (if any) directly paid by
+            Alphatrdx.com to you shall not exceed the net platform fees (if any) directly paid by
             you to the Company during the three (3) months immediately preceding the event giving
             rise to the claim.
           </p>
@@ -215,7 +215,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             7. Prohibited Conduct, Suspension &amp; Termination
           </h2>
           <p className="text-sm leading-relaxed">
-            You must not use AlphaTradeX.pro for money laundering, terrorist financing, fraud,
+            You must not use Alphatrdx.com for money laundering, terrorist financing, fraud,
             market manipulation, bot/script abuse, unauthorized access attempts, or any unlawful
             activity.
           </p>
@@ -232,8 +232,8 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             8. Amendments, Severability &amp; Governing Terms
           </h2>
           <p className="text-sm leading-relaxed">
-            AlphaTradeX.pro may modify or update these Terms at any time by posting the revised
-            version on alphatradex.pro. Continued use of the Platform after changes take effect
+            Alphatrdx.com may modify or update these Terms at any time by posting the revised
+            version on Alphatrdx.com. Continued use of the Platform after changes take effect
             constitutes acceptance of the updated Terms.
           </p>
           <p className="text-sm leading-relaxed">
@@ -251,7 +251,7 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             Privacy &amp; KYC Data Protection Policy Summary
           </h2>
           <p className="text-xs sm:text-sm leading-relaxed text-slate-300">
-            AlphaTradeX.pro collects and stores registration details, KYC identity verification
+            Alphatrdx.com collects and stores registration details, KYC identity verification
             documents, transaction references, and ledger records strictly for account security,
             AML/KYC compliance, payout verification, and platform operations. Your personal and KYC
             data is safeguarded under encrypted access controls and is never sold to third parties.
@@ -264,13 +264,13 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             <div>
               For questions regarding these Terms, please contact{' '}
               <a
-                href="mailto:support@alphatradex.pro"
+                href="mailto:support@alphatrdx.com"
                 className="text-orange-400 hover:underline font-mono inline-flex items-center gap-1"
               >
                 <Mail className="w-3 h-3" />
-                support@alphatradex.pro
+                support@alphatrdx.com
               </a>{' '}
-              or AlphaTradeX.pro Legal / Registered Compliance Office.
+              or Alphatrdx.com Legal / Registered Compliance Office.
             </div>
           </div>
           <button

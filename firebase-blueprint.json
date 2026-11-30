@@ -123,6 +123,9 @@
         "suspensionReason": { "type": "string", "maxLength": 300 },
         "usdBalance": { "type": "number" },
         "profitBalance": { "type": "number" },
+        "tradingBalance": { "type": "number" },
+        "ultraProAccountActive": { "type": "boolean" },
+        "ultraProActivatedAtMs": { "type": "number" },
         "totalInvested": { "type": "number" },
         "totalWithdrawn": { "type": "number" },
         "isMentor": { "type": "boolean" },
@@ -148,6 +151,37 @@
         "mentorRequiredVolume",
         "mentorBroughtVolume",
         "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserTotpSecurity": {
+      "title": "UserTotpSecurity",
+      "description": "Encrypted Google Authenticator TOTP secret and hashed recovery backup codes isolated per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabled": { "type": "boolean" },
+        "encMode": { "type": "string", "enum": ["env_v1", "project_v1"] },
+        "encryptedSecret": { "type": "string", "maxLength": 512 },
+        "iv": { "type": "string", "maxLength": 64 },
+        "authTag": { "type": "string", "maxLength": 64 },
+        "backupSalt": { "type": "string", "maxLength": 64 },
+        "backupCodeHashes": { "type": "array" },
+        "lastUsedStep": { "type": "number" },
+        "enrolledAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "enabled",
+        "encMode",
+        "encryptedSecret",
+        "iv",
+        "authTag",
+        "backupSalt",
+        "backupCodeHashes",
+        "lastUsedStep",
+        "enrolledAtMs",
         "updatedAt"
       ]
     },
@@ -322,14 +356,23 @@
     },
     "WalletTransfer": {
       "title": "WalletTransfer",
-      "description": "Internal wallet transfer between Income Wallet and Deposit Wallet.",
+        "description": "Internal wallet transfer between Income Wallet, Deposit Wallet, Trading Wallet, and Ultra Pro Account activation.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userName": { "type": "string", "maxLength": 120 },
-        "direction": { "type": "string", "enum": ["income_to_deposit"] },
-        "fromWallet": { "type": "string", "enum": ["Income Wallet"] },
-        "toWallet": { "type": "string", "enum": ["Deposit Wallet"] },
+        "direction": {
+          "type": "string",
+          "enum": ["income_to_deposit", "deposit_to_trading", "trading_to_deposit", "trading_to_income", "ultra_pro_activation"]
+        },
+        "fromWallet": {
+          "type": "string",
+          "enum": ["Income Wallet", "Deposit Wallet", "Trading Wallet"]
+        },
+        "toWallet": {
+          "type": "string",
+          "enum": ["Deposit Wallet", "Trading Wallet", "Income Wallet", "Ultra Pro Account"]
+        },
         "amountUsd": { "type": "number" },
         "note": { "type": "string", "maxLength": 200 },
         "status": { "type": "string", "enum": ["approved"] },
@@ -723,7 +766,7 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "type": { "type": "string", "enum": ["ticket_received", "ticket_status_update", "support_reply"] },
+        "type": { "type": "string", "enum": ["ticket_received", "ticket_status_update", "support_reply", "deposit_gift"] },
         "ticketId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "ticketNumber": { "type": "string", "maxLength": 32 },
         "recipientEmail": { "type": "string", "maxLength": 254 },
@@ -1272,6 +1315,10 @@
     "/users/{userId}/priceAlerts/{alertId}": {
       "schema": { "$ref": "#/entities/PriceAlert" },
       "description": "Per-user live Forex and Crypto target price alerts."
+    },
+    "/users/{userId}/security/{docId}": {
+      "schema": { "$ref": "#/entities/UserTotpSecurity" },
+      "description": "Private owner-only encrypted Google Authenticator 2FA record (docId = totp)."
     },
     "/promoCodes/{codeId}": {
       "schema": { "$ref": "#/entities/PromoCode" },

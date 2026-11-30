@@ -54,7 +54,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           number: '01',
           shortTitle: 'Activate',
           title: `Activate ${boosterName}`,
-          description: `Select a compute tier (Spark Core, Pulse Node, Vector Array, or Sovereign Cluster) and allocate USDT directly from your AlphaTradex wallet.`,
+          description: `Select a compute tier (Spark Core, Pulse Node, Vector Array, or Sovereign Cluster) and allocate USDT directly from your Alphatrdx.com wallet.`,
           metricLabel: 'Entry Allocation',
           metricValue: '$100 – $1,000',
           highlight: 'Instant wallet verification & tier lock-in',
@@ -63,7 +63,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           number: '02',
           shortTitle: '360° Sync',
           title: '360° Engine Sync',
-          description: `Your ${boosterName} module locks into the AlphaTradex compute matrix with real-time cycle telemetry, harmonic ring balancing, and thermal monitoring.`,
+          description: `Your ${boosterName} module locks into the Alphatrdx.com compute matrix with real-time cycle telemetry, harmonic ring balancing, and thermal monitoring.`,
           metricLabel: 'Telemetry State',
           metricValue: '99.2% Sync',
           highlight: 'Live Boost Power & Standard/Turbo telemetry',
@@ -83,7 +83,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           shortTitle: 'Compound / Exit',
           title: 'Compound or Launchpad/Withdraw',
           description:
-            'Re-invest rewards into higher boost capacity, participate in AlphaTradex Meme Launchpad drops, or request a secure admin-approved withdrawal.',
+            'Re-invest rewards into higher boost capacity, participate in Alphatrdx.com Meme Launchpad drops, or request a secure admin-approved withdrawal.',
           metricLabel: 'Flexible Output',
           metricValue: '3 Destinations',
           highlight: 'Compound · Meme Launchpad · 2FA Withdrawal',
@@ -95,7 +95,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
       kicker: `ইন্টারেক্টিভ গাইড · ${boosterName}`,
       heading: `${boosterName} যেভাবে কাজ করে`,
       subheading:
-        'আপনার AlphaTradex ওয়ালেট থেকে শুরু করে ৩৬০° ইঞ্জিন সিঙ্ক, সোম–শুক্র দৈনিক প্রফিট সেটেলমেন্ট এবং রি-ইনভেস্ট বা উইথড্রয়াল পর্যন্ত ৪টি ধাপ দেখুন।',
+        'আপনার Alphatrdx.com ওয়ালেট থেকে শুরু করে ৩৬০° ইঞ্জিন সিঙ্ক, সোম–শুক্র দৈনিক প্রফিট সেটেলমেন্ট এবং রি-ইনভেস্ট বা উইথড্রয়াল পর্যন্ত ৪টি ধাপ দেখুন।',
       autoPlayLabel: 'অটো-প্লে',
       pauseLabel: 'পজ',
       replayLabel: 'রিপ্লে',
@@ -104,7 +104,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           number: '01',
           shortTitle: 'অ্যাক্টিভেট',
           title: `${boosterName} অ্যাক্টিভেট করুন`,
-          description: `আপনার পছন্দমতো বুস্টার টিয়ার (Spark Core, Pulse Node, Vector Array, বা Sovereign Cluster) বেছে নিন এবং AlphaTradex ওয়ালেট থেকে USDT বরাদ্দ করুন।`,
+          description: `আপনার পছন্দমতো বুস্টার টিয়ার (Spark Core, Pulse Node, Vector Array, বা Sovereign Cluster) বেছে নিন এবং Alphatrdx.com ওয়ালেট থেকে USDT বরাদ্দ করুন।`,
           metricLabel: 'শুরু করুন',
           metricValue: '$100 – $1,000',
           highlight: 'ওয়ালেট থেকে তাৎক্ষণিক অ্যাক্টিভেশন',
@@ -113,7 +113,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           number: '02',
           shortTitle: '৩৬০° সিঙ্ক',
           title: '৩৬০° ইঞ্জিন সিঙ্ক',
-          description: `আপনার ${boosterName} রিয়েল-টাইম টেলিমেট্রি এবং হারমোনিক সিঙ্কসহ AlphaTradex কম্পিউট ম্যাট্রিক্সে যুক্ত হয়ে যায়।`,
+          description: `আপনার ${boosterName} রিয়েল-টাইম টেলিমেট্রি এবং হারমোনিক সিঙ্কসহ Alphatrdx.com কম্পিউট ম্যাট্রিক্সে যুক্ত হয়ে যায়।`,
           metricLabel: 'ইঞ্জিন সিঙ্ক',
           metricValue: '99.2% লাইভ',
           highlight: 'লাইভ বুস্ট পাওয়ার ও থার্মাল মনিটরিং',
@@ -155,7 +155,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           shortTitle: 'एक्टिवेट',
           title: `${boosterName} एक्टिवेट करें`,
           description:
-            'एक बूस्टर टियर (Spark Core, Pulse Node, Vector Array, या Sovereign Cluster) चुनें और अपने AlphaTradex वॉलेट से USDT आवंटित करें।',
+            'एक बूस्टर टियर (Spark Core, Pulse Node, Vector Array, या Sovereign Cluster) चुनें और अपने Alphatrdx.com वॉलेट से USDT आवंटित करें।',
           metricLabel: 'आवंटन सीमा',
           metricValue: '$100 – $1,000',
           highlight: 'तुरंत वॉलेट सत्यापन और टियर लॉक',
@@ -164,7 +164,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           number: '02',
           shortTitle: '360° सिंक',
           title: '360° इंजन सिंक',
-          description: `आपका ${boosterName} रियल-टाइम साइकिल टेलीमेट्री और थर्मल एफिशिएंसी के साथ AlphaTradex कंप्यूट मैट्रिक्स से जुड़ जाता है।`,
+          description: `आपका ${boosterName} रियल-टाइम साइकिल टेलीमेट्री और थर्मल एफिशिएंसी के साथ Alphatrdx.com कंप्यूट मैट्रिक्स से जुड़ जाता है।`,
           metricLabel: 'टेलीमेट्री स्थिति',
           metricValue: '99.2% सिंक',
           highlight: 'लाइव बूस्ट पावर और टर्बो मॉनिटरिंग',
@@ -206,7 +206,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           shortTitle: 'Activar',
           title: `Activar ${boosterName}`,
           description:
-            'Elige un nivel (Spark Core, Pulse Node, Vector Array o Sovereign Cluster) y asigna USDT directamente desde tu billetera AlphaTradex.',
+            'Elige un nivel (Spark Core, Pulse Node, Vector Array o Sovereign Cluster) y asigna USDT directamente desde tu billetera Alphatrdx.com.',
           metricLabel: 'Asignación',
           metricValue: '$100 – $1,000',
           highlight: 'Validación instantánea desde tu bóveda',
@@ -215,7 +215,7 @@ function buildWalkthroughCopy(boosterName: string): Record<WalkthroughLang, Loca
           number: '02',
           shortTitle: 'Sync 360°',
           title: 'Sincronización 360°',
-          description: `Tu módulo ${boosterName} se acopla a la matriz de cómputo AlphaTradex con telemetría de ciclo y eficiencia térmica en vivo.`,
+          description: `Tu módulo ${boosterName} se acopla a la matriz de cómputo Alphatrdx.com con telemetría de ciclo y eficiencia térmica en vivo.`,
           metricLabel: 'Estado de Sync',
           metricValue: '99.2% Activo',
           highlight: 'Potencia Boost y control Turbo/Estándar',
@@ -538,7 +538,7 @@ export const BoosterWalkthroughMotion: React.FC<{ onActionCta?: () => void }> = 
 
           {onActionCta && (
             <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
-              <span className="text-[11px] text-slate-500">alphatradex.pro · Mon–Fri 200-Day Settlement</span>
+              <span className="text-[11px] text-slate-500">Alphatrdx.com · Mon–Fri 200-Day Settlement</span>
               <button
                 type="button"
                 onClick={onActionCta}

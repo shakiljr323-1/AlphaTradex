@@ -102,7 +102,7 @@ export const AdminMarketingCardsPanel: React.FC<AdminMarketingCardsPanelProps> =
     draftConfig.marketingCardsConfig || DEFAULT_PLATFORM_CONFIG.marketingCardsConfig!;
 
   const [newName, setNewName] = useState('');
-  const [newHeadline, setNewHeadline] = useState('Official AlphaTradex Partner');
+  const [newHeadline, setNewHeadline] = useState('Official Alphatrdx.com Partner');
   const [newSubheadline, setNewSubheadline] = useState(
     'Multi-asset AI trading, Gold & Crypto vault access.'
   );
@@ -168,8 +168,8 @@ export const AdminMarketingCardsPanel: React.FC<AdminMarketingCardsPanelProps> =
       onNotify('err', 'Please upload a PNG overlay frame image first.');
       return;
     }
-    if (mc.templates.length >= 16) {
-      onNotify('err', 'Maximum of 16 templates reached. Delete an unused custom template first.');
+    if (mc.templates.length >= 100) {
+      onNotify('err', 'Maximum of 100 templates reached. Delete an unused custom template first.');
       return;
     }
 

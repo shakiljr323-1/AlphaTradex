@@ -564,7 +564,7 @@ export async function renderMarketingCardCanvas(
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 ${Math.round(W * 0.044)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText(opts.displayName || 'AlphaTradex Member', tx, ty);
+    ctx.fillText(opts.displayName || 'Alphatrdx.com Member', tx, ty);
 
     if (opts.showRankBadge && opts.rankTitle) {
       ctx.fillStyle = palette.accentBright;
@@ -598,7 +598,7 @@ export async function renderMarketingCardCanvas(
 
   // 3. Built-in Layout Geometry tailored per Aspect Ratio
   const displayHeadline = template.headline
-    .replace(/AlphaTradex/gi, opts.companyName)
+    .replace(/AlphaTradex|Alphatrdx\.com|Alphatrdx/gi, opts.companyName)
     .replace(/\{coinName\}/gi, opts.coinName);
 
   if (aspectRatio === '16:9') {

@@ -42,4 +42,19 @@ window.addEventListener(
   true
 );
 
+// In dev preview, clear any previously registered dev service worker so fresh bundles
+// and Firestore network requests are never intercepted by stale SW caches.
+if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then((registrations) => {
+      registrations.forEach((registration) => {
+        void registration.unregister();
+      });
+    })
+    .catch(() => {
+      // Ignore SW cleanup errors in restricted iframes
+    });
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

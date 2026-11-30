@@ -178,7 +178,7 @@ export const AdminFinancialExportPanel: React.FC<AdminFinancialExportPanelProps>
       ],
     };
 
-    downloadExcelWorkbook(`AlphaTradex_Accounting_Workbook_${stamp}.xls`, [
+    downloadExcelWorkbook(`Alphatrdx_Accounting_Workbook_${stamp}.xls`, [
       summarySheet,
       buildDepositsSheet(filteredDeposits),
       buildWithdrawalsSheet(filteredWithdrawals),
@@ -196,16 +196,16 @@ export const AdminFinancialExportPanel: React.FC<AdminFinancialExportPanelProps>
     let baseName: string;
     if (kind === 'deposits') {
       sheet = buildDepositsSheet(filteredDeposits);
-      baseName = `AlphaTradex_Deposits_${stamp}`;
+      baseName = `Alphatrdx_Deposits_${stamp}`;
     } else if (kind === 'withdrawals') {
       sheet = buildWithdrawalsSheet(filteredWithdrawals);
-      baseName = `AlphaTradex_Withdrawals_${stamp}`;
+      baseName = `Alphatrdx_Withdrawals_${stamp}`;
     } else if (kind === 'commissions') {
       sheet = buildCommissionsSheet(filteredCommissions, userLookup);
-      baseName = `AlphaTradex_Commissions_${stamp}`;
+      baseName = `Alphatrdx_Commissions_${stamp}`;
     } else {
       sheet = buildUserBalancesSheet(allUsers);
-      baseName = `AlphaTradex_User_Balances_${stamp}`;
+      baseName = `Alphatrdx_User_Balances_${stamp}`;
     }
 
     if (format === 'csv') {

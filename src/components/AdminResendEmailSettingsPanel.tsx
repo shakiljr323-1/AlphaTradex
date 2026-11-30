@@ -70,7 +70,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
   const [smtpUser, setSmtpUser] = useState('');
   const [newSmtpPass, setNewSmtpPass] = useState('');
   const [showNewSmtpPass, setShowNewSmtpPass] = useState(false);
-  const [smtpFromName, setSmtpFromName] = useState('AlphaTradex');
+  const [smtpFromName, setSmtpFromName] = useState('Alphatrdx.com');
   const [smtpFromEmail, setSmtpFromEmail] = useState('');
 
   // Resend API Form State
@@ -111,7 +111,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
   const [customEmailsRaw, setCustomEmailsRaw] = useState('');
   const [broadcastSubject, setBroadcastSubject] = useState('');
   const [broadcastBody, setBroadcastBody] = useState(
-    'Hello {{name}},\n\nWe have an important platform update from the AlphaTradex Desk.'
+    'Hello {{name}},\n\nWe have an important platform update from the Alphatrdx.com Desk.'
   );
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState<{
@@ -156,7 +156,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
     setSmtpPort(String(st.smtpPort || 465));
     setSmtpSecure(st.smtpSecure ?? true);
     setSmtpUser(st.smtpUser || '');
-    setSmtpFromName(st.smtpFromName || 'AlphaTradex');
+    setSmtpFromName(st.smtpFromName || 'Alphatrdx.com');
     setSmtpFromEmail(st.smtpFromEmail || '');
     setFromEmailInput(st.databaseFromEmail || '');
     if (st.automation) setAutomation(st.automation);
@@ -268,7 +268,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         smtpPort: Number(smtpPort) || 465,
         smtpSecure,
         smtpUser: smtpUser.trim(),
-        smtpFromName: smtpFromName.trim() || 'AlphaTradex',
+        smtpFromName: smtpFromName.trim() || 'Alphatrdx.com',
         smtpFromEmail: smtpFromEmail.trim(),
         automation,
         ...overrides,
@@ -779,7 +779,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
                     type="email"
                     value={smtpUser}
                     onChange={(e) => setSmtpUser(e.target.value)}
-                    placeholder="support@alphatradex.com"
+                    placeholder="support@alphatrdx.com"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 px-3 py-2.5 text-xs font-mono text-slate-900 outline-none"
                   />
                 </div>
@@ -819,7 +819,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
                     type="text"
                     value={smtpFromName}
                     onChange={(e) => setSmtpFromName(e.target.value)}
-                    placeholder="AlphaTradex Security"
+                    placeholder="Alphatrdx.com Security"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 px-3 py-2.5 text-xs text-slate-900 outline-none"
                   />
                 </div>
@@ -832,7 +832,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
                     type="text"
                     value={smtpFromEmail}
                     onChange={(e) => setSmtpFromEmail(e.target.value)}
-                    placeholder="AlphaTradex <no-reply@alphatradex.com>"
+                    placeholder="Alphatrdx.com <no-reply@alphatrdx.com>"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 px-3 py-2.5 text-xs font-mono text-slate-900 outline-none"
                   />
                 </div>
@@ -1079,7 +1079,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
                     value={fromEmailInput}
                     onChange={(e) => setFromEmailInput(e.target.value)}
                     placeholder={
-                      config?.envFromEmail || 'AlphaTradex Security <onboarding@resend.dev>'
+                      config?.envFromEmail || 'Alphatrdx.com Security <onboarding@resend.dev>'
                     }
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 px-3 py-2.5 text-xs font-mono text-slate-900 outline-none"
                   />
