@@ -41,7 +41,14 @@ import {
   DEFAULT_WEB3_PAYMENT_CONFIG,
   SUPER_ADMIN_EMAIL,
 } from '../constants/defaults';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  isFirestoreOfflineError,
+  OperationType,
+} from '../lib/firebase';
 import { clearGoogleChatToken } from '../lib/googleChat';
 import { isSuperAdminRouteUrl } from '../utils/adminRoute';
 import {
@@ -1289,21 +1296,42 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setProvisioningError(null);
       const userRef = doc(db, 'users', user.uid);
       let snap;
-      try {
-        snap = await getDoc(userRef);
-      } catch (err) {
-        // Token may have just been verified — force refresh once and retry
+      const offlineRetryDelaysMs = [1200, 2500, 4500];
+      for (let attempt = 0; attempt <= offlineRetryDelaysMs.length; attempt += 1) {
         try {
-          await user.getIdToken(true);
           snap = await getDoc(userRef);
-        } catch (retryErr) {
-          const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
-          setProvisioningError(msg);
-          handleFirestoreError(retryErr, OperationType.GET, `users/${user.uid}`);
+          break;
+        } catch (err) {
+          if (isFirestoreOfflineError(err)) {
+            if (attempt < offlineRetryDelaysMs.length) {
+              await new Promise((resolve) => setTimeout(resolve, offlineRetryDelaysMs[attempt]));
+              continue;
+            }
+            setProvisioningError(
+              'Unable to reach the vault ledger right now because your connection is temporarily offline. Reconnecting automatically once online.'
+            );
+            return;
+          }
+          // Non-offline error (e.g. token may have just been verified) — force refresh once and retry
+          try {
+            await user.getIdToken(true);
+            snap = await getDoc(userRef);
+            break;
+          } catch (retryErr) {
+            if (isFirestoreOfflineError(retryErr)) {
+              setProvisioningError(
+                'Unable to reach the vault ledger right now because your connection is temporarily offline. Reconnecting automatically once online.'
+              );
+              return;
+            }
+            const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+            setProvisioningError(msg);
+            handleFirestoreError(retryErr, OperationType.GET, `users/${user.uid}`);
+          }
         }
       }
 
-      if (snap.exists()) return;
+      if (!snap || snap.exists()) return;
 
       let handle = generateHandleFromUid(user.uid);
       let shouldCreateHandleDoc = true;
@@ -1464,14 +1492,37 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         await batch.commit();
       } catch (err) {
-        // Retry once with refreshed auth token in case email_verified claim just updated
-        try {
-          await user.getIdToken(true);
-          await batch.commit();
-        } catch (retryErr) {
-          const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
-          setProvisioningError(msg);
-          handleFirestoreError(retryErr, OperationType.WRITE, `users/${user.uid}`);
+        if (isFirestoreOfflineError(err)) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          try {
+            await batch.commit();
+          } catch (offlineRetryErr) {
+            if (isFirestoreOfflineError(offlineRetryErr)) {
+              setProvisioningError(
+                'Your connection went offline while setting up your vault profile. Reconnecting automatically once online.'
+              );
+              return;
+            }
+            const msg = offlineRetryErr instanceof Error ? offlineRetryErr.message : String(offlineRetryErr);
+            setProvisioningError(msg);
+            handleFirestoreError(offlineRetryErr, OperationType.WRITE, `users/${user.uid}`);
+          }
+        } else {
+          // Retry once with refreshed auth token in case email_verified claim just updated
+          try {
+            await user.getIdToken(true);
+            await batch.commit();
+          } catch (retryErr) {
+            if (isFirestoreOfflineError(retryErr)) {
+              setProvisioningError(
+                'Your connection went offline while setting up your vault profile. Reconnecting automatically once online.'
+              );
+              return;
+            }
+            const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+            setProvisioningError(msg);
+            handleFirestoreError(retryErr, OperationType.WRITE, `users/${user.uid}`);
+          }
         }
       }
 
@@ -1594,6 +1645,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       (snap) => {
         if (snap.exists()) {
           setUserProfile(snap.data() as UserProfile);
+          setProvisioningError(null);
         } else {
           setUserProfile(null);
         }
@@ -1602,6 +1654,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
       (err) => {
         setProfileLoading(false);
+        if (isFirestoreOfflineError(err)) {
+          setProvisioningError(
+            'Vault ledger connection is temporarily offline. Reconnecting automatically once your network is restored.'
+          );
+          return;
+        }
         handleFirestoreError(err, OperationType.GET, `users/${uid}`);
       }
     );
@@ -1953,6 +2011,39 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       secondaryUnsubs.forEach((unsub) => unsub());
     };
   }, [verifiedAuthUid, authSyncTick]);
+
+  // Automatically recover user provisioning & listeners when browser returns online
+  useEffect(() => {
+    if (typeof window === 'undefined' || !authUser || !authUser.emailVerified) return;
+    if (userProfile && !provisioningError) return;
+
+    const handleOnline = () => {
+      const current = auth.currentUser;
+      if (!current || !current.emailVerified) return;
+      setProvisioningError(null);
+      let draft: KycDraft | null = null;
+      try {
+        const rawDraft =
+          localStorage.getItem(`vtv_kyc_draft_${current.uid}`) ||
+          localStorage.getItem('vtv_pending_kyc_draft');
+        if (rawDraft) draft = JSON.parse(rawDraft) as KycDraft;
+      } catch {
+        draft = null;
+      }
+      void ensureUserProvisioned(current, draft)
+        .then(() => {
+          setAuthSyncTick((t) => t + 1);
+        })
+        .catch((err) => {
+          if (!isFirestoreOfflineError(err)) {
+            setProvisioningError(err instanceof Error ? err.message : String(err));
+          }
+        });
+    };
+
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [authUser, userProfile, provisioningError, ensureUserProvisioned]);
 
   // Record login & device fingerprint once per browser session and alert on unrecognized devices
   useEffect(() => {
@@ -2428,23 +2519,42 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const retryProfileSync = useCallback(async () => {
     const current = auth.currentUser;
     if (!current) return;
-    await current.reload();
-    if (current.emailVerified) {
-      await current.getIdToken(true);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setProvisioningError(
+        'Your device appears to be offline. Vault ledger sync will resume automatically once your internet connection is restored.'
+      );
+      return;
+    }
+    try {
+      if (!current.emailVerified) {
+        await current.reload();
+        if (current.emailVerified) {
+          await current.getIdToken(true);
+        }
+      }
       setAuthUser(current);
-      const rawDraft =
-        localStorage.getItem(`vtv_kyc_draft_${current.uid}`) ||
-        localStorage.getItem('vtv_pending_kyc_draft');
-      let draft: KycDraft | null = null;
-      if (rawDraft) {
+      if (current.emailVerified) {
+        let draft: KycDraft | null = null;
         try {
-          draft = JSON.parse(rawDraft) as KycDraft;
+          const rawDraft =
+            localStorage.getItem(`vtv_kyc_draft_${current.uid}`) ||
+            localStorage.getItem('vtv_pending_kyc_draft');
+          if (rawDraft) draft = JSON.parse(rawDraft) as KycDraft;
         } catch {
           draft = null;
         }
+        await ensureUserProvisioned(current, draft);
+        setAuthSyncTick((t) => t + 1);
       }
-      await ensureUserProvisioned(current, draft);
-      setAuthSyncTick((t) => t + 1);
+    } catch (err) {
+      if (isFirestoreOfflineError(err)) {
+        setProvisioningError(
+          'Unable to reach the vault ledger right now because your connection is temporarily offline. Reconnecting automatically once online.'
+        );
+        return;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      setProvisioningError(msg);
     }
   }, [ensureUserProvisioned]);
 

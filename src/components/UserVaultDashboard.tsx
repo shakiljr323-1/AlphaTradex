@@ -367,7 +367,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
     if (!profileLoading && !provisioningError && autoRetryTriggeredRef.current !== authUser.uid) {
       autoRetryTriggeredRef.current = authUser.uid;
-      void retryProfileSync();
+      void retryProfileSync().catch(() => {
+        // Handled via provisioningError state
+      });
     }
 
     return () => window.clearTimeout(timer);

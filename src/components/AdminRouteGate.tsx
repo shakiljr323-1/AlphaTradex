@@ -164,7 +164,14 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
               try {
                 await signInWithGoogle();
               } catch (err) {
-                setErrorMsg((err as Error).message);
+                const code = (err as { code?: string })?.code || '';
+                if (code === 'auth/unauthorized-domain') {
+                  setErrorMsg(
+                    `Domain "${window.location.hostname}" is not authorized in Firebase Auth. Add "${window.location.hostname}" in Firebase Console → Authentication → Settings → Authorized domains (project: shining-matrix-wbvhw), then retry.`
+                  );
+                } else {
+                  setErrorMsg((err as Error).message);
+                }
               } finally {
                 setBusy(false);
               }
