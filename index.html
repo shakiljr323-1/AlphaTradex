@@ -35,6 +35,18 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      window.__atxDeferredInstallPrompt = null;
+      window.__atxAppInstalled = false;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__atxDeferredInstallPrompt = e;
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__atxDeferredInstallPrompt = null;
+        window.__atxAppInstalled = true;
+      });
+    </script>
   </head>
   <body style="background-color:#050914;color:#f1f5f9;" class="bg-[#050914] text-slate-100 antialiased selection:bg-orange-500/20 selection:text-orange-100">
     <div id="root"></div>

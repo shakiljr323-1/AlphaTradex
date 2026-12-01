@@ -106,6 +106,7 @@ import { PlatformRoadmapView } from './PlatformRoadmapView';
 import { MonthlyStatementPanel } from './MonthlyStatementPanel';
 import { InvestorToolsHub } from './InvestorToolsHub';
 import { D3MarketPerformanceWidget } from './D3MarketPerformanceWidget';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   downloadProfitCertificatePdf,
 } from '../utils/pdfStatementGenerator';
@@ -1724,8 +1725,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           ))}
         </nav>
 
-        {/* Sidebar Bottom Home Page & Sign Out */}
-        <div className="p-3 border-t border-slate-800/80 space-y-1 shrink-0">
+        {/* Sidebar Bottom Install App, Home Page & Sign Out */}
+        <div className="p-3 border-t border-slate-800/80 space-y-1.5 shrink-0">
+          <PWAInstallButton variant="drawer" companyName={platformConfig.companyName} />
           {onOpenHomePage && (
             <button
               type="button"
@@ -1796,7 +1798,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <PWAInstallButton variant="header" companyName={platformConfig.companyName} />
             <LanguageSwitcher variant="dark" compact />
 
             {userProfile.isMentor && onOpenMentorDashboard && (

@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
@@ -44,19 +45,17 @@ window.addEventListener(
   true
 );
 
-// In dev preview, clear any previously registered dev service worker so fresh bundles
-// and Firestore network requests are never intercepted by stale SW caches.
-if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker
-    .getRegistrations()
-    .then((registrations) => {
-      registrations.forEach((registration) => {
-        void registration.unregister();
-      });
-    })
-    .catch(() => {
-      // Ignore SW cleanup errors in restricted iframes
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  try {
+    registerSW({
+      immediate: true,
+      onRegisterError() {
+        // Ignore registration errors in restricted sandboxes/iframes
+      },
     });
+  } catch {
+    // Ignore registration errors in restricted sandboxes/iframes
+  }
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -16,6 +16,7 @@ import {
   Smartphone,
   Unlink,
   Wallet,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -53,6 +54,7 @@ interface Eip1193Provider {
   isTrustWallet?: boolean;
   isBinance?: boolean;
   isBinanceWallet?: boolean;
+  isBraveWallet?: boolean;
   providers?: Eip1193Provider[];
 }
 
@@ -81,7 +83,7 @@ declare global {
     ethereum?: Eip1193Provider;
     BinanceChain?: Eip1193Provider;
     binancew3w?: { ethereum?: Eip1193Provider };
-    trustwallet?: Eip1193Provider;
+    trustwallet?: Eip1193Provider & { ethereum?: Eip1193Provider };
   }
 }
 
@@ -118,6 +120,47 @@ function shortenAddress(addr: string): string {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
+function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+}
+
+function requestWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(Object.assign(new Error(timeoutMessage), { code: 'WALLET_TIMEOUT' }));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function buildWalletDeepLink(target: 'binance' | 'metamask' | 'trust'): string {
+  if (typeof window === 'undefined') return '';
+  const currentUrl = window.location.href;
+  const hostAndPath = `${window.location.host}${window.location.pathname}${window.location.search}`;
+  if (target === 'metamask') {
+    return `https://metamask.app.link/dapp/${hostAndPath}`;
+  }
+  if (target === 'trust') {
+    // 20000714 = BNB Smart Chain (BSC) in Trust Wallet universal link spec
+    return `https://link.trustwallet.com/open_url?coin_id=20000714&url=${encodeURIComponent(currentUrl)}`;
+  }
+  return `https://app.binance.com/cedefi/dapp?url=${encodeURIComponent(currentUrl)}`;
+}
+
 function getInjectedProviders(discovered: DiscoveredWallet[]): {
   binance: Eip1193Provider | null;
   metamask: Eip1193Provider | null;
@@ -125,11 +168,17 @@ function getInjectedProviders(discovered: DiscoveredWallet[]): {
 } {
   const allFrom6963 = discovered;
   const eth = typeof window !== 'undefined' ? window.ethereum : undefined;
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '').toLowerCase() : '';
   const subProviders: Eip1193Provider[] = [];
   if (eth?.providers && Array.isArray(eth.providers)) {
     subProviders.push(...eth.providers);
   }
   if (eth) subProviders.push(eth);
+
+  const trustGlobal =
+    typeof window !== 'undefined'
+      ? window.trustwallet?.ethereum || window.trustwallet
+      : undefined;
 
   const binance =
     allFrom6963.find(
@@ -140,6 +189,7 @@ function getInjectedProviders(discovered: DiscoveredWallet[]): {
     (typeof window !== 'undefined' ? window.binancew3w?.ethereum : undefined) ||
     (typeof window !== 'undefined' ? window.BinanceChain : undefined) ||
     subProviders.find((p) => p.isBinance || p.isBinanceWallet) ||
+    (eth && (ua.includes('binance') || ua.includes('bnc')) ? eth : null) ||
     null;
 
   const trust =
@@ -148,8 +198,9 @@ function getInjectedProviders(discovered: DiscoveredWallet[]): {
         w.rdns?.toLowerCase().includes('trust') ||
         w.name.toLowerCase().includes('trust')
     )?.provider ||
-    (typeof window !== 'undefined' ? window.trustwallet : undefined) ||
+    trustGlobal ||
     subProviders.find((p) => p.isTrust || p.isTrustWallet) ||
+    (eth && ua.includes('trust') ? eth : null) ||
     null;
 
   const metamask =
@@ -158,8 +209,17 @@ function getInjectedProviders(discovered: DiscoveredWallet[]): {
         w.rdns?.toLowerCase().includes('metamask') ||
         w.name.toLowerCase().includes('metamask')
     )?.provider ||
-    subProviders.find((p) => p.isMetaMask && !p.isTrust && !p.isBinance) ||
+    subProviders.find(
+      (p) =>
+        p.isMetaMask &&
+        !p.isTrust &&
+        !p.isTrustWallet &&
+        !p.isBinance &&
+        !p.isBinanceWallet &&
+        !p.isBraveWallet
+    ) ||
     subProviders.find((p) => p.isMetaMask) ||
+    (eth && ua.includes('metamask') ? eth : null) ||
     null;
 
   return { binance, metamask, trust };
@@ -196,16 +256,26 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
 
   // Wallet connection state
   const [discoveredWallets, setDiscoveredWallets] = useState<DiscoveredWallet[]>([]);
+  const [providerDetectTick, setProviderDetectTick] = useState(0);
   const [activeProvider, setActiveProvider] = useState<Eip1193Provider | null>(null);
+  const [activeWalletTarget, setActiveWalletTarget] = useState<
+    'binance' | 'metamask' | 'trust' | null
+  >(null);
   const [connectedWalletLabel, setConnectedWalletLabel] = useState<string>('');
   const [connectedAddress, setConnectedAddress] = useState<string>('');
   const [connectedChainId, setConnectedChainId] = useState<number | null>(null);
   const [walletUsdtBalance, setWalletUsdtBalance] = useState<string | null>(null);
   const [loadingBalance, setLoadingBalance] = useState(false);
-  const [connectingWallet, setConnectingWallet] = useState(false);
+  const [connectingTarget, setConnectingTarget] = useState<
+    'binance' | 'metamask' | 'trust' | null
+  >(null);
+  const [switchingChain, setSwitchingChain] = useState(false);
 
-  // Mobile QR / WalletConnect drawer state
+  // Mobile QR / Deep-Link drawer state
   const [showMobileQr, setShowMobileQr] = useState(false);
+  const [preferredMobileWallet, setPreferredMobileWallet] = useState<
+    'binance' | 'metamask' | 'trust' | 'walletconnect'
+  >('walletconnect');
   const [qrDataUrl, setQrDataUrl] = useState('');
 
   // Transaction & server verification state
@@ -221,6 +291,11 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
 
   const pollTimerRef = useRef<number | null>(null);
   const pollAttemptsRef = useRef(0);
+  const connectAttemptIdRef = useRef(0);
+  const forceRepromptRef = useRef(false);
+
+  const connectingWallet = connectingTarget !== null;
+  const isMobile = useMemo(() => isMobileDevice(), []);
 
   // Keep selected chain valid when admin toggles chains
   useEffect(() => {
@@ -229,7 +304,7 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
     }
   }, [enabledChains, selectedChain]);
 
-  // Discover EIP-6963 browser wallets (Binance Web3, MetaMask, Trust Wallet, Rabby, etc.)
+  // Discover EIP-6963 + late-injected browser wallets (Binance Web3, MetaMask, Trust Wallet)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onAnnounce = (event: Event) => {
@@ -249,12 +324,33 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
         ];
       });
     };
+    const onLateInject = () => {
+      setProviderDetectTick((n) => n + 1);
+      window.dispatchEvent(new Event('eip6963:requestProvider'));
+    };
+
     window.addEventListener('eip6963:announceProvider', onAnnounce);
+    window.addEventListener('ethereum#initialized', onLateInject);
+    window.addEventListener('trustwallet#initialized', onLateInject);
     window.dispatchEvent(new Event('eip6963:requestProvider'));
+
+    // Re-ping extensions that inject shortly after DOM ready (common on Trust / Binance Web3)
+    const t1 = window.setTimeout(onLateInject, 150);
+    const t2 = window.setTimeout(onLateInject, 500);
+
     return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       window.removeEventListener('eip6963:announceProvider', onAnnounce);
+      window.removeEventListener('ethereum#initialized', onLateInject);
+      window.removeEventListener('trustwallet#initialized', onLateInject);
     };
   }, []);
+
+  const detectedProviders = useMemo(
+    () => getInjectedProviders(discoveredWallets),
+    [discoveredWallets, providerDetectTick]
+  );
 
   // Cleanup polling on unmount
   useEffect(() => {
@@ -307,8 +403,9 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
     adminReceivingAddress,
   ]);
 
+  // Pre-generate EIP-681 QR in the background so opening Mobile QR / WalletConnect is instant (0ms)
   useEffect(() => {
-    if (!showMobileQr || !eip681Uri) {
+    if (!eip681Uri) {
       setQrDataUrl('');
       return;
     }
@@ -328,7 +425,7 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [showMobileQr, eip681Uri]);
+  }, [eip681Uri]);
 
   const fetchWalletUsdtBalance = useCallback(
     async (provider: Eip1193Provider, account: string, chainKey: Web3ChainKey) => {
@@ -341,10 +438,34 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
           functionName: 'balanceOf',
           args: [account as `0x${string}`],
         });
-        const hexResult = (await provider.request({
-          method: 'eth_call',
-          params: [{ to: spec.usdtContract, data: callData }, 'latest'],
-        })) as string;
+        let hexResult: string | null = null;
+        try {
+          hexResult = (await requestWithTimeout(
+            provider.request({
+              method: 'eth_call',
+              params: [{ to: spec.usdtContract, data: callData }, 'latest'],
+            }) as Promise<string>,
+            4500,
+            'Wallet RPC balance lookup timed out.'
+          )) as string;
+        } catch {
+          // Fast public RPC fallback if wallet extension RPC is slow
+          const rpcRes = await fetch(spec.rpcUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              method: 'eth_call',
+              params: [{ to: spec.usdtContract, data: callData }, 'latest'],
+            }),
+            signal: AbortSignal.timeout(4500),
+          });
+          if (rpcRes.ok) {
+            const data = (await rpcRes.json()) as { result?: string };
+            if (typeof data.result === 'string') hexResult = data.result;
+          }
+        }
         if (hexResult && hexResult.startsWith('0x') && hexResult.length > 2) {
           const bal = formatUnits(BigInt(hexResult), spec.usdtDecimals);
           setWalletUsdtBalance(Number(bal).toFixed(2));
@@ -363,33 +484,42 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
   const switchOrAddChain = useCallback(
     async (provider: Eip1193Provider, chainKey: Web3ChainKey): Promise<boolean> => {
       const spec = OFFICIAL_WEB3_NETWORKS[chainKey];
+      setSwitchingChain(true);
       try {
-        await provider.request({
-          method: 'wallet_switchEthereumChain',
-          params: [{ chainId: spec.chainIdHex }],
-        });
+        await requestWithTimeout(
+          provider.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: spec.chainIdHex }],
+          }),
+          15000,
+          `Network switch request timed out. Please switch your wallet to ${spec.label}.`
+        );
         setConnectedChainId(spec.chainId);
         return true;
       } catch (err: unknown) {
         const code = (err as { code?: number })?.code;
         if (code === 4902 || code === -32603) {
           try {
-            await provider.request({
-              method: 'wallet_addEthereumChain',
-              params: [
-                {
-                  chainId: spec.chainIdHex,
-                  chainName: spec.label,
-                  nativeCurrency: {
-                    name: spec.nativeSymbol,
-                    symbol: spec.nativeSymbol,
-                    decimals: 18,
+            await requestWithTimeout(
+              provider.request({
+                method: 'wallet_addEthereumChain',
+                params: [
+                  {
+                    chainId: spec.chainIdHex,
+                    chainName: spec.label,
+                    nativeCurrency: {
+                      name: spec.nativeSymbol,
+                      symbol: spec.nativeSymbol,
+                      decimals: 18,
+                    },
+                    rpcUrls: [spec.rpcUrl],
+                    blockExplorerUrls: [spec.explorerTxBaseUrl.replace(/\/tx\/?$/, '')],
                   },
-                  rpcUrls: [spec.rpcUrl],
-                  blockExplorerUrls: [spec.explorerTxBaseUrl.replace(/\/tx\/?$/, '')],
-                },
-              ],
-            });
+                ],
+              }),
+              15000,
+              `Add network request timed out. Please add ${spec.label} in your wallet.`
+            );
             setConnectedChainId(spec.chainId);
             return true;
           } catch (addErr) {
@@ -401,12 +531,20 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
             return false;
           }
         }
+        if (code === -32002) {
+          setTxError(
+            `A network switch prompt is already waiting in your wallet extension. Open your wallet icon to approve ${spec.label}.`
+          );
+          return false;
+        }
         setTxError(
           err instanceof Error
             ? err.message
             : `Please switch your wallet to ${spec.label}.`
         );
         return false;
+      } finally {
+        setSwitchingChain(false);
       }
     },
     []
@@ -455,16 +593,25 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
     };
   }, [activeProvider]);
 
+  const cancelConnecting = () => {
+    connectAttemptIdRef.current += 1;
+    setConnectingTarget(null);
+    setTxError(null);
+  };
+
   const connectWallet = async (
-    target: 'binance' | 'metamask' | 'trust' | 'walletconnect'
+    target: 'binance' | 'metamask' | 'trust' | 'walletconnect',
+    options?: { forcePrompt?: boolean }
   ) => {
     setTxError(null);
     if (target === 'walletconnect') {
+      setPreferredMobileWallet('walletconnect');
       setShowMobileQr(true);
       setShowManualVerifier(true);
       return;
     }
 
+    // Re-read fresh providers right at click time (never rely on stale state)
     const providers = getInjectedProviders(discoveredWallets);
     const chosenProvider =
       target === 'binance'
@@ -480,56 +627,144 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
     };
 
     if (!chosenProvider) {
-      // No injected browser extension — open mobile QR / WalletConnect fallback cleanly
+      // No injected browser extension — open instant Mobile Deep Link & QR drawer
+      setPreferredMobileWallet(target);
       setShowMobileQr(true);
       setShowManualVerifier(true);
-      onNotify(
-        'err',
-        `${labelMap[target]} browser extension not detected. Scan the EIP-681 QR code with your ${labelMap[target]} mobile app and verify your TxHash below.`
-      );
+      if (isMobile) {
+        onNotify(
+          'ok',
+          `Tap "Open in ${labelMap[target]}" below to connect directly in your ${labelMap[target]} app.`
+        );
+      } else {
+        onNotify(
+          'err',
+          `${labelMap[target]} extension not detected in this browser. Open via Mobile App link or scan the QR code below.`
+        );
+      }
       return;
     }
 
-    setConnectingWallet(true);
+    const attemptId = connectAttemptIdRef.current + 1;
+    connectAttemptIdRef.current = attemptId;
+    setConnectingTarget(target);
+
     try {
-      const accounts = (await chosenProvider.request({
-        method: 'eth_requestAccounts',
-      })) as string[];
+      const shouldReprompt = Boolean(options?.forcePrompt || forceRepromptRef.current);
+
+      // If user previously disconnected or requested Switch Account, invoke EIP-2255
+      // wallet_requestPermissions so MetaMask / Trust / Binance ALWAYS opens a fresh popup
+      if (shouldReprompt) {
+        try {
+          await requestWithTimeout(
+            chosenProvider.request({
+              method: 'wallet_requestPermissions',
+              params: [{ eth_accounts: {} }],
+            }),
+            20000,
+            `${labelMap[target]} popup timed out. Click the ${labelMap[target]} extension icon in your browser toolbar and try again.`
+          );
+        } catch (permErr: unknown) {
+          const permCode = (permErr as { code?: number | string })?.code;
+          // User explicitly rejected (4001) or popup already pending (-32002) or timed out -> stop cleanly
+          if (permCode === 4001 || permCode === -32002 || permCode === 'WALLET_TIMEOUT') {
+            throw permErr;
+          }
+          // Otherwise wallet doesn't support wallet_requestPermissions (-32601) -> fall through to eth_requestAccounts
+        }
+      }
+
+      if (connectAttemptIdRef.current !== attemptId) return;
+
+      const accounts = (await requestWithTimeout(
+        chosenProvider.request({
+          method: 'eth_requestAccounts',
+        }) as Promise<string[]>,
+        20000,
+        `${labelMap[target]} connection popup did not respond. Please unlock ${labelMap[target]} or check your extension icon and retry.`
+      )) as string[];
+
+      if (connectAttemptIdRef.current !== attemptId) return;
+
       if (!accounts || accounts.length === 0) {
         throw new Error('Wallet connection was cancelled.');
       }
-      const rawChain = (await chosenProvider.request({
-        method: 'eth_chainId',
-      })) as string;
-      const numericChain = parseInt(rawChain, 16);
 
+      let numericChain: number | null = null;
+      try {
+        const rawChain = (await requestWithTimeout(
+          chosenProvider.request({ method: 'eth_chainId' }) as Promise<string>,
+          5000,
+          'Chain lookup timed out.'
+        )) as string;
+        const parsed = parseInt(rawChain, 16);
+        if (Number.isFinite(parsed)) numericChain = parsed;
+      } catch {
+        numericChain = null;
+      }
+
+      if (connectAttemptIdRef.current !== attemptId) return;
+
+      forceRepromptRef.current = false;
       setActiveProvider(chosenProvider);
+      setActiveWalletTarget(target);
       setConnectedWalletLabel(labelMap[target]);
       setConnectedAddress(accounts[0]);
-      setConnectedChainId(Number.isFinite(numericChain) ? numericChain : null);
+      setConnectedChainId(numericChain);
       setShowMobileQr(false);
+      setConnectingTarget(null);
 
-      if (numericChain !== networkSpec.chainId) {
-        await switchOrAddChain(chosenProvider, selectedChain);
-      }
       onNotify('ok', `Connected ${labelMap[target]} (${shortenAddress(accounts[0])}).`);
-    } catch (err) {
-      const msg =
+
+      // Switch chain non-blockingly so the connected UI responds immediately
+      if (numericChain !== networkSpec.chainId) {
+        void switchOrAddChain(chosenProvider, selectedChain);
+      }
+    } catch (err: unknown) {
+      if (connectAttemptIdRef.current !== attemptId) return;
+      const code = (err as { code?: number | string })?.code;
+      let msg =
         err instanceof Error ? err.message : 'Failed to connect Web3 wallet.';
+      if (code === 4001) {
+        msg = `${labelMap[target]} connection was cancelled. Click ${labelMap[target]} anytime to open the popup again.`;
+      } else if (code === -32002) {
+        msg = `A ${labelMap[target]} popup is already open and waiting. Click the ${labelMap[target]} extension icon in your browser toolbar to approve it.`;
+      }
       setTxError(msg);
       onNotify('err', msg);
     } finally {
-      setConnectingWallet(false);
+      if (connectAttemptIdRef.current === attemptId) {
+        setConnectingTarget(null);
+      }
     }
   };
 
   const disconnectWallet = () => {
+    const prevProvider = activeProvider;
+    connectAttemptIdRef.current += 1;
+    forceRepromptRef.current = true;
+    setConnectingTarget(null);
     setActiveProvider(null);
+    setActiveWalletTarget(null);
     setConnectedAddress('');
     setConnectedWalletLabel('');
     setConnectedChainId(null);
     setWalletUsdtBalance(null);
     setTxError(null);
+
+    // Best-effort EIP-2255 revoke so next click always triggers a fresh wallet popup
+    if (prevProvider?.request) {
+      void requestWithTimeout(
+        prevProvider.request({
+          method: 'wallet_revokePermissions',
+          params: [{ eth_accounts: {} }],
+        }),
+        2000,
+        'Revoke timed out'
+      ).catch(() => {
+        // Ignore if wallet does not support wallet_revokePermissions
+      });
+    }
   };
 
   const runServerVerification = useCallback(
@@ -821,75 +1056,162 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
 
           {/* Step 2: Connect Web3 Wallet */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold text-slate-300">
                 2. Connect Web3 Wallet
               </label>
-              {connectedAddress && (
-                <button
-                  type="button"
-                  onClick={disconnectWallet}
-                  className="text-[11px] font-semibold text-slate-400 hover:text-rose-300 inline-flex items-center gap-1"
-                >
-                  <Unlink className="w-3 h-3" />
-                  <span>Disconnect</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2.5">
+                {connectingWallet && (
+                  <button
+                    type="button"
+                    onClick={cancelConnecting}
+                    className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Cancel</span>
+                  </button>
+                )}
+                {connectedAddress && activeWalletTarget && (
+                  <button
+                    type="button"
+                    disabled={connectingWallet}
+                    onClick={() => void connectWallet(activeWalletTarget, { forcePrompt: true })}
+                    className="text-[11px] font-semibold text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${connectingWallet ? 'animate-spin' : ''}`} />
+                    <span>Switch Account</span>
+                  </button>
+                )}
+                {connectedAddress && (
+                  <button
+                    type="button"
+                    onClick={disconnectWallet}
+                    className="text-[11px] font-semibold text-slate-400 hover:text-rose-300 inline-flex items-center gap-1"
+                  >
+                    <Unlink className="w-3 h-3" />
+                    <span>Disconnect</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {!connectedAddress ? (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={connectingWallet}
-                  onClick={() => void connectWallet('binance')}
-                  className="p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/15 text-left transition-colors"
-                >
-                  <div className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
-                    <Wallet className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>Binance Web3</span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">Extension or Mobile</div>
-                </button>
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={connectingWallet}
+                    onClick={() => void connectWallet('binance')}
+                    className="p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/15 disabled:opacity-60 text-left transition-colors"
+                  >
+                    <div className="text-xs font-bold text-amber-200 flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        {connectingTarget === 'binance' ? (
+                          <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin shrink-0" />
+                        ) : (
+                          <Wallet className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        )}
+                        <span className="truncate">Binance Web3</span>
+                      </span>
+                      {detectedProviders.binance && (
+                        <span className="text-[9px] font-mono text-emerald-300 shrink-0">Ready</span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      {connectingTarget === 'binance'
+                        ? 'Opening wallet popup...'
+                        : detectedProviders.binance
+                        ? 'Instant Extension Connect'
+                        : 'Mobile App / QR Connect'}
+                    </div>
+                  </button>
 
-                <button
-                  type="button"
-                  disabled={connectingWallet}
-                  onClick={() => void connectWallet('metamask')}
-                  className="p-2.5 rounded-xl border border-orange-500/35 bg-orange-500/10 hover:bg-orange-500/15 text-left transition-colors"
-                >
-                  <div className="text-xs font-bold text-orange-200 flex items-center gap-1.5">
-                    <Wallet className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                    <span>MetaMask</span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">Browser / EIP-6963</div>
-                </button>
+                  <button
+                    type="button"
+                    disabled={connectingWallet}
+                    onClick={() => void connectWallet('metamask')}
+                    className="p-2.5 rounded-xl border border-orange-500/35 bg-orange-500/10 hover:bg-orange-500/15 disabled:opacity-60 text-left transition-colors"
+                  >
+                    <div className="text-xs font-bold text-orange-200 flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        {connectingTarget === 'metamask' ? (
+                          <Loader2 className="w-3.5 h-3.5 text-orange-400 animate-spin shrink-0" />
+                        ) : (
+                          <Wallet className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                        )}
+                        <span className="truncate">MetaMask</span>
+                      </span>
+                      {detectedProviders.metamask && (
+                        <span className="text-[9px] font-mono text-emerald-300 shrink-0">Ready</span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      {connectingTarget === 'metamask'
+                        ? 'Opening wallet popup...'
+                        : detectedProviders.metamask
+                        ? 'Instant EIP-6963 Connect'
+                        : 'Mobile App / QR Connect'}
+                    </div>
+                  </button>
 
-                <button
-                  type="button"
-                  disabled={connectingWallet}
-                  onClick={() => void connectWallet('trust')}
-                  className="p-2.5 rounded-xl border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/15 text-left transition-colors"
-                >
-                  <div className="text-xs font-bold text-sky-200 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    <span>Trust Wallet</span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">BEP-20 &amp; Polygon</div>
-                </button>
+                  <button
+                    type="button"
+                    disabled={connectingWallet}
+                    onClick={() => void connectWallet('trust')}
+                    className="p-2.5 rounded-xl border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/15 disabled:opacity-60 text-left transition-colors"
+                  >
+                    <div className="text-xs font-bold text-sky-200 flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        {connectingTarget === 'trust' ? (
+                          <Loader2 className="w-3.5 h-3.5 text-sky-400 animate-spin shrink-0" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        )}
+                        <span className="truncate">Trust Wallet</span>
+                      </span>
+                      {detectedProviders.trust && (
+                        <span className="text-[9px] font-mono text-emerald-300 shrink-0">Ready</span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      {connectingTarget === 'trust'
+                        ? 'Opening wallet popup...'
+                        : detectedProviders.trust
+                        ? 'Instant Extension Connect'
+                        : 'Mobile App / QR Connect'}
+                    </div>
+                  </button>
 
-                <button
-                  type="button"
-                  disabled={connectingWallet}
-                  onClick={() => void connectWallet('walletconnect')}
-                  className="p-2.5 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-emerald-500/50 text-left transition-colors"
-                >
-                  <div className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
-                    <QrCode className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>WalletConnect QR</span>
+                  <button
+                    type="button"
+                    onClick={() => void connectWallet('walletconnect')}
+                    className="p-2.5 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-emerald-500/50 text-left transition-colors"
+                  >
+                    <div className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+                      <QrCode className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>WalletConnect QR</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">Instant QR &amp; Mobile Apps</div>
+                  </button>
+                </div>
+
+                {connectingWallet && (
+                  <div className="p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/35 flex items-center justify-between gap-2 text-[11px] text-sky-200">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 text-sky-400 animate-spin shrink-0" />
+                      <span>
+                        Waiting for wallet confirmation popup. If it didn&apos;t pop up, click your wallet extension icon in the browser bar.
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={cancelConnecting}
+                      className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold shrink-0"
+                    >
+                      Reset
+                    </button>
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">Scan via Mobile App</div>
-                </button>
+                )}
               </div>
             ) : (
               <div className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -905,12 +1227,15 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
                     ) : (
                       <button
                         type="button"
+                        disabled={switchingChain}
                         onClick={() =>
                           activeProvider && void switchOrAddChain(activeProvider, selectedChain)
                         }
-                        className="text-amber-300 underline"
+                        className="text-amber-300 underline disabled:opacity-60"
                       >
-                        Switch to {networkSpec.shortName}
+                        {switchingChain
+                          ? `Switching to ${networkSpec.shortName}...`
+                          : `Switch to ${networkSpec.shortName}`}
                       </button>
                     )}
                   </div>
@@ -995,22 +1320,66 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
             </button>
           )}
 
-          {/* Mobile WalletConnect / EIP-681 QR Panel */}
+          {/* Mobile WalletConnect / Deep-Link & Instant EIP-681 QR Panel */}
           {showMobileQr && (
             <div className="p-4 rounded-xl bg-slate-900/95 border border-slate-700 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4 text-emerald-400" />
-                  <span>Scan with Binance Web3 / MetaMask / Trust Wallet</span>
+                  <span>Open in Mobile Wallet App or Scan QR</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowMobileQr(false)}
                   className="text-[11px] text-slate-400 hover:text-white"
                 >
-                  Hide QR
+                  Hide
                 </button>
               </div>
+
+              {/* Instant 1-Tap Mobile App Deep Links */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <a
+                  href={buildWalletDeepLink('trust')}
+                  rel="noopener noreferrer"
+                  className={`px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    preferredMobileWallet === 'trust'
+                      ? 'border-sky-400 bg-sky-500/20 text-sky-100'
+                      : 'border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span>Open Trust Wallet</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <a
+                  href={buildWalletDeepLink('metamask')}
+                  rel="noopener noreferrer"
+                  className={`px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    preferredMobileWallet === 'metamask'
+                      ? 'border-orange-400 bg-orange-500/20 text-orange-100'
+                      : 'border-orange-500/35 bg-orange-500/10 hover:bg-orange-500/20 text-orange-200'
+                  }`}
+                >
+                  <Wallet className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                  <span>Open MetaMask</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <a
+                  href={eip681Uri || buildWalletDeepLink('binance')}
+                  rel="noopener noreferrer"
+                  className={`px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    preferredMobileWallet === 'binance'
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                      : 'border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200'
+                  }`}
+                >
+                  <Wallet className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Open Binance / Pay</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+              </div>
+
               <div className="flex flex-col sm:flex-row items-center gap-4">
                 <div className="p-2 bg-white rounded-xl shrink-0">
                   {qrDataUrl ? (
@@ -1027,15 +1396,15 @@ export const Web3AutoDepositPanel: React.FC<Web3AutoDepositPanelProps> = ({
                 </div>
                 <div className="space-y-2 text-xs text-slate-300">
                   <p>
-                    1. Scan this EIP-681 QR code in your mobile Web3 wallet to pre-fill the official{' '}
-                    <strong className="text-white">{networkSpec.shortName}</strong> USDT transfer of{' '}
+                    1. On mobile, tap <strong className="text-white">Open Trust Wallet / MetaMask / Binance</strong> above — or scan this QR code from another phone to pre-fill{' '}
+                    <strong className="text-white">{networkSpec.shortName}</strong> USDT ({' '}
                     <strong className="font-mono text-emerald-300">
                       ${Number.isFinite(parsedAmount) ? parsedAmount.toFixed(2) : web3Config.minDepositUsd}
                     </strong>
-                    .
+                    ).
                   </p>
                   <p>
-                    2. Confirm the transaction in your wallet, then paste the resulting{' '}
+                    2. Confirm the transfer in your wallet, then paste the resulting{' '}
                     <code className="text-amber-300">0x...</code> Transaction Hash below for instant server-side on-chain credit.
                   </p>
                 </div>

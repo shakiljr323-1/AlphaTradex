@@ -285,7 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right: Language Switcher, Status (2xl+), & Auth Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="hidden 2xl:inline-flex">
+            <div className="inline-flex">
               <PWAInstallButton variant="header" companyName={companyName} />
             </div>
             <LanguageSwitcher variant="dark" compact />
