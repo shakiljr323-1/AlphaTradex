@@ -1,1 +1,7 @@
-/* /index.html 200
+# Cloudflare Workers Static Assets redirects
+# SPA fallback (e.g. /dashboard/settings, /shakil) is handled natively by
+# wrangler.jsonc -> "assets": { "not_found_handling": "single-page-application" }.
+# Do NOT add "/* /index.html 200" or any catch-all rule targeting /index.html.
+
+/admin / 301
+/admin/* / 301
