@@ -78,9 +78,9 @@ export default defineConfig(() => {
           enabled: false,
         },
       }),
-      // Copies src/assets into dist/ and adds GitHub Pages SPA helpers (.nojekyll + 404.html)
+      // Copies unbundled src/assets into dist/ while keeping Cloudflare Pages _redirects & _headers intact
       {
-        name: 'copy-unbundled-src-assets-and-gh-pages',
+        name: 'copy-unbundled-src-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
@@ -92,11 +92,8 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
-          if (fs.existsSync(distDir)) {
-            const nojekyllPath = path.join(distDir, '.nojekyll');
-            if (!fs.existsSync(nojekyllPath)) {
-              fs.writeFileSync(nojekyllPath, '');
-            }
+          // Only emit 404.html when explicitly targeting GitHub Pages; Cloudflare Pages uses public/_redirects
+          if (process.env.VITE_GENERATE_404_HTML === 'true' && fs.existsSync(distDir)) {
             const indexHtmlPath = path.join(distDir, 'index.html');
             const notFoundPath = path.join(distDir, '404.html');
             if (fs.existsSync(indexHtmlPath)) {
@@ -106,6 +103,12 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      outDir: 'dist',
+      assetsDir: 'assets',
+      emptyOutDir: true,
+      sourcemap: false,
+    },
     resolve: {
       alias: {
         '@': path.resolve(rootDir, '.'),

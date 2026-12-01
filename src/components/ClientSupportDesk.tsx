@@ -8,7 +8,9 @@ import {
   FileWarning,
   Headphones,
   MailCheck,
+  Maximize2,
   MessageSquare,
+  Minus,
   Send,
   Ticket,
   X,
@@ -183,6 +185,8 @@ export const ClientSupportDesk: React.FC<ClientSupportDeskProps> = ({
   } = usePlatform();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMinimized, setDrawerMinimized] = useState(false);
+  const [launcherMinimized, setLauncherMinimized] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'tickets'>('chat');
   const [chatInput, setChatInput] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('');
@@ -206,7 +210,7 @@ export const ClientSupportDesk: React.FC<ClientSupportDeskProps> = ({
     (t) => t.status === 'open' || t.status === 'in_progress'
   ).length;
 
-  const isVisible = mode === 'full' || drawerOpen;
+  const isVisible = (mode === 'full' || drawerOpen) && !drawerMinimized;
 
   useEffect(() => {
     if (isVisible && activeTab === 'chat' && unreadCount > 0) {
@@ -350,20 +354,49 @@ export const ClientSupportDesk: React.FC<ClientSupportDeskProps> = ({
             </button>
           </div>
 
-          {mode === 'floating' && (
+          {mode === 'floating' ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setDrawerMinimized(true)}
+                className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-amber-300 hover:border-amber-500/50 hover:bg-slate-800 transition-colors"
+                title="Minimize Live Support & Tickets"
+                aria-label="Minimize live support"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setDrawerMinimized(false);
+                }}
+                className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                title="Close Live Support & Tickets"
+                aria-label="Close live support"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => setDrawerOpen(false)}
-              className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800"
-              aria-label="Close live support"
+              onClick={() => setDrawerMinimized((prev) => !prev)}
+              className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-amber-300 hover:border-amber-500/50 hover:bg-slate-800 transition-colors"
+              title={drawerMinimized ? 'Expand Live Support & Tickets' : 'Minimize Live Support & Tickets'}
+              aria-label={drawerMinimized ? 'Expand live support' : 'Minimize live support'}
             >
-              <X className="w-4 h-4" />
+              {drawerMinimized ? (
+                <Maximize2 className="w-4 h-4" />
+              ) : (
+                <Minus className="w-4 h-4" />
+              )}
             </button>
           )}
         </div>
       </div>
 
-      {localBanner && (
+      {!drawerMinimized && localBanner && (
         <div
           className={`px-4 py-2.5 text-xs border-b flex items-center justify-between gap-2 shrink-0 ${
             localBanner.type === 'ok'
@@ -383,7 +416,7 @@ export const ClientSupportDesk: React.FC<ClientSupportDeskProps> = ({
       )}
 
       {/* TAB 1: LIVE CHAT */}
-      {activeTab === 'chat' && (
+      {!drawerMinimized && activeTab === 'chat' && (
         <div className="flex-1 flex flex-col min-h-0">
           {/* Quick-Click Suggestions Bar */}
           <div className="px-4 py-3 border-b border-slate-800/90 bg-slate-950/70 space-y-2 shrink-0">
@@ -563,7 +596,7 @@ export const ClientSupportDesk: React.FC<ClientSupportDeskProps> = ({
       )}
 
       {/* TAB 2: COMPLAINT TICKETS */}
-      {activeTab === 'tickets' && (
+      {!drawerMinimized && activeTab === 'tickets' && (
         <div
           className={`flex-1 overflow-y-auto p-4 bg-[#070B14] ${
             mode === 'full' ? 'grid grid-cols-1 lg:grid-cols-12 gap-6' : 'space-y-5'
@@ -896,24 +929,112 @@ export const ClientSupportDesk: React.FC<ClientSupportDeskProps> = ({
   return (
     <>
       {/* Floating Support Launcher */}
-      {!drawerOpen && (
+      {!drawerOpen && !launcherMinimized && (
+        <div className="fixed bottom-5 right-5 z-40 inline-flex items-stretch rounded-xl bg-amber-500 text-slate-950 shadow-2xl border border-amber-300/60 overflow-hidden transition-transform hover:-translate-y-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerOpen(true);
+              setDrawerMinimized(false);
+            }}
+            className="px-4 py-3 hover:bg-amber-400 font-display font-bold text-xs inline-flex items-center gap-2 transition-colors"
+          >
+            <Headphones className="w-4 h-4" />
+            <span>Live Support &amp; Tickets</span>
+            {unreadCount > 0 && (
+              <span className="font-mono text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-slate-950 text-amber-400">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLauncherMinimized(true)}
+            className="px-2.5 border-l border-slate-950/20 hover:bg-amber-400 text-slate-950 inline-flex items-center justify-center transition-colors"
+            title="Minimize Live Support button"
+            aria-label="Minimize live support button"
+          >
+            <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+          </button>
+        </div>
+      )}
+
+      {/* Compact Minimized Corner Launcher Icon */}
+      {!drawerOpen && launcherMinimized && (
         <button
           type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="fixed bottom-5 right-5 z-40 px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs shadow-2xl border border-amber-300/60 inline-flex items-center gap-2 transition-transform hover:-translate-y-0.5"
+          onClick={() => {
+            setLauncherMinimized(false);
+            setDrawerOpen(true);
+            setDrawerMinimized(false);
+          }}
+          title="Open Live Support & Tickets"
+          aria-label="Open Live Support & Tickets"
+          className="fixed bottom-4 right-4 z-40 w-11 h-11 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-2xl border border-amber-300/70 inline-flex items-center justify-center transition-transform hover:scale-105"
         >
-          <Headphones className="w-4 h-4" />
-          <span>Live Support &amp; Tickets</span>
+          <Headphones className="w-5 h-5" />
           {unreadCount > 0 && (
-            <span className="font-mono text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-slate-950 text-amber-400">
+            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-slate-950 border border-amber-400 text-amber-400 font-mono text-[10px] font-extrabold flex items-center justify-center">
               {unreadCount}
             </span>
           )}
         </button>
       )}
 
+      {/* Minimized Floating Drawer Bar */}
+      {drawerOpen && drawerMinimized && (
+        <div className="fixed bottom-4 right-4 z-50 bg-[#0B111E] border border-amber-500/45 rounded-xl shadow-2xl px-3.5 py-2.5 flex items-center gap-3 text-slate-100 max-w-[calc(100vw-2rem)]">
+          <button
+            type="button"
+            onClick={() => setDrawerMinimized(false)}
+            className="flex items-center gap-2 text-left min-w-0 hover:text-amber-300 transition-colors"
+            title="Restore Live Support & Tickets"
+          >
+            <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0">
+              <Headphones className="w-3.5 h-3.5 text-amber-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-display font-bold text-xs text-white truncate">
+                Live Support &amp; Tickets
+              </div>
+              <div className="text-[10px] text-slate-400 truncate">
+                {activeTab === 'chat' ? 'Live Chat (Minimized)' : 'Complaint Ticket (Minimized)'}
+              </div>
+            </div>
+            {unreadCount > 0 && (
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 shrink-0">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDrawerMinimized(false)}
+              className="p-1.5 rounded-lg border border-slate-700 text-slate-300 hover:text-amber-300 hover:border-amber-500/50 hover:bg-slate-800 transition-colors"
+              title="Restore Live Support & Tickets"
+              aria-label="Restore live support"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerOpen(false);
+                setDrawerMinimized(false);
+              }}
+              className="p-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              title="Close Live Support & Tickets"
+              aria-label="Close live support"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Floating Support Drawer */}
-      {drawerOpen && (
+      {drawerOpen && !drawerMinimized && (
         <div className="fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] sm:w-[440px] h-[600px] max-h-[82vh] bg-[#0B111E] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
           {deskBody}
         </div>

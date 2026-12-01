@@ -17,7 +17,41 @@ import {
   initializeFirestore,
   memoryLocalCache,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import appletFirebaseConfig from '../../firebase-applet-config.json';
+
+const readEnv = (value: string | undefined, fallback: string | undefined): string => {
+  const envVal = typeof value === 'string' ? value.trim() : '';
+  if (envVal) return envVal;
+  return typeof fallback === 'string' ? fallback.trim() : '';
+};
+
+export const firebaseConfig = {
+  apiKey: readEnv(import.meta.env.VITE_FIREBASE_API_KEY, appletFirebaseConfig.apiKey),
+  authDomain: readEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, appletFirebaseConfig.authDomain),
+  projectId: readEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID, appletFirebaseConfig.projectId),
+  storageBucket: readEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET, appletFirebaseConfig.storageBucket),
+  messagingSenderId: readEnv(
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    appletFirebaseConfig.messagingSenderId
+  ),
+  appId: readEnv(import.meta.env.VITE_FIREBASE_APP_ID, appletFirebaseConfig.appId),
+  measurementId: readEnv(
+    import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+    appletFirebaseConfig.measurementId
+  ),
+  firestoreDatabaseId: readEnv(
+    import.meta.env.VITE_FIREBASE_DATABASE_ID || import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID,
+    appletFirebaseConfig.firestoreDatabaseId
+  ),
+  oAuthClientId: readEnv(
+    import.meta.env.VITE_FIREBASE_OAUTH_CLIENT_ID,
+    appletFirebaseConfig.oAuthClientId
+  ),
+  recaptchaSiteKey: readEnv(
+    import.meta.env.VITE_FIREBASE_RECAPTCHA_SITE_KEY,
+    appletFirebaseConfig.recaptchaSiteKey
+  ),
+};
 
 const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
 

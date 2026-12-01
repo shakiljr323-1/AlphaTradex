@@ -1,6 +1,5 @@
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, User } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
-import { auth } from './firebase';
+import { auth, firebaseConfig } from './firebase';
 
 export const GOOGLE_CHAT_SCOPES: string[] = [
   'https://www.googleapis.com/auth/chat.spaces',
