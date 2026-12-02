@@ -18,7 +18,9 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -51,6 +53,12 @@ import {
 } from '../lib/firebase';
 import { clearGoogleChatToken } from '../lib/googleChat';
 import { isSuperAdminRouteUrl } from '../utils/adminRoute';
+import {
+  getEffectiveReferralCode,
+  REFERRAL_CODE_REGEX,
+  REFERRAL_CODE_TAKEN_ERROR,
+  validateCustomReferralCode,
+} from '../utils/referralCode';
 import {
   AdminActionLog,
   AdminModuleControls,
@@ -253,6 +261,12 @@ interface PlatformContextValue {
     newEmail: string,
     currentPassword?: string
   ) => Promise<{ status: 'updated' | 'verification_sent'; email: string }>;
+  checkReferralCodeAvailability: (
+    rawCode: string,
+    excludeUid?: string
+  ) => Promise<{ available: boolean; normalized: string; error?: string }>;
+  updateUserReferralCode: (rawCode: string) => Promise<string>;
+  adminUpdateUserReferralCode: (targetUid: string, rawCode: string) => Promise<string>;
   resendVerificationEmail: () => Promise<void>;
   refreshAuthVerification: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
@@ -1417,6 +1431,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         email,
         fullName,
         handle,
+        ...(REFERRAL_CODE_REGEX.test(handle.toUpperCase())
+          ? { referralCode: handle.toUpperCase() }
+          : {}),
         role: 'user' as const,
         referredByUid,
         referredByHandle,
@@ -2120,34 +2137,51 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
   }, [authUser, userProfile, loginActivitiesLoaded, loginActivities, dispatchNotificationEvent]);
 
-  // Subscribe to live referral link click stats for the authenticated user's handle
+  // Subscribe to live referral link click stats for the user's active custom referral code (and legacy handle)
   useEffect(() => {
-    const handle = userProfile?.handle;
-    if (!handle || !authUser?.emailVerified) {
+    const primaryHandle = userProfile?.handle;
+    const effectiveCode = getEffectiveReferralCode(userProfile);
+    if (!primaryHandle || !authUser?.emailVerified) {
       setReferralLinkClicks(0);
       return;
     }
-    const cleanHandle = sanitizeRuleId(handle.toUpperCase(), '').slice(0, 32);
-    if (!cleanHandle) {
+    const cleanPrimary = sanitizeRuleId(primaryHandle.toUpperCase(), '').slice(0, 32);
+    const cleanCustom = sanitizeRuleId(effectiveCode, '').slice(0, 32);
+    const trackedKeys = Array.from(new Set([cleanPrimary, cleanCustom].filter(Boolean)));
+    if (trackedKeys.length === 0) {
       setReferralLinkClicks(0);
       return;
     }
-    const unsub = onSnapshot(
-      doc(db, 'referralStats', cleanHandle),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as ReferralStats;
-          setReferralLinkClicks(Number(data.clicks || 0));
-        } else {
-          setReferralLinkClicks(0);
+
+    const clickTotals = new Map<string, number>();
+    const recompute = () => {
+      let sum = 0;
+      clickTotals.forEach((v) => {
+        sum += v;
+      });
+      setReferralLinkClicks(sum);
+    };
+
+    const unsubs = trackedKeys.map((key) =>
+      onSnapshot(
+        doc(db, 'referralStats', key),
+        (snap) => {
+          clickTotals.set(
+            key,
+            snap.exists() ? Number((snap.data() as ReferralStats).clicks || 0) : 0
+          );
+          recompute();
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.GET, `referralStats/${key}`);
         }
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.GET, `referralStats/${cleanHandle}`);
-      }
+      )
     );
-    return () => unsub();
-  }, [authUser?.emailVerified, userProfile?.handle]);
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authUser?.emailVerified, userProfile?.handle, userProfile?.referralCode]);
 
   const signInWithGoogle = async (
     referralCode?: string,
@@ -2396,6 +2430,146 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${authUser.uid}`);
+    }
+  };
+
+  const checkReferralCodeAvailability = useCallback(
+    async (
+      rawCode: string,
+      excludeUid?: string
+    ): Promise<{ available: boolean; normalized: string; error?: string }> => {
+      const validation = validateCustomReferralCode(rawCode);
+      if (!validation.valid) {
+        return {
+          available: false,
+          normalized: validation.normalized,
+          error: validation.error,
+        };
+      }
+      const normalized = validation.normalized;
+      const targetExcludeUid = excludeUid || authUser?.uid || '';
+
+      try {
+        const handleSnap = await getDoc(doc(db, 'handles', normalized));
+        if (handleSnap.exists()) {
+          const ownerUid = String((handleSnap.data() as { uid?: string }).uid || '');
+          if (ownerUid && ownerUid !== targetExcludeUid) {
+            return {
+              available: false,
+              normalized,
+              error: REFERRAL_CODE_TAKEN_ERROR,
+            };
+          }
+        }
+      } catch (err) {
+        if (isFirestoreOfflineError(err)) {
+          throw new Error('You appear to be offline. Please reconnect to check referral code availability.');
+        }
+        handleFirestoreError(err, OperationType.GET, `handles/${normalized}`);
+      }
+
+      if (isAdminUser) {
+        try {
+          const userMatchSnap = await getDocs(
+            query(collection(db, 'users'), where('referralCode', '==', normalized), limit(2))
+          );
+          const conflictDoc = userMatchSnap.docs.find((d) => d.id !== targetExcludeUid);
+          if (conflictDoc) {
+            return {
+              available: false,
+              normalized,
+              error: REFERRAL_CODE_TAKEN_ERROR,
+            };
+          }
+        } catch {
+          // Non-fatal fallback; handles/{code} remains authoritative lock
+        }
+      }
+
+      return { available: true, normalized };
+    },
+    [authUser?.uid, isAdminUser]
+  );
+
+  const updateUserReferralCode = async (rawCode: string): Promise<string> => {
+    if (!authUser || !userProfile) throw new Error('Authentication required.');
+    const validation = validateCustomReferralCode(rawCode);
+    if (!validation.valid) {
+      throw new Error(validation.error || 'Invalid referral code.');
+    }
+    const newCode = validation.normalized;
+    const currentEffective = getEffectiveReferralCode(userProfile);
+    if (newCode === currentEffective && userProfile.referralCode === newCode) {
+      return newCode;
+    }
+
+    const availability = await checkReferralCodeAvailability(newCode, authUser.uid);
+    if (!availability.available) {
+      throw new Error(availability.error || REFERRAL_CODE_TAKEN_ERROR);
+    }
+
+    const userRef = doc(db, 'users', authUser.uid);
+    const newHandleRef = doc(db, 'handles', newCode);
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) {
+          throw new Error('User profile not found.');
+        }
+        const liveUser = userSnap.data() as UserProfile;
+        const originalHandle = (liveUser.handle || '').trim().toUpperCase();
+        const prevCustomCode = (liveUser.referralCode || '').trim().toUpperCase();
+
+        const newHandleSnap = await tx.get(newHandleRef);
+        if (newHandleSnap.exists()) {
+          const ownerUid = String((newHandleSnap.data() as { uid?: string }).uid || '');
+          if (ownerUid && ownerUid !== authUser.uid) {
+            throw new Error(REFERRAL_CODE_TAKEN_ERROR);
+          }
+        }
+
+        let oldHandleRefToDelete: ReturnType<typeof doc> | null = null;
+        if (
+          prevCustomCode &&
+          prevCustomCode !== originalHandle &&
+          prevCustomCode !== newCode &&
+          /^[a-zA-Z0-9_-]{1,32}$/.test(prevCustomCode)
+        ) {
+          const oldRef = doc(db, 'handles', prevCustomCode);
+          const oldSnap = await tx.get(oldRef);
+          if (oldSnap.exists() && String((oldSnap.data() as { uid?: string }).uid || '') === authUser.uid) {
+            oldHandleRefToDelete = oldRef;
+          }
+        }
+
+        if (!newHandleSnap.exists()) {
+          tx.set(newHandleRef, {
+            uid: authUser.uid,
+            handle: newCode,
+            displayName: (liveUser.fullName || originalHandle || 'Vault Client').slice(0, 120),
+            uplineUids: Array.isArray(liveUser.uplineChain) ? liveUser.uplineChain.slice(0, 3) : [],
+            ...(liveUser.isMentor ? { isMentor: true } : {}),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        // Only update referralCode & updatedAt on users/{uid} so referredByUid, uplineChain, and all existing downline referrals remain untouched
+        tx.update(userRef, {
+          referralCode: newCode,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (oldHandleRefToDelete) {
+          tx.delete(oldHandleRefToDelete);
+        }
+      });
+      return newCode;
+    } catch (err) {
+      if (err instanceof Error && err.message === REFERRAL_CODE_TAKEN_ERROR) {
+        throw err;
+      }
       handleFirestoreError(err, OperationType.UPDATE, `users/${authUser.uid}`);
     }
   };
@@ -5840,6 +6014,94 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  const adminUpdateUserReferralCode = async (targetUid: string, rawCode: string): Promise<string> => {
+    if (!isAdminUser) throw new Error('Super Admin privileges required.');
+    const validation = validateCustomReferralCode(rawCode);
+    if (!validation.valid) {
+      throw new Error(validation.error || 'Invalid referral code.');
+    }
+    const newCode = validation.normalized;
+    const availability = await checkReferralCodeAvailability(newCode, targetUid);
+    if (!availability.available) {
+      throw new Error(availability.error || REFERRAL_CODE_TAKEN_ERROR);
+    }
+
+    const userRef = doc(db, 'users', targetUid);
+    const newHandleRef = doc(db, 'handles', newCode);
+    let targetLabel = targetUid;
+    let previousDisplayCode = '';
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) {
+          throw new Error('Target user profile not found.');
+        }
+        const liveUser = userSnap.data() as UserProfile;
+        targetLabel = `${liveUser.fullName} (${liveUser.handle})`;
+        const originalHandle = (liveUser.handle || '').trim().toUpperCase();
+        const prevCustomCode = (liveUser.referralCode || '').trim().toUpperCase();
+        previousDisplayCode = prevCustomCode || originalHandle;
+
+        const newHandleSnap = await tx.get(newHandleRef);
+        if (newHandleSnap.exists()) {
+          const ownerUid = String((newHandleSnap.data() as { uid?: string }).uid || '');
+          if (ownerUid && ownerUid !== targetUid) {
+            throw new Error(REFERRAL_CODE_TAKEN_ERROR);
+          }
+        }
+
+        let oldHandleRefToDelete: ReturnType<typeof doc> | null = null;
+        if (
+          prevCustomCode &&
+          prevCustomCode !== originalHandle &&
+          prevCustomCode !== newCode &&
+          /^[a-zA-Z0-9_-]{1,32}$/.test(prevCustomCode)
+        ) {
+          const oldRef = doc(db, 'handles', prevCustomCode);
+          const oldSnap = await tx.get(oldRef);
+          if (oldSnap.exists() && String((oldSnap.data() as { uid?: string }).uid || '') === targetUid) {
+            oldHandleRefToDelete = oldRef;
+          }
+        }
+
+        if (!newHandleSnap.exists()) {
+          tx.set(newHandleRef, {
+            uid: targetUid,
+            handle: newCode,
+            displayName: (liveUser.fullName || originalHandle || 'Vault Client').slice(0, 120),
+            uplineUids: Array.isArray(liveUser.uplineChain) ? liveUser.uplineChain.slice(0, 3) : [],
+            ...(liveUser.isMentor ? { isMentor: true } : {}),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        tx.update(userRef, {
+          referralCode: newCode,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (oldHandleRefToDelete) {
+          tx.delete(oldHandleRefToDelete);
+        }
+      });
+
+      await recordAdminAudit({
+        action: 'REFERRAL_CODE_UPDATED',
+        targetUid,
+        targetLabel,
+        details: `Updated referral code from ${previousDisplayCode || 'default'} to ${newCode}`,
+        amountUsd: 0,
+      });
+      return newCode;
+    } catch (err) {
+      if (err instanceof Error && err.message === REFERRAL_CODE_TAKEN_ERROR) {
+        throw err;
+      }
+      handleFirestoreError(err, OperationType.UPDATE, `users/${targetUid}`);
+    }
+  };
+
   const bulkApproveKyc = async (targetUids: string[]): Promise<number> => {
     const unique = Array.from(new Set(targetUids.filter(Boolean)));
     if (unique.length === 0) return 0;
@@ -6236,6 +6498,20 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           // Non-blocking public mentor flag sync
         });
       }
+      const targetCustomCode = (
+        (await getDoc(doc(db, 'users', params.targetUid)).catch(() => null))?.data() as
+          | UserProfile
+          | undefined
+      )?.referralCode?.trim().toUpperCase();
+      if (
+        targetCustomCode &&
+        targetCustomCode !== targetHandle.toUpperCase() &&
+        /^[a-zA-Z0-9_-]{1,32}$/.test(targetCustomCode)
+      ) {
+        void updateDoc(doc(db, 'handles', targetCustomCode), { isMentor: true }).catch(() => {
+          // Non-blocking custom referral code mentor flag sync
+        });
+      }
       await recordAdminAudit({
         action: 'MENTOR_GIFTED',
         targetUid: params.targetUid,
@@ -6268,6 +6544,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (curHandle && /^[a-zA-Z0-9_-]{1,32}$/.test(curHandle)) {
         void updateDoc(doc(db, 'handles', curHandle), { isMentor: false }).catch(() => {
           // Non-blocking public mentor flag sync
+        });
+      }
+      const curCustomCode = (cur.referralCode || '').trim().toUpperCase();
+      if (
+        curCustomCode &&
+        curCustomCode !== curHandle.toUpperCase() &&
+        /^[a-zA-Z0-9_-]{1,32}$/.test(curCustomCode)
+      ) {
+        void updateDoc(doc(db, 'handles', curCustomCode), { isMentor: false }).catch(() => {
+          // Non-blocking custom referral code mentor flag sync
         });
       }
       await recordAdminAudit({
@@ -8119,6 +8405,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateProfileAvatar,
         updateUserPhone,
         updateAccountEmail,
+        checkReferralCodeAvailability,
+        updateUserReferralCode,
+        adminUpdateUserReferralCode,
         resendVerificationEmail,
         refreshAuthVerification,
         signOutUser,

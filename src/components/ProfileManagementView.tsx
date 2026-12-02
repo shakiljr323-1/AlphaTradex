@@ -2,12 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   FileCheck,
   KeyRound,
+  Link2,
   Lock,
   Mail,
+  Pencil,
   Phone,
   ShieldCheck,
   Trash2,
@@ -25,6 +29,8 @@ import {
 import { confirmFirebasePhoneOtp, sendFirebasePhoneOtp } from '../lib/firebase';
 import { IdType, UserProfile } from '../types/platform';
 import { compressImageToDataUrl, formatTimestamp } from '../utils/investmentMath';
+import { buildReferralLink, getEffectiveReferralCode } from '../utils/referralCode';
+import { CustomReferralCodeEditor } from './CustomReferralCodeEditor';
 import { ProfileSecurity2faTab } from './ProfileSecurity2faTab';
 
 interface ProfileManagementViewProps {
@@ -93,6 +99,12 @@ interface ProfileManagementViewProps {
   onDisableTotp2fa: (code: string) => Promise<{ ok: boolean; enabled: boolean }>;
   onOpenKycVerification?: () => void;
   onOpenSecurityCenter?: () => void;
+  referralLink?: string;
+  onCheckReferralCodeAvailability?: (
+    rawCode: string,
+    excludeUid?: string
+  ) => Promise<{ available: boolean; normalized: string; error?: string }>;
+  onUpdateReferralCode?: (rawCode: string) => Promise<string>;
   onNotify: (type: 'ok' | 'err', text: string) => void;
 }
 
@@ -113,6 +125,9 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
   onDisableTotp2fa,
   onOpenKycVerification,
   onOpenSecurityCenter,
+  referralLink,
+  onCheckReferralCodeAvailability,
+  onUpdateReferralCode,
   onNotify,
 }) => {
   const [activeSettingsTab, setActiveSettingsTab] = useState<'profile' | 'security'>(initialTab);
@@ -180,6 +195,23 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
 
   const activePhoneCountry = getCountryByCode(phoneCountryCode);
   const phoneCheck = validateCountryPhoneNumber(activePhoneCountry, phoneDigits);
+
+  const [editingRefCode, setEditingRefCode] = useState(false);
+  const [copiedRefField, setCopiedRefField] = useState<'code' | 'link' | ''>('');
+  const activeReferralCode = getEffectiveReferralCode(userProfile);
+  const activeReferralLink = referralLink || buildReferralLink(activeReferralCode);
+
+  const copyReferralField = async (kind: 'code' | 'link', val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedRefField(kind);
+      window.setTimeout(() => {
+        setCopiedRefField((prev) => (prev === kind ? '' : prev));
+      }, 2000);
+    } catch {
+      onNotify('err', 'Clipboard access is unavailable in this browser.');
+    }
+  };
 
   const initials = (userProfile.fullName || userProfile.handle || 'VC')
     .split(/\s+/)
@@ -485,6 +517,98 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
               </span>
             </div>
           </form>
+
+          {/* Custom Referral Code & Tracking Link */}
+          <div className="lg:col-span-12 rounded-xl border border-slate-700/75 bg-slate-900/65 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-orange-500/15 border border-orange-500/35 text-orange-400 flex items-center justify-center shrink-0">
+                  <Link2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="font-display font-bold text-white text-sm">
+                    Personal Referral Code &amp; Link
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Customize your invite code (4–12 uppercase letters/numbers). Changing it keeps all existing team members &amp; commissions intact.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 font-mono text-xs text-slate-200">
+                  Code: <strong className="text-orange-400">{activeReferralCode}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyReferralField('code', activeReferralCode)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+                >
+                  {copiedRefField === 'code' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                  <span>{copiedRefField === 'code' ? 'Copied' : 'Copy Code'}</span>
+                </button>
+                {onCheckReferralCodeAvailability && onUpdateReferralCode && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingRefCode((v) => !v)}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      editingRefCode
+                        ? 'bg-orange-500/20 border-orange-500/60 text-orange-300'
+                        : 'bg-orange-500/10 hover:bg-orange-500/20 border-orange-500/40 text-orange-300'
+                    }`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>{editingRefCode ? 'Close Editor' : 'Edit Code'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-950/90 border border-slate-800">
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                  Referral Link
+                </div>
+                <div className="font-mono text-xs text-slate-200 truncate">
+                  {activeReferralLink}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => copyReferralField('link', activeReferralLink)}
+                className="shrink-0 px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors self-start sm:self-center"
+              >
+                {copiedRefField === 'link' ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedRefField === 'link' ? 'Link Copied' : 'Copy Link'}</span>
+              </button>
+            </div>
+
+            {editingRefCode && onCheckReferralCodeAvailability && onUpdateReferralCode && (
+              <CustomReferralCodeEditor
+                currentCode={activeReferralCode}
+                excludeUid={userProfile.uid}
+                theme="dark"
+                onCheckAvailability={onCheckReferralCodeAvailability}
+                onSaveCode={onUpdateReferralCode}
+                onCancel={() => setEditingRefCode(false)}
+                onSuccess={(savedCode) => {
+                  setEditingRefCode(false);
+                  onNotify(
+                    'ok',
+                    `Referral code updated to ${savedCode}! Your referral link is ready to share.`
+                  );
+                }}
+              />
+            )}
+          </div>
         </div>
         )}
       </div>

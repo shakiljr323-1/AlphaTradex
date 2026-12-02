@@ -23,6 +23,7 @@ import {
   UserProfile,
 } from '../types/platform';
 import { formatTimestamp } from '../utils/investmentMath';
+import { getEffectiveReferralCode } from '../utils/referralCode';
 
 interface ReferralMentorDeskViewProps {
   userProfile: UserProfile;
@@ -204,12 +205,12 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
                 Shareable Referral ID
               </div>
               <div className="font-mono font-extrabold text-base text-orange-400 tracking-wide truncate mt-0.5">
-                {userProfile.handle}
+                {getEffectiveReferralCode(userProfile)}
               </div>
             </div>
             <button
               type="button"
-              onClick={() => onCopyValue('desk-ref-id', userProfile.handle)}
+              onClick={() => onCopyValue('desk-ref-id', getEffectiveReferralCode(userProfile))}
               className="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
             >
               {copiedText === 'desk-ref-id' ? (
@@ -245,7 +246,7 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
               </button>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(
-                  `Join ${platformConfig.companyName} with my referral ID (${userProfile.handle}): ${referralLink}`
+                  `Join ${platformConfig.companyName} with my referral ID (${getEffectiveReferralCode(userProfile)}): ${referralLink}`
                 )}`}
                 target="_blank"
                 rel="noreferrer"
@@ -255,7 +256,7 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
               </a>
               <a
                 href={`https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent(
-                  `Join ${platformConfig.companyName} (${userProfile.handle})`
+                  `Join ${platformConfig.companyName} (${getEffectiveReferralCode(userProfile)})`
                 )}`}
                 target="_blank"
                 rel="noreferrer"

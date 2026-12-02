@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Award,
+  BadgeCheck,
   Bell,
   Bot,
   Calculator,
@@ -85,6 +86,9 @@ import { AlphatradexLogo3D } from './AlphatradexLogo3D';
 import { ReferralDashboard } from './ReferralDashboard';
 import { ReferralMentorDeskView } from './ReferralMentorDeskView';
 import { ProfileManagementView } from './ProfileManagementView';
+import { ClientLanyardIdCard } from './ClientLanyardIdCard';
+import { CustomReferralCodeEditor } from './CustomReferralCodeEditor';
+import { buildReferralLink, getEffectiveReferralCode } from '../utils/referralCode';
 import { TermsAgreementCheckbox } from './TermsAndConditionsView';
 import { TransactionHistoryView } from './TransactionHistoryView';
 import { IncomeWalletGrowthChart } from './IncomeWalletGrowthChart';
@@ -155,6 +159,7 @@ type SidebarSection =
   | 'video-guide'
   | 'security-center'
   | 'profile-kyc'
+  | 'member-id-card'
   | 'kyc-verification'
   | 'support-desk'
   | 'track-ticket';
@@ -200,6 +205,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     updateProfileAvatar,
     updateUserPhone,
     updateAccountEmail,
+    checkReferralCodeAvailability,
+    updateUserReferralCode,
     resendVerificationEmail,
     refreshAuthVerification,
     signOutUser,
@@ -347,6 +354,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [depositMode, setDepositMode] = useState<'web3' | 'manual'>('web3');
   const [copiedText, setCopiedText] = useState('');
+  const [editingOverviewRefCode, setEditingOverviewRefCode] = useState(false);
   const [selectedBreakdown, setSelectedBreakdown] = useState<Withdrawal | null>(null);
   const [retryingSync, setRetryingSync] = useState(false);
   const [showSyncFallback, setShowSyncFallback] = useState(false);
@@ -832,7 +840,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     enabledWithdrawMethods.find((m) => m.id === capitalNet) || enabledWithdrawMethods[0];
   const activeCapitalNetworkId = selectedCapitalMethod?.id || capitalNet;
 
-  const referralLink = `${window.location.origin}${import.meta.env.BASE_URL}?ref=${userProfile.handle}`;
+  const activeReferralCode = getEffectiveReferralCode(userProfile);
+  const referralLink = buildReferralLink(activeReferralCode);
 
   const moduleControls = platformConfig.moduleControls;
 
@@ -964,6 +973,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           Icon: ShieldAlert,
         },
         { id: 'profile-kyc', label: t('dash.profileKyc', 'Profile Management'), Icon: UserCheck },
+        { id: 'member-id-card', label: 'My ID Card', Icon: BadgeCheck },
         { id: 'kyc-verification', label: 'KYC Verification', Icon: ShieldCheck },
         { id: 'support-desk', label: t('dash.supportDesk', 'Live Support & Tickets'), Icon: Headphones },
         { id: 'track-ticket', label: 'Track Ticket', Icon: FileSearch },
@@ -1799,7 +1809,6 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            <PWAInstallButton variant="header" companyName={platformConfig.companyName} />
             <LanguageSwitcher variant="dark" compact />
 
             {userProfile.isMentor && onOpenMentorDashboard && (
@@ -2046,6 +2055,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     >
                       <PlusCircle className="w-3.5 h-3.5 text-sky-400" />
                       <span>Deposit Funds</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => selectNav('member-id-card')}
+                      className="px-3 py-1.5 rounded-lg border border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-xs font-semibold text-orange-200 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <BadgeCheck className="w-3.5 h-3.5 text-orange-400" />
+                      <span>My ID Card</span>
                     </button>
                     <button
                       type="button"
@@ -2512,6 +2529,18 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   </div>
                 </div>
 
+                {/* Interactive Hanging Lanyard Official Client ID Card */}
+                <ClientLanyardIdCard
+                  userProfile={userProfile}
+                  platformConfig={platformConfig}
+                  investments={investments}
+                  downlineCount={downlineReferrals.length}
+                  variant="dashboard"
+                  onOpenFullView={() => selectNav('member-id-card')}
+                  onCopyValue={copyValue}
+                  copiedText={copiedText}
+                />
+
                 {/* 30-Day Income Wallet Growth Line Chart */}
                 <IncomeWalletGrowthChart
                   currentIncomeBalance={userProfile.profitBalance}
@@ -2834,19 +2863,46 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-700/70 flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
-                        <QrCode className="w-8 h-8 text-orange-400" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-white">
-                          Code: <span className="font-mono text-orange-400">{userProfile.handle}</span>
+                    <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-700/70 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-12 h-12 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
+                          <QrCode className="w-8 h-8 text-orange-400" />
                         </div>
-                        <div className="text-[11px] text-slate-400">
-                          Active across all plans ({downlineReferrals.length} referrals)
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-white truncate">
+                            Code: <span className="font-mono text-orange-400">{activeReferralCode}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Active across all plans ({downlineReferrals.length} referrals)
+                          </div>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingOverviewRefCode((v) => !v)}
+                        className="px-2.5 py-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 text-[11px] font-semibold shrink-0 transition-colors"
+                      >
+                        {editingOverviewRefCode ? 'Close' : 'Edit Code'}
+                      </button>
                     </div>
+                    {editingOverviewRefCode && (
+                      <CustomReferralCodeEditor
+                        currentCode={activeReferralCode}
+                        excludeUid={userProfile.uid}
+                        theme="dark"
+                        compact
+                        onCheckAvailability={checkReferralCodeAvailability}
+                        onSaveCode={updateUserReferralCode}
+                        onCancel={() => setEditingOverviewRefCode(false)}
+                        onSuccess={(savedCode) => {
+                          setEditingOverviewRefCode(false);
+                          notify(
+                            'ok',
+                            `Referral code updated to ${savedCode}! Your custom link is now live.`
+                          );
+                        }}
+                      />
+                    )}
                   </div>
 
                   {/* Share Buttons */}
@@ -4279,6 +4335,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   ? () => selectNav('marketing-cards')
                   : undefined
               }
+              onCheckReferralCodeAvailability={checkReferralCodeAvailability}
+              onUpdateReferralCode={updateUserReferralCode}
+              onNotify={notify}
             />
           )}
 
@@ -4594,7 +4653,23 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               onDisableTotp2fa={disableTotp2fa}
               onOpenKycVerification={() => selectNav('kyc-verification')}
               onOpenSecurityCenter={() => selectNav('security-center')}
+              referralLink={referralLink}
+              onCheckReferralCodeAvailability={checkReferralCodeAvailability}
+              onUpdateReferralCode={updateUserReferralCode}
               onNotify={notify}
+            />
+          )}
+
+          {/* VIEW: OFFICIAL INTERACTIVE HANGING CLIENT ID CARD */}
+          {activeNav === 'member-id-card' && (
+            <ClientLanyardIdCard
+              userProfile={userProfile}
+              platformConfig={platformConfig}
+              investments={investments}
+              downlineCount={downlineReferrals.length}
+              variant="full"
+              onCopyValue={copyValue}
+              copiedText={copiedText}
             />
           )}
 

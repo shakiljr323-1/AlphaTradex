@@ -93,8 +93,10 @@ import {
   Withdrawal,
 } from '../types/platform';
 import { formatTimestamp } from '../utils/investmentMath';
+import { getEffectiveReferralCode } from '../utils/referralCode';
 import { BannerAdSlot } from './AlphatradexCoinHub';
 import { CapitalRequestModal } from './CapitalRequestModal';
+import { CustomReferralCodeEditor } from './CustomReferralCodeEditor';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
 import { AdminSupportCenter } from './AdminSupportCenter';
 import { AdminKycManagement } from './AdminKycManagement';
@@ -179,6 +181,8 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
     adminSetUltraProStatus,
     adjustUserBalance,
     setUserSuspension,
+    checkReferralCodeAvailability,
+    adminUpdateUserReferralCode,
     createPromoCode,
     updatePromoCode,
     deletePromoCode,
@@ -224,6 +228,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
 
   const [manageClient, setManageClient] = useState<UserProfile | null>(null);
   const [manageClientSubTab, setManageClientSubTab] = useState<'controls' | 'deposits' | 'withdrawals' | 'packages' | 'forex'>('controls');
+  const [editingClientRefCode, setEditingClientRefCode] = useState(false);
   const [balWallet, setBalWallet] = useState<'usdBalance' | 'profitBalance' | 'tradingBalance'>('usdBalance');
   const [balMode, setBalMode] = useState<'credit' | 'debit'>('credit');
   const [balAmount, setBalAmount] = useState('');
@@ -505,6 +510,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
       (u.fullName.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.handle.toLowerCase().includes(q) ||
+        (u.referralCode || '').toLowerCase().includes(q) ||
         (u.idNumber || '').toLowerCase().includes(q))
     );
   });
@@ -2058,7 +2064,34 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                             )}
                           </td>
                           <td className="py-2.5 pr-3 font-mono">
-                            <div className="text-slate-800">{u.handle}</div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-slate-900 font-bold">
+                                {getEffectiveReferralCode(u)}
+                              </span>
+                              {u.referralCode && u.referralCode.toUpperCase() !== u.handle.toUpperCase() && (
+                                <span className="px-1 py-0.5 rounded bg-orange-100 text-orange-700 text-[9px] font-sans font-bold uppercase">
+                                  CUSTOM
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                title="Edit user's custom referral code"
+                                onClick={() => {
+                                  setManageClient(u);
+                                  setManageClientSubTab('controls');
+                                  setEditingClientRefCode(true);
+                                  setSuspendReasonDraft(u.suspensionReason || '');
+                                  setBalAmount('');
+                                  setBalReason('');
+                                }}
+                                className="p-1 rounded hover:bg-orange-100 text-slate-400 hover:text-orange-600 transition-colors"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {u.referralCode && u.referralCode.toUpperCase() !== u.handle.toUpperCase() && (
+                              <div className="text-[10px] text-slate-400">Handle: {u.handle}</div>
+                            )}
                             {u.referredByHandle && (
                               <div className="text-[11px] text-slate-500">Ref: {u.referredByHandle}</div>
                             )}
@@ -2118,6 +2151,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                               onClick={() => {
                                 setManageClient(u);
                                 setManageClientSubTab('controls');
+                                setEditingClientRefCode(false);
                                 setSuspendReasonDraft(u.suspensionReason || '');
                                 setBalAmount('');
                                 setBalReason('');
@@ -5706,6 +5740,56 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                       >
                         {liveClient.ultraProAccountActive ? 'Revoke Ultra Pro' : 'Activate Ultra Pro'}
                       </button>
+                    </div>
+
+                    {/* Custom Referral Code Override */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="font-display font-bold text-slate-900 text-sm flex items-center gap-2">
+                            <Tag className="w-4 h-4 text-orange-600" />
+                            Custom Referral Code Override
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            Active Code:{' '}
+                            <strong className="font-mono text-orange-700">
+                              {getEffectiveReferralCode(liveClient)}
+                            </strong>
+                            {liveClient.referralCode &&
+                              liveClient.referralCode.toUpperCase() !== liveClient.handle.toUpperCase() && (
+                                <span className="ml-2 text-slate-500 font-mono">
+                                  (Default Handle: {liveClient.handle})
+                                </span>
+                              )}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setEditingClientRefCode((v) => !v)}
+                          className="px-3 py-1.5 rounded-lg border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 font-semibold text-xs inline-flex items-center gap-1.5 self-start sm:self-center transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>{editingClientRefCode ? 'Close Editor' : 'Edit Code'}</span>
+                        </button>
+                      </div>
+                      {editingClientRefCode && (
+                        <CustomReferralCodeEditor
+                          currentCode={getEffectiveReferralCode(liveClient)}
+                          excludeUid={liveClient.uid}
+                          theme="light"
+                          compact
+                          onCheckAvailability={checkReferralCodeAvailability}
+                          onSaveCode={(newCode) => adminUpdateUserReferralCode(liveClient.uid, newCode)}
+                          onCancel={() => setEditingClientRefCode(false)}
+                          onSuccess={(savedCode) => {
+                            setEditingClientRefCode(false);
+                            notify(
+                              'ok',
+                              `Referral code for ${liveClient.fullName} updated to ${savedCode}.`
+                            );
+                          }}
+                        />
+                      )}
                     </div>
 
                     {/* Direct Wallet Credit / Debit */}

@@ -27,6 +27,7 @@ import {
   MARKETING_CARD_THEMES,
   renderMarketingCardCanvas,
 } from '../utils/marketingCardRenderer';
+import { getEffectiveReferralCode } from '../utils/referralCode';
 
 interface MarketingCardStudioProps {
   userProfile: UserProfile;
@@ -195,9 +196,10 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
       /AlphaTradex|Alphatrdx\.com|Alphatrdx/gi,
       company
     );
+    const activeRefCode = getEffectiveReferralCode(userProfile);
     const refPart =
       studioConfig.allowReferralCode && showReferralCode
-        ? `Referral Code: ${userProfile.handle}\n`
+        ? `Referral Code: ${activeRefCode}\n`
         : '';
     return `${headline}\n${tagline || studioConfig.defaultTagline}\n\n${refPart}Join with my official ${company} link:\n${referralLink}\n\n${studioConfig.disclaimerText}`;
   }, [
@@ -210,7 +212,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
     studioConfig.defaultTagline,
     studioConfig.disclaimerText,
     tagline,
-    userProfile.handle,
+    userProfile,
   ]);
 
   useEffect(() => {
@@ -247,7 +249,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
       displayName: displayName.trim() || userProfile.fullName || 'Alphatrdx.com Member',
       rankTitle: safeRank.trim(),
       tagline: tagline.trim() || activeTemplate.subheadline || studioConfig.defaultTagline,
-      referralCode: userProfile.handle || 'ALPHA',
+      referralCode: getEffectiveReferralCode(userProfile) || 'ALPHA',
       referralLink,
       disclaimerText:
         studioConfig.disclaimerText ||
@@ -295,6 +297,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
     themeId,
     userProfile.fullName,
     userProfile.handle,
+    userProfile.referralCode,
     userProfile.isMentor,
   ]);
 
@@ -362,7 +365,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
       }
       const slug = (activeTemplate?.id || 'card').replace(/[^a-z0-9_-]/gi, '-');
       const ratioTag = aspectRatio.replace(':', 'x');
-      const filename = `alphatrdx-${slug}-${ratioTag}-${userProfile.handle || 'member'}.${format}`;
+      const filename = `alphatrdx-${slug}-${ratioTag}-${getEffectiveReferralCode(userProfile) || 'member'}.${format}`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -496,7 +499,7 @@ export const MarketingCardStudio: React.FC<MarketingCardStudioProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
           <div className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-300 font-mono">
-            REF ID: <span className="text-amber-400 font-bold">{userProfile.handle}</span>
+            REF ID: <span className="text-amber-400 font-bold">{getEffectiveReferralCode(userProfile)}</span>
           </div>
           <div className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-300 font-mono tabular-nums">
             {activeSpec.width} × {activeSpec.height}px

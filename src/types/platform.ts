@@ -833,6 +833,7 @@ export interface UserProfile {
   email: string;
   fullName: string;
   handle: string;
+  referralCode?: string;
   role: 'user' | 'admin';
   referredByUid: string;
   referredByHandle: string;

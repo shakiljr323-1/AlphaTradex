@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
   MousePointerClick,
   Network,
+  Pencil,
   Search,
   Share2,
   TrendingUp,
@@ -20,6 +21,8 @@ import {
   UserProfile,
 } from '../types/platform';
 import { formatTimestamp } from '../utils/investmentMath';
+import { getEffectiveReferralCode } from '../utils/referralCode';
+import { CustomReferralCodeEditor } from './CustomReferralCodeEditor';
 
 interface ReferralDashboardProps {
   userProfile: UserProfile;
@@ -32,6 +35,12 @@ interface ReferralDashboardProps {
   onCopyValue: (label: string, val: string) => void;
   onOpenWithdraw?: () => void;
   onOpenPromoStudio?: () => void;
+  onCheckReferralCodeAvailability?: (
+    rawCode: string,
+    excludeUid?: string
+  ) => Promise<{ available: boolean; normalized: string; error?: string }>;
+  onUpdateReferralCode?: (rawCode: string) => Promise<string>;
+  onNotify?: (type: 'ok' | 'err', text: string) => void;
 }
 
 export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
@@ -45,9 +54,15 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
   onCopyValue,
   onOpenWithdraw,
   onOpenPromoStudio,
+  onCheckReferralCodeAvailability,
+  onUpdateReferralCode,
+  onNotify,
 }) => {
   const [levelFilter, setLevelFilter] = useState<'all' | 1 | 2 | 3>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [editingCode, setEditingCode] = useState(false);
+
+  const activeReferralCode = getEffectiveReferralCode(userProfile);
 
   const metrics = useMemo(() => {
     const directSignups = downlineReferrals.filter((r) => r.level === 1);
@@ -142,11 +157,11 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs font-mono text-slate-200">
-              Code: <span className="text-orange-400 font-bold">{userProfile.handle}</span>
+              Code: <span className="text-orange-400 font-bold">{activeReferralCode}</span>
             </span>
             <button
               type="button"
-              onClick={() => onCopyValue('refcode', userProfile.handle)}
+              onClick={() => onCopyValue('refcode', activeReferralCode)}
               className="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition"
             >
               {copiedText === 'refcode' ? (
@@ -156,6 +171,20 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
               )}
               {copiedText === 'refcode' ? 'Code Copied' : 'Copy Code'}
             </button>
+            {onCheckReferralCodeAvailability && onUpdateReferralCode && (
+              <button
+                type="button"
+                onClick={() => setEditingCode((v) => !v)}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                  editingCode
+                    ? 'bg-orange-500/20 border-orange-500/60 text-orange-300'
+                    : 'bg-slate-800/90 hover:bg-slate-700 border-orange-500/40 text-orange-300'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                {editingCode ? 'Close Editor' : 'Edit Code'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onCopyValue('reflink', referralLink)}
@@ -180,6 +209,24 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
             )}
           </div>
         </div>
+
+        {editingCode && onCheckReferralCodeAvailability && onUpdateReferralCode && (
+          <CustomReferralCodeEditor
+            currentCode={activeReferralCode}
+            excludeUid={userProfile.uid}
+            theme="dark"
+            onCheckAvailability={onCheckReferralCodeAvailability}
+            onSaveCode={onUpdateReferralCode}
+            onCancel={() => setEditingCode(false)}
+            onSuccess={(savedCode) => {
+              setEditingCode(false);
+              onNotify?.(
+                'ok',
+                `Referral code updated to ${savedCode}! Your custom referral link is now live.`
+              );
+            }}
+          />
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
           <div className="lg:col-span-7 px-3.5 py-2.5 rounded-xl bg-slate-900/85 border border-slate-700/70 flex items-center justify-between gap-3">
@@ -251,7 +298,7 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
             {metrics.effectiveClicks.toLocaleString()}
           </div>
           <p className="text-xs text-slate-400">
-            Unique sessions tracked via <span className="font-mono text-slate-300">?ref={userProfile.handle}</span>
+            Unique sessions tracked via <span className="font-mono text-slate-300">?ref={activeReferralCode}</span>
           </p>
         </div>
 

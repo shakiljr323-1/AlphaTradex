@@ -84,6 +84,7 @@
         "email": { "type": "string", "maxLength": 254 },
         "fullName": { "type": "string", "maxLength": 120 },
         "handle": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9]{4,12}$" },
         "role": { "type": "string", "enum": ["user", "admin"] },
         "referredByUid": { "type": "string", "maxLength": 128 },
         "referredByHandle": { "type": "string", "maxLength": 32 },

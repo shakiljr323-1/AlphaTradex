@@ -31,6 +31,7 @@ import {
   isWeekendDate,
   resolveMinClaimDays,
 } from '../utils/investmentMath';
+import { buildReferralLink, getEffectiveReferralCode } from '../utils/referralCode';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
 import { PayoutManagement } from './PayoutManagement';
 import { ReferralAnalytics } from './ReferralAnalytics';
@@ -81,11 +82,8 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
   const isWeekend = isWeekendDate(new Date());
   const mentorCfg = platformConfig.mentorConfig;
-  const userHandle = userProfile?.handle || '';
-  const referralLink =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/?ref=${encodeURIComponent(userHandle)}`
-      : `/?ref=${encodeURIComponent(userHandle)}`;
+  const userHandle = getEffectiveReferralCode(userProfile);
+  const referralLink = buildReferralLink(userHandle);
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
@@ -725,7 +723,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     <div className="flex items-center gap-2">
                       <a
                         href={`https://wa.me/?text=${encodeURIComponent(
-                          `Join ${platformConfig.companyName} with my Mentor ID (${userProfile.handle}): ${referralLink}`
+                          `Join ${platformConfig.companyName} with my Mentor ID (${userHandle}): ${referralLink}`
                         )}`}
                         target="_blank"
                         rel="noreferrer"
