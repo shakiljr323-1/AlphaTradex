@@ -95,3 +95,138 @@
     opacity: 0.7;
   }
 }
+
+/* ============================================================================
+   GOLD GLASSY LITE THEME (Fast Lite Performance + Warm Champagne Gold Glass)
+   Scoped strictly to html[data-theme="gold-glassy"] so Classic theme stays 100% untouched.
+   ============================================================================ */
+
+html[data-theme="gold-glassy"] {
+  --gold-canvas: #110d06;
+  --gold-canvas-deep: #0b0803;
+  --gold-glass-surface: rgba(34, 25, 11, 0.68);
+  --gold-glass-chrome: rgba(24, 17, 7, 0.84);
+  --gold-glass-elevated: rgba(46, 34, 14, 0.74);
+  --gold-border: rgba(234, 179, 64, 0.28);
+  --gold-border-soft: rgba(245, 200, 96, 0.18);
+  --gold-sheen: inset 0 1px 0 rgba(254, 240, 178, 0.18);
+  --gold-blur-lite: blur(6px);
+  color-scheme: dark;
+}
+
+html[data-theme="gold-glassy"] body {
+  background-color: var(--gold-canvas);
+  color: #fef8ec;
+}
+
+/* Zero-JS, GPU-light pure CSS Gold Glassy ambient backdrop */
+.gold-glassy-backdrop {
+  background-color: #110d06;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(245, 189, 65, 0.22) 0%, rgba(180, 120, 24, 0.06) 45%, transparent 72%),
+    radial-gradient(ellipse 65% 50% at 88% 92%, rgba(217, 152, 38, 0.16) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 45% at 10% 78%, rgba(161, 108, 22, 0.14) 0%, transparent 62%),
+    linear-gradient(180deg, #161007 0%, #110d06 50%, #0b0803 100%);
+}
+
+.gold-glassy-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(245, 198, 92, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 198, 92, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 35%, transparent 100%);
+}
+
+/* Transform deep navy/obsidian chrome & cards into translucent warm Gold Glass */
+html[data-theme="gold-glassy"] :is(
+  header,
+  footer,
+  aside
+):not(.bg-white) {
+  background-color: var(--gold-glass-chrome);
+  border-color: var(--gold-border);
+  box-shadow: var(--gold-sheen);
+}
+
+html[data-theme="gold-glassy"] :is(
+  [class*="bg-[#050914]"],
+  [class*="bg-[#060A14]"],
+  [class*="bg-[#080D19]"],
+  [class*="bg-[#080D1A]"],
+  [class*="bg-[#0B111E]"],
+  [class*="bg-[#0b1120]"],
+  [class*="bg-[#0F172A]"],
+  [class*="bg-[#101829]"],
+  [class*="bg-[#12192B]"],
+  [class*="bg-[#131B2E]"],
+  [class*="bg-[#141F38]"],
+  [class*="bg-slate-950"],
+  [class*="bg-slate-900"]
+):not(.bg-white) {
+  background-color: var(--gold-glass-surface);
+  box-shadow: var(--gold-sheen);
+}
+
+html[data-theme="gold-glassy"] :is(
+  [class*="bg-slate-800"]
+):not(.bg-white) {
+  background-color: var(--gold-glass-elevated);
+}
+
+/* Shift cool slate borders to brushed champagne-gold glass hairlines (preserves light admin borders) */
+html[data-theme="gold-glassy"] :is(
+  [class*="border-slate-800"],
+  [class*="border-slate-700"],
+  [class*="border-white/10"],
+  [class*="border-white/15"]
+) {
+  border-color: var(--gold-border);
+}
+
+/* Subtle warm gold specular glass tint on dark inputs & selects */
+html[data-theme="gold-glassy"] :is(input, select, textarea):not(.bg-white):not(.bg-slate-50) {
+  border-color: rgba(234, 179, 64, 0.28);
+}
+
+/* Lite-Version Performance Engine: cap heavy blurs to fast 6px GPU pass */
+html[data-theme="gold-glassy"] :is(
+  .backdrop-blur-2xl,
+  .backdrop-blur-xl,
+  .backdrop-blur-lg,
+  .backdrop-blur-md
+) {
+  -webkit-backdrop-filter: var(--gold-blur-lite);
+  backdrop-filter: var(--gold-blur-lite);
+}
+
+/* Lite-Version Performance Engine: pause heavy continuous decorative animations (keeps animate-spin intact) */
+html[data-theme="gold-glassy"] :is(
+  .animate-pulse,
+  .animate-ping,
+  .animate-bounce,
+  .animate-rig-frame-eco,
+  .animate-rig-frame-pro,
+  .animate-rig-frame-institutional,
+  .animate-rig-frame-overdrive
+) {
+  animation: none;
+}
+
+html[data-theme="gold-glassy"] .animate-ticker-scroll {
+  animation-duration: 58s;
+}
+
+/* Crisp brushed-gold scrollbar */
+html[data-theme="gold-glassy"] ::-webkit-scrollbar-thumb {
+  background-color: rgba(234, 179, 64, 0.35);
+  border-radius: 9999px;
+}
+
+html[data-theme="gold-glassy"] ::-webkit-scrollbar-track {
+  background-color: rgba(17, 13, 6, 0.85);
+}
+

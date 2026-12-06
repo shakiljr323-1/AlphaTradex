@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { ThemeSwitcher } from '../context/ThemeContext';
 import { Investment } from '../types/platform';
 import {
   computeInvestmentMetrics,
@@ -454,6 +455,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <ThemeSwitcher variant="compact" />
             <button
               type="button"
               onClick={onSwitchToClientVault}

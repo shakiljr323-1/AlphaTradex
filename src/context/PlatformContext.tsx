@@ -36,6 +36,7 @@ import {
   DEFAULT_BOOSTER_CONFIG,
   DEFAULT_EXCHANGER_CONFIG,
   DEFAULT_GLOBAL_KYC_SETTINGS,
+  DEFAULT_LAUNCH_COUNTDOWN_CONFIG,
   DEFAULT_MEME_LAUNCHPAD_CONFIG,
   DEFAULT_PLATFORM_CONFIG,
   DEFAULT_ROADMAP_CONFIG,
@@ -942,6 +943,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         moduleControls: {
           ...DEFAULT_PLATFORM_CONFIG.moduleControls!,
           ...(data.moduleControls || {}),
+        },
+        launchCountdownConfig: {
+          ...DEFAULT_LAUNCH_COUNTDOWN_CONFIG,
+          ...(data.launchCountdownConfig || {}),
         },
         supportLinks: {
           ...DEFAULT_PLATFORM_CONFIG.supportLinks!,
@@ -5360,6 +5365,26 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       signupsPaused: Boolean(next.signupsPaused),
       p2pPaused: Boolean(next.p2pPaused),
       moduleControls: safeModuleControls,
+      launchCountdownConfig: {
+        enabled: next.launchCountdownConfig?.enabled !== false,
+        headline:
+          String(
+            next.launchCountdownConfig?.headline || DEFAULT_LAUNCH_COUNTDOWN_CONFIG.headline
+          )
+            .trim()
+            .slice(0, 220) || DEFAULT_LAUNCH_COUNTDOWN_CONFIG.headline,
+        targetTimestampIso: (() => {
+          const rawIso = String(
+            next.launchCountdownConfig?.targetTimestampIso ||
+              DEFAULT_LAUNCH_COUNTDOWN_CONFIG.targetTimestampIso
+          ).trim();
+          const parsed = Date.parse(rawIso);
+          return Number.isFinite(parsed)
+            ? new Date(parsed).toISOString()
+            : DEFAULT_LAUNCH_COUNTDOWN_CONFIG.targetTimestampIso;
+        })(),
+        simulateMidnightUnlock: Boolean(next.launchCountdownConfig?.simulateMidnightUnlock),
+      },
       supportLinks: safeSupportLinks,
       mlmRates: safeMlmRates,
       depositWallets: safeDepositWallets,
@@ -5413,6 +5438,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         signupsPaused: cleanConfigPayload.signupsPaused,
         p2pPaused: cleanConfigPayload.p2pPaused,
         moduleControls: cleanConfigPayload.moduleControls,
+        launchCountdownConfig: cleanConfigPayload.launchCountdownConfig,
         supportLinks: cleanConfigPayload.supportLinks,
         supportAutoResponder: cleanConfigPayload.supportAutoResponder,
         kycSettings: cleanConfigPayload.kycSettings,
@@ -5496,6 +5522,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         signupsPaused: platformConfig.signupsPaused,
         p2pPaused: platformConfig.p2pPaused,
         moduleControls: platformConfig.moduleControls,
+        launchCountdownConfig:
+          platformConfig.launchCountdownConfig || DEFAULT_LAUNCH_COUNTDOWN_CONFIG,
         supportLinks: platformConfig.supportLinks,
         supportAutoResponder: platformConfig.supportAutoResponder,
         kycSettings: platformConfig.kycSettings,

@@ -46,9 +46,16 @@
         window.__atxDeferredInstallPrompt = null;
         window.__atxAppInstalled = true;
       });
+      try {
+        if (window.localStorage.getItem('atx_site_theme') === 'gold-glassy') {
+          document.documentElement.dataset.theme = 'gold-glassy';
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', '#110D06');
+        }
+      } catch (e) {}
     </script>
   </head>
-  <body style="background-color:#050914;color:#f1f5f9;" class="bg-[#050914] text-slate-100 antialiased selection:bg-orange-500/20 selection:text-orange-100">
+  <body class="bg-[#050914] text-slate-100 antialiased selection:bg-amber-500/25 selection:text-amber-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

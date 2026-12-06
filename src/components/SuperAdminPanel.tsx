@@ -8,6 +8,7 @@ import {
   Bell,
   CheckCircle2,
   CheckSquare,
+  Clock,
   Coins,
   Copy,
   Cpu,
@@ -55,7 +56,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { DEFAULT_PLATFORM_CONFIG } from '../constants/defaults';
+import { DEFAULT_LAUNCH_COUNTDOWN_CONFIG, DEFAULT_PLATFORM_CONFIG } from '../constants/defaults';
 import { usePlatform } from '../context/PlatformContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -1233,6 +1234,203 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                   ))}
                 </div>
               </div>
+
+              {/* Module 4: Real-Time Launch Countdown Controls (Strictly inside hidden /shakil) */}
+              {(() => {
+                const lc = draftConfig.launchCountdownConfig || DEFAULT_LAUNCH_COUNTDOWN_CONFIG;
+                const updateLaunchField = (patch: Partial<typeof DEFAULT_LAUNCH_COUNTDOWN_CONFIG>) => {
+                  setDraftConfig({
+                    ...draftConfig,
+                    launchCountdownConfig: {
+                      ...lc,
+                      ...patch,
+                    },
+                  });
+                };
+
+                const toDateTimeLocalValue = (iso: string): string => {
+                  const d = new Date(iso);
+                  if (Number.isNaN(d.getTime())) return '2026-12-31T23:59';
+                  const pad = (n: number) => String(n).padStart(2, '0');
+                  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+                    d.getHours()
+                  )}:${pad(d.getMinutes())}`;
+                };
+
+                return (
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                      <div>
+                        <h2 className="font-display font-bold text-slate-900 text-base flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-cyan-600" />
+                          Launch Countdown Controls
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Control the public top Midnight Countdown ticker, 3D Holographic Modal, and
+                          4-column Futures &amp; Ecosystem unlock gate in real time.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold border ${
+                            lc.simulateMidnightUnlock
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : lc.enabled
+                              ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {lc.simulateMidnightUnlock
+                            ? 'SIMULATING 00:00:00 UNLOCK'
+                            : lc.enabled
+                            ? 'BANNER ACTIVE'
+                            : 'BANNER HIDDEN'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+                      {/* Banner ON/OFF Switch */}
+                      <div className="lg:col-span-4 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-semibold text-slate-900">Top Countdown Banner</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            Show or hide sticky ticker on landing page
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const nextCfg = {
+                              ...draftConfig,
+                              launchCountdownConfig: {
+                                ...lc,
+                                enabled: !lc.enabled,
+                              },
+                            };
+                            setDraftConfig(nextCfg);
+                            void handleSaveConfig(nextCfg);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                            lc.enabled
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              : 'bg-slate-800 hover:bg-slate-700 text-white'
+                          }`}
+                        >
+                          {lc.enabled ? 'ON · Hide' : 'OFF · Show'}
+                        </button>
+                      </div>
+
+                      {/* Target Launch Timestamp */}
+                      <div className="lg:col-span-4 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="font-semibold text-slate-900">
+                            Target Launch Timestamp
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateLaunchField({
+                                targetTimestampIso: DEFAULT_LAUNCH_COUNTDOWN_CONFIG.targetTimestampIso,
+                              })
+                            }
+                            className="text-[11px] font-semibold text-cyan-700 hover:text-cyan-800"
+                          >
+                            Reset Dec 31
+                          </button>
+                        </div>
+                        <input
+                          type="datetime-local"
+                          value={toDateTimeLocalValue(lc.targetTimestampIso)}
+                          onChange={(e) => {
+                            const parsed = new Date(e.target.value);
+                            if (!Number.isNaN(parsed.getTime())) {
+                              updateLaunchField({ targetTimestampIso: parsed.toISOString() });
+                            }
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono text-xs text-slate-900"
+                        />
+                      </div>
+
+                      {/* Simulate Midnight Unlock (00:00:00) */}
+                      <div className="lg:col-span-4 p-3.5 rounded-xl border border-amber-200 bg-amber-50/60 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-semibold text-slate-900">
+                            Simulate Midnight Unlock
+                          </div>
+                          <div className="text-[11px] text-slate-600 mt-0.5">
+                            Preview live 00:00:00 unlocked state across all cards
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const nextCfg = {
+                              ...draftConfig,
+                              launchCountdownConfig: {
+                                ...lc,
+                                simulateMidnightUnlock: !lc.simulateMidnightUnlock,
+                              },
+                            };
+                            setDraftConfig(nextCfg);
+                            void handleSaveConfig(nextCfg);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                            lc.simulateMidnightUnlock
+                              ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                              : 'bg-amber-600 hover:bg-amber-700 text-white'
+                          }`}
+                        >
+                          {lc.simulateMidnightUnlock ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>Restore Lock</span>
+                            </>
+                          ) : (
+                            <>
+                              <Unlock className="w-3.5 h-3.5" />
+                              <span>Simulate 00:00:00</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Announcement Headline Text */}
+                      <div className="lg:col-span-12 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="font-semibold text-slate-800">
+                            Announcement Headline Text
+                          </label>
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {lc.headline.length}/220
+                          </span>
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-2.5">
+                          <input
+                            type="text"
+                            maxLength={220}
+                            value={lc.headline}
+                            onChange={(e) => updateLaunchField({ headline: e.target.value })}
+                            placeholder="UPCOMING: ALPHATRDX Official Launch — Dec 31, 12:00 AM (Midnight)"
+                            className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-cyan-500 text-xs text-slate-900 outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleSaveConfig(draftConfig)}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+                          >
+                            <Save className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Save Launch Controls Live</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Quick Jump Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

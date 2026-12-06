@@ -59,6 +59,7 @@ import { PlatformRoadmapView } from './PlatformRoadmapView';
 import { CorporateRoadmapSection } from './CorporateRoadmapSection';
 import { MultiCurrencyExchangerView } from './MultiCurrencyExchangerView';
 import { VirtualCardsEcosystemSection } from './VirtualCardsEcosystemSection';
+import { ActiveNodePackagesSection, UpcomingFuturesBoard } from './MidnightLaunchSections';
 
 interface FrontPageProps {
   activeSection: NavSection;
@@ -71,6 +72,7 @@ interface FrontPageProps {
   onOpenDashboard?: (
     targetNav?: 'dashboard' | 'forex-market' | 'pump-fun' | 'meme-launchpad' | 'booster'
   ) => void;
+  onOpenCountdownModal?: () => void;
 }
 
 export const FrontPage: React.FC<FrontPageProps> = ({
@@ -82,6 +84,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
   authGateNotice,
   onClearAuthNotice,
   onOpenDashboard,
+  onOpenCountdownModal,
 }) => {
   const {
     authUser,
@@ -1803,6 +1806,32 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* Module 2: Active Hardware/Yield Nodes (100% Visible & Bookable Now with X-Ray Lens) */}
+            <ActiveNodePackagesSection
+              packages={platformConfig.packages}
+              onReserveNode={(pkgId, nodeTitle) => {
+                setSelectedPlanId(pkgId);
+                try {
+                  localStorage.setItem('atx_reserved_node', nodeTitle);
+                } catch {
+                  // Ignore storage restrictions
+                }
+                if (authUser && onOpenDashboard) {
+                  onOpenDashboard('dashboard');
+                } else {
+                  onOpenAuth('signup');
+                }
+              }}
+              onViewAllPlans={() => onSelectSection('plans')}
+            />
+
+            {/* Module 3: Upcoming Futures & Ecosystem Headlines Board (Locked Until Dec 31, 12:00 AM) */}
+            <UpcomingFuturesBoard
+              countdownConfig={platformConfig.launchCountdownConfig}
+              onOpenCountdownModal={() => onOpenCountdownModal?.()}
+              onSelectSection={onSelectSection}
+            />
 
             {/* Compact Platform Ecosystem Hub (Click any card for full page) */}
             <div className="space-y-3">

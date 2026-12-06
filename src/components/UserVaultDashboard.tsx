@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Activity,
   AlertTriangle,
@@ -30,6 +31,7 @@ import {
   Home,
   Image as ImageIcon,
   LayoutDashboard,
+  LayoutGrid,
   Lock,
   LogOut,
   Megaphone,
@@ -59,6 +61,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { LanguageSwitcher, useLanguage } from '../context/LanguageContext';
+import { ThemeSwitcher } from '../context/ThemeContext';
 import { ULTRA_PRO_ACTIVATION_USD, usePlatform } from '../context/PlatformContext';
 import {
   CryptoNetwork,
@@ -87,6 +90,7 @@ import { ReferralDashboard } from './ReferralDashboard';
 import { ReferralMentorDeskView } from './ReferralMentorDeskView';
 import { ProfileManagementView } from './ProfileManagementView';
 import { ClientLanyardIdCard } from './ClientLanyardIdCard';
+import { LaunchpadMiningBoard } from './LaunchpadMiningBoard';
 import { CustomReferralCodeEditor } from './CustomReferralCodeEditor';
 import { buildReferralLink, getEffectiveReferralCode } from '../utils/referralCode';
 import { TermsAgreementCheckbox } from './TermsAndConditionsView';
@@ -143,6 +147,7 @@ type SidebarSection =
   | 'my-packages'
   | 'trade-history'
   | 'capital-withdraw'
+  | 'pools-board'
   | 'meme-launchpad'
   | 'booster'
   | 'roadmap'
@@ -191,6 +196,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     mlmCommissions,
     memeCoinInvestments,
     coinMiningStakes,
+    launchpadTokens,
     downlineReferrals,
     referralLinkClicks,
     savedPaymentMethods,
@@ -908,6 +914,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           : []),
         { id: 'trade-history', label: 'Trade History', Icon: Activity },
         { id: 'capital-withdraw', label: 'Capital Withdraw', Icon: Lock },
+        { id: 'pools-board', label: 'Launchpad & Mining Board', Icon: LayoutGrid },
         ...(platformConfig.memeLaunchpadConfig?.enabled !== false
           ? [{ id: 'meme-launchpad' as SidebarSection, label: 'Meme Launchpad', Icon: Rocket }]
           : []),
@@ -1735,8 +1742,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           ))}
         </nav>
 
-        {/* Sidebar Bottom Install App, Home Page & Sign Out */}
-        <div className="p-3 border-t border-slate-800/80 space-y-1.5 shrink-0">
+        {/* Sidebar Bottom Theme Switcher, Install App, Home Page & Sign Out */}
+        <div className="p-3 border-t border-slate-800/80 space-y-2 shrink-0">
+          <ThemeSwitcher variant="drawer" />
           <PWAInstallButton variant="drawer" companyName={platformConfig.companyName} />
           {onOpenHomePage && (
             <button
@@ -1809,6 +1817,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <ThemeSwitcher variant="compact" />
             <LanguageSwitcher variant="dark" compact />
 
             {userProfile.isMentor && onOpenMentorDashboard && (
@@ -2058,6 +2067,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => selectNav('pools-board')}
+                      className="px-3 py-1.5 rounded-lg border border-cyan-500/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-xs font-semibold text-cyan-200 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
+                      <span>Pools Board</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => selectNav('member-id-card')}
                       className="px-3 py-1.5 rounded-lg border border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-xs font-semibold text-orange-200 inline-flex items-center gap-1.5 transition-colors"
                     >
@@ -2279,9 +2296,23 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   );
                 })()}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="relative overflow-hidden rounded-2xl p-4 bg-gradient-to-br from-[#23141f] via-[#151526] to-[#1e1518] border border-white/12 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)]">
+                  {/* Warm Ambient Glow Orbs */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-20 -left-12 h-64 w-64 rounded-full bg-gradient-to-br from-amber-500/28 via-orange-500/22 to-rose-500/16 blur-[95px]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -bottom-24 right-4 h-64 w-72 rounded-full bg-gradient-to-tl from-rose-500/22 via-amber-400/18 to-orange-500/16 blur-[100px]"
+                  />
+                  <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                   {/* Deposit Wallet Card */}
-                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-sky-500/35 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl">
+                  <motion.div
+                    whileHover={{ y: -6, scale: 1.018 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                    className="bg-white/[0.07] hover:bg-white/[0.11] backdrop-blur-xl border border-white/18 hover:border-sky-300/45 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_16px_36px_-14px_rgba(0,0,0,0.75)] transition-colors"
+                  >
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
@@ -2318,10 +2349,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         Buy Package
                       </button>
                     </div>
-                  </div>
+                  </motion.div>
 
                   {/* Income Wallet Card */}
-                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-emerald-500/35 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl">
+                  <motion.div
+                    whileHover={{ y: -6, scale: 1.018 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                    className="bg-white/[0.07] hover:bg-white/[0.11] backdrop-blur-xl border border-white/18 hover:border-emerald-300/45 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_16px_36px_-14px_rgba(0,0,0,0.75)] transition-colors"
+                  >
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
@@ -2359,14 +2394,16 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         Fund Plan
                       </button>
                     </div>
-                  </div>
+                  </motion.div>
 
                   {/* Trading Wallet (Ultra Pro $1,000) Card */}
-                  <div
-                    className={`bg-[#0B111E]/85 backdrop-blur-md rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl border ${
+                  <motion.div
+                    whileHover={{ y: -6, scale: 1.018 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                    className={`bg-white/[0.07] hover:bg-white/[0.11] backdrop-blur-xl rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_16px_36px_-14px_rgba(0,0,0,0.75)] transition-colors border ${
                       userProfile.ultraProAccountActive
-                        ? 'border-amber-500/50'
-                        : 'border-amber-500/30'
+                        ? 'border-amber-300/50 hover:border-amber-300/75'
+                        : 'border-white/18 hover:border-amber-300/45'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -2488,10 +2525,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         </>
                       )}
                     </div>
-                  </div>
+                  </motion.div>
 
                   {/* Pump.fun Coin Wallet Card */}
-                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-xl">
+                  <motion.div
+                    whileHover={{ y: -6, scale: 1.018 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                    className="bg-white/[0.07] hover:bg-white/[0.11] backdrop-blur-xl border border-white/18 hover:border-orange-300/45 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between min-h-[146px] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_16px_36px_-14px_rgba(0,0,0,0.75)] transition-colors"
+                  >
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -2526,6 +2567,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         P2P Send
                       </button>
                     </div>
+                  </motion.div>
                   </div>
                 </div>
 
@@ -2539,6 +2581,20 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   onOpenFullView={() => selectNav('member-id-card')}
                   onCopyValue={copyValue}
                   copiedText={copiedText}
+                />
+
+                {/* Launchpad & Mining Pools 4-Column Kanban Analytics Board */}
+                <LaunchpadMiningBoard
+                  userProfile={userProfile}
+                  platformConfig={platformConfig}
+                  launchpadTokens={launchpadTokens}
+                  coinMiningStakes={coinMiningStakes}
+                  boosterNodes={boosterNodes}
+                  investments={investments}
+                  variant="embedded"
+                  onNavigate={(target) => selectNav(target)}
+                  onOpenFullBoard={() => selectNav('pools-board')}
+                  onOpenDeposit={() => setShowDepositModal(true)}
                 />
 
                 {/* 30-Day Income Wallet Growth Line Chart */}
@@ -4030,6 +4086,21 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               currentUid={userProfile.uid}
               onSelectBreakdown={(w) => setSelectedBreakdown(w)}
               onNavigate={(sec) => selectNav(sec)}
+            />
+          )}
+
+          {/* VIEW: LAUNCHPAD & MINING POOLS KANBAN ANALYTICS BOARD */}
+          {activeNav === 'pools-board' && (
+            <LaunchpadMiningBoard
+              userProfile={userProfile}
+              platformConfig={platformConfig}
+              launchpadTokens={launchpadTokens}
+              coinMiningStakes={coinMiningStakes}
+              boosterNodes={boosterNodes}
+              investments={investments}
+              variant="full"
+              onNavigate={(target) => selectNav(target)}
+              onOpenDeposit={() => setShowDepositModal(true)}
             />
           )}
 

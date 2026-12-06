@@ -13,9 +13,14 @@ import { Navbar } from './components/Navbar';
 import { UserVaultDashboard } from './components/UserVaultDashboard';
 import { FooterSystemStatusWidget } from './components/FooterSystemStatusWidget';
 import { GlobalQuickEditOverlay } from './components/GlobalQuickEditOverlay';
+import {
+  HolographicCountdownModal,
+  LaunchCountdownTicker,
+} from './components/LaunchCountdownSystem';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { LanguageProvider } from './context/LanguageContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { NavSection } from './types/platform';
 import {
   exitSuperAdminRouteUrl,
@@ -57,6 +62,7 @@ const AppRouter: React.FC = () => {
   const [dashboardMode, setDashboardMode] = useState<'client' | 'mentor'>(() =>
     checkIsMentorRoute() ? 'mentor' : 'client'
   );
+  const [countdownModalOpen, setCountdownModalOpen] = useState(false);
 
   const clearMentorRouteFromUrl = () => {
     if (window.location.hash.replace(/\/+$/, '') === '#/mentor') {
@@ -272,9 +278,28 @@ const AppRouter: React.FC = () => {
     platformConfig.boosterConfig?.brandName?.trim() ||
     'ATXBooster';
 
+  const isCountdownBannerVisible = platformConfig.launchCountdownConfig?.enabled !== false;
+
+  const handleReserveNodeFromModal = () => {
+    setActiveSection('home');
+    setAuthGateNotice(null);
+    window.setTimeout(() => {
+      const target = document.getElementById('active-launch-nodes');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 60);
+  };
+
   return (
     <div className="relative min-h-screen flex flex-col text-slate-100">
       <AiRobotBackdrop />
+      <LaunchCountdownTicker
+        config={platformConfig.launchCountdownConfig}
+        onOpenModal={() => setCountdownModalOpen(true)}
+      />
       <Navbar
         companyName={platformConfig.companyName}
         coinName={platformConfig.pumpFunToken.name}
@@ -292,6 +317,7 @@ const AppRouter: React.FC = () => {
         exchangerConfig={platformConfig.exchangerConfig}
         onOpenDashboard={() => openDashboardFromHome('dashboard')}
         onOpenMentorDashboard={userProfile?.isMentor ? openMentorDashboard : undefined}
+        hasTopBanner={isCountdownBannerVisible}
       />
       <OfflineIndicator />
       <div className="relative z-10 flex-1">
@@ -304,8 +330,15 @@ const AppRouter: React.FC = () => {
           authGateNotice={authGateNotice}
           onClearAuthNotice={() => setAuthGateNotice(null)}
           onOpenDashboard={authUser ? openDashboardFromHome : undefined}
+          onOpenCountdownModal={() => setCountdownModalOpen(true)}
         />
       </div>
+      <HolographicCountdownModal
+        open={countdownModalOpen}
+        onClose={() => setCountdownModalOpen(false)}
+        config={platformConfig.launchCountdownConfig}
+        onReserveNode={handleReserveNodeFromModal}
+      />
       <footer className="relative z-10 border-t border-slate-800/80 bg-[#0B111E]/85 backdrop-blur-md py-5 px-4 sm:px-6 text-xs text-slate-400">
         <div className="max-w-7xl mx-auto space-y-4">
           <FooterSystemStatusWidget
@@ -373,11 +406,13 @@ const AppRouter: React.FC = () => {
 export default function App() {
   return (
     <ErrorBoundary>
-      <LanguageProvider>
-        <PlatformProvider>
-          <AppRouter />
-        </PlatformProvider>
-      </LanguageProvider>
+      <ThemeProvider>
+        <LanguageProvider>
+          <PlatformProvider>
+            <AppRouter />
+          </PlatformProvider>
+        </LanguageProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

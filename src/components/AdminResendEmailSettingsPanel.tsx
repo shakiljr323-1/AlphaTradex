@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   AlertTriangle,
   Bell,
@@ -19,6 +20,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
+import { auth, db } from '../lib/firebase';
 import {
   AdminEmailConfigStatus,
   AdminTelegramConfigStatus,
@@ -39,6 +41,9 @@ interface AdminResendEmailSettingsPanelProps {
 
 type SubTab = 'credentials' | 'automation' | 'broadcast' | 'telegram';
 
+const DEFAULT_FROM_EMAIL = 'ALPHATRDX Security <onboarding@resend.dev>';
+const EMAIL_REGEX = /^[^\s@<>()[\]\\,;:"']+@[^\s@<>()[\]\\,;:"']+\.[^\s@<>()[\]\\,;:"']{2,}$/;
+
 const SMTP_PRESETS = [
   { id: 'hostinger', label: 'Hostinger Mail', host: 'smtp.hostinger.com', port: 465, secure: true },
   { id: 'zoho', label: 'Zoho Mail', host: 'smtp.zoho.com', port: 465, secure: true },
@@ -46,6 +51,163 @@ const SMTP_PRESETS = [
   { id: 'cpanel', label: 'cPanel / Domain', host: 'mail.yourdomain.com', port: 465, secure: true },
   { id: 'outlook', label: 'Outlook / 365', host: 'smtp.office365.com', port: 587, secure: false },
 ];
+
+function isValidEmailAddress(email: string): boolean {
+  const clean = String(email || '').trim();
+  return clean.length >= 5 && clean.length <= 254 && !/[\r\n]/.test(clean) && EMAIL_REGEX.test(clean);
+}
+
+function isValidFromEmail(raw: string): boolean {
+  const clean = String(raw || '').trim();
+  if (!clean || clean.length > 254 || /[\r\n]/.test(clean)) return false;
+  const angleMatch = clean.match(/^[^<>]{1,120}<([^<>]+)>$/);
+  if (angleMatch) {
+    return isValidEmailAddress(angleMatch[1].trim());
+  }
+  return isValidEmailAddress(clean);
+}
+
+function isSafePublicSmtpHost(host: string): boolean {
+  const clean = String(host || '').trim().toLowerCase();
+  if (!clean || clean.length > 160 || /\s/.test(clean)) return false;
+  if (
+    clean === 'localhost' ||
+    clean.endsWith('.local') ||
+    clean.endsWith('.internal') ||
+    /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(clean)
+  ) {
+    return false;
+  }
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(clean);
+}
+
+function maskSecretValue(raw: string, savedLast4?: string): string {
+  const clean = String(raw || '').trim();
+  const tail = clean.length >= 4 ? clean.slice(-4) : String(savedLast4 || '').trim().slice(-4);
+  if (!clean && !tail) return 'Not Configured';
+  if (!tail) return '••••••••';
+  const prefix = clean.startsWith('re_') ? 're_' : '';
+  return `${prefix}••••••••${tail}`;
+}
+
+function makeClientDocId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function buildMaskedEmailStatusFromDoc(
+  data: Record<string, unknown> | undefined,
+  message?: string
+): AdminEmailConfigStatus {
+  const rawMode = String(data?.providerMode || 'auto').trim();
+  const providerMode: EmailProviderMode =
+    rawMode === 'smtp' || rawMode === 'resend' ? rawMode : 'auto';
+
+  const resendApiKey = String(data?.resendApiKey || '').trim();
+  const resendApiKeyLast4 =
+    String(data?.resendApiKeyLast4 || '').trim() ||
+    (resendApiKey.length >= 4 ? resendApiKey.slice(-4) : '');
+  const databaseFromEmail = String(data?.resendFromEmail || '').trim();
+
+  const smtpHost = String(data?.smtpHost || '').trim();
+  const parsedPort = Number(data?.smtpPort);
+  const smtpPort =
+    Number.isFinite(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+      ? Math.round(parsedPort)
+      : 465;
+  const smtpSecure = typeof data?.smtpSecure === 'boolean' ? data.smtpSecure : smtpPort === 465;
+  const smtpUser = String(data?.smtpUser || '').trim();
+  const smtpPass = String(data?.smtpPass || '').trim();
+  const smtpPassLast4 =
+    String(data?.smtpPassLast4 || '').trim() || (smtpPass.length >= 4 ? smtpPass.slice(-4) : '');
+  const smtpFromName = String(data?.smtpFromName || 'Alphatrdx.com').trim() || 'Alphatrdx.com';
+  const smtpFromEmail = String(data?.smtpFromEmail || '').trim();
+
+  const hasDatabaseApiKey = Boolean(resendApiKey);
+  const hasDatabaseSmtpPass = Boolean(smtpPass);
+  const smtpConfigured = Boolean(smtpHost && smtpUser && smtpPass);
+  const apiKeyConfigured = hasDatabaseApiKey;
+
+  let activeProvider: 'smtp' | 'resend' | 'none' = 'none';
+  if (providerMode === 'smtp') {
+    activeProvider = smtpConfigured ? 'smtp' : apiKeyConfigured ? 'resend' : 'none';
+  } else if (providerMode === 'resend') {
+    activeProvider = apiKeyConfigured ? 'resend' : smtpConfigured ? 'smtp' : 'none';
+  } else {
+    activeProvider = apiKeyConfigured ? 'resend' : smtpConfigured ? 'smtp' : 'none';
+  }
+
+  return {
+    ok: true,
+    providerMode,
+    activeProvider,
+    apiKeyConfigured,
+    apiKeyMasked: apiKeyConfigured ? maskSecretValue(resendApiKey, resendApiKeyLast4) : 'Not Configured',
+    apiKeyLast4: resendApiKeyLast4,
+    hasDatabaseApiKey,
+    hasEnvApiKey: false,
+    activeApiKeySource: hasDatabaseApiKey ? 'database' : 'none',
+    fromEmail: databaseFromEmail || DEFAULT_FROM_EMAIL,
+    databaseFromEmail,
+    envFromEmail: '',
+    activeFromEmailSource: databaseFromEmail ? 'database' : 'default',
+    smtpConfigured,
+    smtpHost,
+    smtpPort,
+    smtpSecure,
+    smtpUser,
+    smtpFromName,
+    smtpFromEmail,
+    smtpPassConfigured: hasDatabaseSmtpPass,
+    smtpPassMasked: hasDatabaseSmtpPass ? maskSecretValue(smtpPass, smtpPassLast4) : 'Not Configured',
+    smtpPassLast4,
+    hasDatabaseSmtpPass,
+    hasEnvSmtp: false,
+    activeSmtpSource: smtpConfigured ? 'database' : 'none',
+    automation: {
+      welcomeEmailEnabled: data?.welcomeEmailEnabled !== false,
+      depositConfirmedEmailEnabled: data?.depositConfirmedEmailEnabled !== false,
+      withdrawalStatusEmailEnabled: data?.withdrawalStatusEmailEnabled !== false,
+      kycStatusEmailEnabled: data?.kycStatusEmailEnabled !== false,
+      loginAlertEmailEnabled: data?.loginAlertEmailEnabled !== false,
+    },
+    updatedByEmail: String(data?.updatedByEmail || ''),
+    updatedAtIso: String(data?.updatedAtIso || ''),
+    message,
+  };
+}
+
+function buildMaskedTelegramStatusFromDoc(
+  data: Record<string, unknown> | undefined,
+  message?: string
+): AdminTelegramConfigStatus {
+  const botToken = String(data?.botToken || '').trim();
+  const botTokenLast4 =
+    String(data?.botTokenLast4 || '').trim() || (botToken.length >= 4 ? botToken.slice(-4) : '');
+  const hasDatabaseBotToken = Boolean(botToken);
+  const adminChatId = String(data?.adminChatId || '').trim();
+  const parsedThreshold = Number(data?.largeDepositThresholdUsd);
+
+  return {
+    ok: true,
+    enabled: data?.enabled === true,
+    botTokenConfigured: hasDatabaseBotToken,
+    botTokenMasked: hasDatabaseBotToken ? maskSecretValue(botToken, botTokenLast4) : 'Not Configured',
+    botTokenLast4,
+    hasDatabaseBotToken,
+    hasEnvBotToken: false,
+    activeTokenSource: hasDatabaseBotToken ? 'database' : 'none',
+    adminChatId,
+    envAdminChatId: '',
+    alertOnDeposits: data?.alertOnDeposits !== false,
+    largeDepositThresholdUsd:
+      Number.isFinite(parsedThreshold) && parsedThreshold >= 0 ? parsedThreshold : 100,
+    alertOnKyc: data?.alertOnKyc !== false,
+    alertOnWithdrawals: data?.alertOnWithdrawals !== false,
+    updatedByEmail: String(data?.updatedByEmail || ''),
+    updatedAtIso: String(data?.updatedAtIso || ''),
+    message,
+  };
+}
 
 export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPanelProps> = ({
   authUserEmail,
@@ -172,47 +334,32 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
     setTgAlertWithdrawals(st.alertOnWithdrawals);
   };
 
-  const fetchAllConfigs = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setLoadError(null);
-      try {
-        const token = await getIdToken();
-        const [emailRes, tgRes] = await Promise.all([
-          fetch('/api/admin/email-config', {
-            method: 'GET',
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch('/api/admin/telegram-config', {
-            method: 'GET',
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-        ]);
+  const fetchAllConfigs = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setLoadError(null);
+    try {
+      const [emailSnap, tgSnap] = await Promise.all([
+        getDoc(doc(db, 'adminSecrets', 'emailConfig')),
+        getDoc(doc(db, 'adminSecrets', 'telegramConfig')),
+      ]);
 
-        const emailData = (await emailRes.json().catch(() => ({}))) as Partial<AdminEmailConfigStatus> & {
-          error?: string;
-        };
-        if (!emailRes.ok) {
-          throw new Error(emailData.error || `Failed to load email settings (HTTP ${emailRes.status}).`);
-        }
-        applyEmailConfigState(emailData as AdminEmailConfigStatus);
+      const emailRaw = emailSnap.exists()
+        ? (emailSnap.data() as Record<string, unknown>)
+        : undefined;
+      applyEmailConfigState(buildMaskedEmailStatusFromDoc(emailRaw));
 
-        const tgData = (await tgRes.json().catch(() => ({}))) as Partial<AdminTelegramConfigStatus> & {
-          error?: string;
-        };
-        if (tgRes.ok && tgData.ok) {
-          applyTelegramConfigState(tgData as AdminTelegramConfigStatus);
-        }
-      } catch (err) {
-        setLoadError(
-          err instanceof Error ? err.message : 'Unable to load Email & Telegram configuration.'
-        );
-      } finally {
-        if (!silent) setLoading(false);
-      }
-    },
-    [getIdToken]
-  );
+      const tgRaw = tgSnap.exists() ? (tgSnap.data() as Record<string, unknown>) : undefined;
+      applyTelegramConfigState(buildMaskedTelegramStatusFromDoc(tgRaw));
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load Email & Telegram configuration from Firestore.'
+      );
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     void fetchAllConfigs(false);
@@ -260,47 +407,159 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
     setSaveFeedback(null);
     setSaving(true);
     try {
-      const token = await getIdToken();
-      const payload: Record<string, unknown> = {
-        providerMode,
-        resendFromEmail: fromEmailInput.trim(),
-        smtpHost: smtpHost.trim(),
-        smtpPort: Number(smtpPort) || 465,
-        smtpSecure,
-        smtpUser: smtpUser.trim(),
-        smtpFromName: smtpFromName.trim() || 'Alphatrdx.com',
-        smtpFromEmail: smtpFromEmail.trim(),
-        automation,
-        ...overrides,
-      };
-      if (newApiKey.trim()) payload.resendApiKey = newApiKey.trim();
-      if (newSmtpPass.trim()) payload.smtpPass = newSmtpPass.trim();
-
-      const res = await fetch('/api/admin/email-config', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json().catch(() => ({}))) as Partial<AdminEmailConfigStatus> & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || `Failed to save email settings (HTTP ${res.status}).`);
+      const currentUser = auth.currentUser;
+      if (!currentUser?.uid) {
+        throw new Error('Super Admin Firebase session not active. Please sign in again.');
       }
 
-      applyEmailConfigState(data as AdminEmailConfigStatus);
+      const incomingKey = newApiKey.trim();
+      const incomingFrom = fromEmailInput.trim();
+      const incomingSmtpHost = smtpHost.trim();
+      const incomingSmtpUser = smtpUser.trim();
+      const incomingSmtpPass = newSmtpPass.trim();
+      const incomingSmtpFromName = smtpFromName.trim().slice(0, 120) || 'Alphatrdx.com';
+      const incomingSmtpFromEmail = smtpFromEmail.trim();
+      const parsedPort = Number(smtpPort);
+
+      if (incomingKey && !/^[\x21-\x7E]{8,200}$/.test(incomingKey)) {
+        throw new Error(
+          'Invalid RESEND_API_KEY format. Enter 8–200 printable characters with no spaces.'
+        );
+      }
+
+      if (incomingFrom && !isValidFromEmail(incomingFrom)) {
+        throw new Error(
+          'Invalid RESEND_FROM_EMAIL format. Use sender@yourdomain.com or "ALPHATRDX <sender@yourdomain.com>".'
+        );
+      }
+
+      if (incomingSmtpHost && !isSafePublicSmtpHost(incomingSmtpHost)) {
+        throw new Error(
+          'Invalid SMTP Host. Enter a valid public mail server hostname (e.g. smtp.gmail.com, smtp.zoho.com, smtp.hostinger.com).'
+        );
+      }
+
+      if (incomingSmtpUser && !isValidEmailAddress(incomingSmtpUser)) {
+        throw new Error('Invalid Company Email (SMTP Username). Enter a valid email address.');
+      }
+
+      if (incomingSmtpFromEmail && !isValidFromEmail(incomingSmtpFromEmail)) {
+        throw new Error(
+          'Invalid SMTP From Email format. Use support@yourdomain.com or "ALPHATRDX <support@yourdomain.com>".'
+        );
+      }
+
+      if (incomingSmtpPass && (incomingSmtpPass.length < 4 || incomingSmtpPass.length > 220)) {
+        throw new Error('SMTP Pass Key / App Password must be between 4 and 220 characters.');
+      }
+
+      const configRef = doc(db, 'adminSecrets', 'emailConfig');
+      const existingSnap = await getDoc(configRef);
+      const existingDoc = existingSnap.exists()
+        ? (existingSnap.data() as Record<string, unknown>)
+        : {};
+
+      const prevResendKey = String(existingDoc.resendApiKey || '').trim();
+      const prevSmtpPass = String(existingDoc.smtpPass || '').trim();
+
+      const nextResendKey = overrides?.clearDatabaseApiKey ? '' : incomingKey || prevResendKey;
+      const nextResendLast4 = nextResendKey.length >= 4 ? nextResendKey.slice(-4) : '';
+      const nextResendFrom = overrides?.clearDatabaseFromEmail ? '' : incomingFrom;
+
+      const nextSmtpPort =
+        Number.isFinite(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+          ? Math.round(parsedPort)
+          : 465;
+      const nextSmtpPass = overrides?.clearDatabaseSmtpPass ? '' : incomingSmtpPass || prevSmtpPass;
+      const nextSmtpPassLast4 = nextSmtpPass.length >= 4 ? nextSmtpPass.slice(-4) : '';
+
+      const nowIso = new Date().toISOString();
+      const actorEmail = (currentUser.email || authUserEmail || 'alphatrdx@gmail.com').trim();
+
+      const nextRecord = {
+        providerMode,
+        resendApiKey: nextResendKey,
+        resendApiKeyLast4: nextResendLast4,
+        resendFromEmail: nextResendFrom,
+        smtpHost: incomingSmtpHost,
+        smtpPort: nextSmtpPort,
+        smtpSecure,
+        smtpUser: incomingSmtpUser,
+        smtpPass: nextSmtpPass,
+        smtpPassLast4: nextSmtpPassLast4,
+        smtpFromName: incomingSmtpFromName,
+        smtpFromEmail: incomingSmtpFromEmail,
+        welcomeEmailEnabled: Boolean(automation.welcomeEmailEnabled),
+        depositConfirmedEmailEnabled: Boolean(automation.depositConfirmedEmailEnabled),
+        withdrawalStatusEmailEnabled: Boolean(automation.withdrawalStatusEmailEnabled),
+        kycStatusEmailEnabled: Boolean(automation.kycStatusEmailEnabled),
+        loginAlertEmailEnabled: Boolean(automation.loginAlertEmailEnabled),
+        updatedByUid: currentUser.uid,
+        updatedByEmail: actorEmail,
+        updatedAtIso: nowIso,
+        updatedAt: serverTimestamp(),
+      };
+
+      await setDoc(configRef, nextRecord);
+
+      // Write sanitized audit logs (non-fatal; raw keys & passwords are NEVER logged)
+      const summaryParts = [
+        `Mode: ${providerMode.toUpperCase()}`,
+        incomingSmtpPass
+          ? `SMTP Pass Key updated (${maskSecretValue(nextSmtpPass, nextSmtpPassLast4)})`
+          : overrides?.clearDatabaseSmtpPass
+          ? 'SMTP Pass Key cleared'
+          : incomingSmtpUser
+          ? `SMTP User: ${incomingSmtpUser}`
+          : 'SMTP not set',
+        incomingKey
+          ? `Resend Key updated (${maskSecretValue(nextResendKey, nextResendLast4)})`
+          : overrides?.clearDatabaseApiKey
+          ? 'Resend Key cleared'
+          : nextResendKey
+          ? `Resend Key active (${maskSecretValue(nextResendKey, nextResendLast4)})`
+          : 'Resend Key unset',
+      ];
+      const auditDetails = `Email & SMTP settings saved to Firestore. ${summaryParts.join(' | ')}.`.slice(
+        0,
+        490
+      );
+
+      await Promise.allSettled([
+        setDoc(doc(db, 'auditLogs', makeClientDocId('aud')), {
+          actorUid: currentUser.uid,
+          actorEmail,
+          actorRole: 'admin',
+          eventType: 'EMAIL_API_CONFIG_UPDATED',
+          targetUid: currentUser.uid,
+          network: 'EMAIL_ENGINE',
+          txHash: '',
+          amountUsd: 0,
+          details: auditDetails,
+          createdAt: serverTimestamp(),
+        }),
+        setDoc(doc(db, 'adminLogs', makeClientDocId('alog')), {
+          adminUid: currentUser.uid,
+          adminEmail: actorEmail,
+          action: 'EMAIL_API_CONFIG_UPDATED',
+          targetUid: 'emailConfig',
+          targetLabel: 'Email, Company SMTP & Alerts',
+          details: auditDetails,
+          amountUsd: 0,
+          createdAt: serverTimestamp(),
+        }),
+      ]);
+
+      const okMsg =
+        'Company Mail, Resend API & automation settings saved directly to Firebase Firestore.';
+      applyEmailConfigState(buildMaskedEmailStatusFromDoc(nextRecord, okMsg));
+
       // Immediately clear unsaved secrets from browser state
       setNewApiKey('');
       setShowNewKey(false);
       setNewSmtpPass('');
       setShowNewSmtpPass(false);
 
-      const okMsg =
-        data.message ||
-        'Company Email (SMTP), Resend API & automation settings saved live without redeploying.';
       setSaveFeedback({ type: 'ok', text: okMsg });
       onNotify('ok', okMsg);
     } catch (err) {
@@ -317,14 +576,19 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
     setSendingTest(true);
     try {
       const token = await getIdToken();
-      const res = await fetch('/api/admin/email-config/test', {
+      const targetEmail = (testRecipient.trim() || authUserEmail || '').trim();
+      if (!isValidEmailAddress(targetEmail)) {
+        throw new Error('Enter a valid recipient email address before sending a test email.');
+      }
+
+      const res = await fetch('/api/send-email', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          toEmail: testRecipient.trim() || authUserEmail,
+          toEmail: targetEmail,
           forceProvider: testProvider === 'auto' ? undefined : testProvider,
         }),
       });
@@ -337,12 +601,16 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        const errMsg = data.error || `Test email failed (HTTP ${res.status}).`;
+        const errMsg =
+          data.error ||
+          (res.status === 404 || res.status === 405
+            ? 'Email function (/api/send-email) is not deployed yet. Redeploy Cloudflare Pages with /functions/api/send-email.js.'
+            : `Test email failed (HTTP ${res.status}).`);
         setTestResult({ ok: false, message: errMsg, providerUsed: data.providerUsed });
         onNotify('err', errMsg);
         return;
       }
-      const okMsg = data.message || 'Test email delivered!';
+      const okMsg = data.message || 'Live test email delivered!';
       setTestResult({
         ok: true,
         message: okMsg,
@@ -391,6 +659,46 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
           recipients: broadcastRecipients,
         }),
       });
+
+      // Cloudflare Pages static deployment fallback: dispatch via /api/send-email edge function
+      if (res.status === 404 || res.status === 405) {
+        const batch = broadcastRecipients.slice(0, 50);
+        let sentCount = 0;
+        let failedCount = 0;
+        for (const recipient of batch) {
+          const personalized = broadcastBody
+            .trim()
+            .replace(/\{\{\s*name\s*\}\}/gi, recipient.name || 'Valued Client');
+          const singleRes = await fetch('/api/send-email', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              toEmail: recipient.email,
+              subject: broadcastSubject.trim(),
+              text: personalized,
+            }),
+          });
+          const singleData = (await singleRes.json().catch(() => ({}))) as { ok?: boolean };
+          if (singleRes.ok && singleData.ok) {
+            sentCount += 1;
+          } else {
+            failedCount += 1;
+          }
+        }
+        const ok = sentCount > 0;
+        const msg = ok
+          ? `Broadcast dispatched via /api/send-email: ${sentCount} delivered${
+              failedCount > 0 ? `, ${failedCount} failed` : ''
+            }.`
+          : 'Broadcast could not be delivered. Verify your saved RESEND_API_KEY first.';
+        setBroadcastResult({ ok, message: msg, sentCount, failedCount });
+        onNotify(ok ? 'ok' : 'err', msg);
+        return;
+      }
+
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         message?: string;
@@ -422,36 +730,97 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
     setTgFeedback(null);
     setSavingTg(true);
     try {
-      const token = await getIdToken();
-      const payload: Record<string, unknown> = {
-        enabled: tgEnabled,
-        adminChatId: tgChatId.trim(),
-        alertOnDeposits: tgAlertDeposits,
-        largeDepositThresholdUsd: Math.max(0, Number(tgDepositThreshold) || 0),
-        alertOnKyc: tgAlertKyc,
-        alertOnWithdrawals: tgAlertWithdrawals,
-        clearDatabaseBotToken: clearToken,
-      };
-      if (newTgToken.trim()) payload.botToken = newTgToken.trim();
-
-      const res = await fetch('/api/admin/telegram-config', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json().catch(() => ({}))) as Partial<AdminTelegramConfigStatus> & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || 'Unable to save Telegram Bot configuration.');
+      const currentUser = auth.currentUser;
+      if (!currentUser?.uid) {
+        throw new Error('Super Admin Firebase session not active. Please sign in again.');
       }
-      applyTelegramConfigState(data as AdminTelegramConfigStatus);
+
+      const incomingToken = newTgToken.trim();
+      const incomingChatId = tgChatId.trim();
+
+      if (incomingToken && !/^[0-9]{5,15}:[A-Za-z0-9_-]{20,100}$/.test(incomingToken)) {
+        throw new Error(
+          'Invalid Telegram Bot Token format. Expected format like 123456789:ABCdefGHIjklMNO... from @BotFather.'
+        );
+      }
+
+      if (incomingChatId && !/^-?[0-9]{4,24}$/.test(incomingChatId)) {
+        throw new Error(
+          'Invalid Telegram Chat ID. Enter a numeric Chat/Channel ID (e.g. 123456789 or -1001234567890).'
+        );
+      }
+
+      const tgRef = doc(db, 'adminSecrets', 'telegramConfig');
+      const existingSnap = await getDoc(tgRef);
+      const existingDoc = existingSnap.exists()
+        ? (existingSnap.data() as Record<string, unknown>)
+        : {};
+
+      const prevToken = String(existingDoc.botToken || '').trim();
+      const nextToken = clearToken ? '' : incomingToken || prevToken;
+      const nextLast4 = nextToken.length >= 4 ? nextToken.slice(-4) : '';
+      const parsedThreshold = Number(tgDepositThreshold);
+      const nextThreshold =
+        Number.isFinite(parsedThreshold) && parsedThreshold >= 0
+          ? Math.min(10_000_000, parsedThreshold)
+          : 100;
+
+      const nowIso = new Date().toISOString();
+      const actorEmail = (currentUser.email || authUserEmail || 'alphatrdx@gmail.com').trim();
+
+      const nextRecord = {
+        enabled: Boolean(tgEnabled),
+        botToken: nextToken,
+        botTokenLast4: nextLast4,
+        adminChatId: incomingChatId,
+        alertOnDeposits: Boolean(tgAlertDeposits),
+        largeDepositThresholdUsd: nextThreshold,
+        alertOnKyc: Boolean(tgAlertKyc),
+        alertOnWithdrawals: Boolean(tgAlertWithdrawals),
+        updatedByUid: currentUser.uid,
+        updatedByEmail: actorEmail,
+        updatedAtIso: nowIso,
+        updatedAt: serverTimestamp(),
+      };
+
+      await setDoc(tgRef, nextRecord);
+
+      const maskedChatAudit = incomingChatId ? maskShortValue(incomingChatId) : 'Unset';
+      const auditDetails = `Telegram Admin Bot updated in Firestore. Enabled: ${
+        nextRecord.enabled ? 'ON' : 'OFF'
+      }, Chat ID: ${maskedChatAudit}, Token: ${
+        nextToken ? maskSecretValue(nextToken, nextLast4) : 'Cleared'
+      }, Deposit Threshold: $${nextThreshold}.`.slice(0, 490);
+
+      await Promise.allSettled([
+        setDoc(doc(db, 'auditLogs', makeClientDocId('aud')), {
+          actorUid: currentUser.uid,
+          actorEmail,
+          actorRole: 'admin',
+          eventType: 'TELEGRAM_CONFIG_UPDATED',
+          targetUid: currentUser.uid,
+          network: 'TELEGRAM_BOT',
+          txHash: '',
+          amountUsd: 0,
+          details: auditDetails,
+          createdAt: serverTimestamp(),
+        }),
+        setDoc(doc(db, 'adminLogs', makeClientDocId('alog')), {
+          adminUid: currentUser.uid,
+          adminEmail: actorEmail,
+          action: 'TELEGRAM_CONFIG_UPDATED',
+          targetUid: 'telegramConfig',
+          targetLabel: 'Telegram Admin Bot Alerts',
+          details: auditDetails,
+          amountUsd: 0,
+          createdAt: serverTimestamp(),
+        }),
+      ]);
+
+      const okMsg = 'Telegram Admin Bot settings saved directly to Firebase Firestore.';
+      applyTelegramConfigState(buildMaskedTelegramStatusFromDoc(nextRecord, okMsg));
       setNewTgToken('');
       setShowNewTgToken(false);
-      const okMsg = data.message || 'Telegram Admin Bot settings saved.';
       setTgFeedback({ type: 'ok', text: okMsg });
       onNotify('ok', okMsg);
     } catch (err) {
@@ -481,7 +850,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Telegram test alert failed.');
+        throw new Error(data.error || `Telegram test alert failed (HTTP ${res.status}).`);
       }
       const okMsg = data.message || 'Telegram test alert sent!';
       setTgFeedback({ type: 'ok', text: okMsg });

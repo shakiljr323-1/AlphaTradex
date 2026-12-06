@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { LanguageSwitcher, useLanguage } from '../context/LanguageContext';
+import { ThemeSwitcher } from '../context/ThemeContext';
 import { resolveExchangerNavBadge } from '../constants/exchangerAssets';
 import { AdminModuleControls, ExchangerConfig, NavSection } from '../types/platform';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
@@ -45,6 +46,7 @@ interface NavbarProps {
   exchangerConfig?: ExchangerConfig;
   onOpenDashboard?: () => void;
   onOpenMentorDashboard?: () => void;
+  hasTopBanner?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -64,6 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   exchangerConfig,
   onOpenDashboard,
   onOpenMentorDashboard,
+  hasTopBanner = false,
 }) => {
   const [slideBarOpen, setSlideBarOpen] = useState(false);
   const { t } = useLanguage();
@@ -201,7 +204,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#080D19]/92 backdrop-blur-xl border-b border-slate-800/80 text-white">
+      <header
+        className={`sticky ${
+          hasTopBanner ? 'top-11' : 'top-0'
+        } z-40 bg-[#080D19]/92 backdrop-blur-xl border-b border-slate-800/80 text-white`}
+      >
         <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 h-16 flex items-center justify-between gap-3">
           {/* Left: Slide Bar Trigger + Brand (never shrinks or overlaps) */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
@@ -283,8 +290,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </nav>
 
-          {/* Right: Language Switcher, Status (2xl+), & Auth Actions */}
+          {/* Right: Theme Switcher, Language Switcher, Status (2xl+), & Auth Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <ThemeSwitcher variant="compact" />
             <LanguageSwitcher variant="dark" compact />
 
             <span
@@ -482,8 +490,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Install Mobile App + Compliance Link */}
-          <div className="pt-2 border-t border-slate-800/80 space-y-2">
+          {/* Theme Switcher, Install Mobile App + Compliance Link */}
+          <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
+            <ThemeSwitcher variant="drawer" />
             <PWAInstallButton variant="drawer" companyName={companyName} />
             <button
               type="button"

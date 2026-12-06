@@ -195,6 +195,13 @@ export interface AdminModuleControls {
   requireSignupForTradingModules: boolean;
 }
 
+export interface LaunchCountdownConfig {
+  enabled: boolean;
+  headline: string;
+  targetTimestampIso: string;
+  simulateMidnightUnlock: boolean;
+}
+
 export interface SupportLinksConfig {
   telegramUrl: string;
   whatsappUrl: string;
@@ -245,6 +252,7 @@ export interface PlatformConfig {
   signupsPaused?: boolean;
   p2pPaused?: boolean;
   moduleControls?: AdminModuleControls;
+  launchCountdownConfig?: LaunchCountdownConfig;
   supportLinks?: SupportLinksConfig;
   packages: InvestmentPackage[];
   mlmRates: MlmRates;

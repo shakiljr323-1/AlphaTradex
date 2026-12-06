@@ -1,4 +1,4 @@
-import type { Express, Request } from 'express';
+import type { Express, Request, RequestHandler } from 'express';
 import nodemailer from 'nodemailer';
 import type {
   AdminEmailConfigStatus,
@@ -1262,7 +1262,8 @@ export function registerNotificationHubRoutes(
   });
 
   // 3. Super Admin: Send Live Test Email (via Company SMTP or Resend)
-  app.post('/api/admin/email-config/test', async (req, res) => {
+  // Mounted at both /api/send-email (Cloudflare Pages Function parity) and /api/admin/email-config/test
+  const handleSendAdminEmail: RequestHandler = async (req, res) => {
     try {
       const caller = await deps.verifyFirebaseBearerToken(req);
       await deps.verifySuperAdminCaller(caller);
@@ -1273,6 +1274,8 @@ export function registerNotificationHubRoutes(
       const body = (req.body || {}) as {
         toEmail?: string;
         forceProvider?: 'smtp' | 'resend';
+        subject?: string;
+        text?: string;
       };
       const targetEmail =
         typeof body.toEmail === 'string' && body.toEmail.trim()
@@ -1281,6 +1284,7 @@ export function registerNotificationHubRoutes(
 
       if (!isValidEmailAddress(targetEmail)) {
         res.status(400).json({
+          ok: false,
           error: 'Invalid recipient email address for test email.',
           code: 'INVALID_RECIPIENT_EMAIL',
         });
@@ -1288,25 +1292,35 @@ export function registerNotificationHubRoutes(
       }
 
       const sentAtIso = new Date().toISOString();
+      const customSubject =
+        typeof body.subject === 'string' && body.subject.trim()
+          ? body.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
+          : '';
+      const customText =
+        typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 5000) : '';
+
       const sendResult = await sendPlatformEmail({
         toEmail: targetEmail,
         forceProvider:
           body.forceProvider === 'smtp' || body.forceProvider === 'resend'
             ? body.forceProvider
             : undefined,
-        subject: 'AlphaTradex Super Admin — Email Delivery Test Confirmation',
-        text: [
-          'AlphaTradex Email Automation & Security Verification',
-          '',
-          `Status: Delivery pipeline verified successfully.`,
-          `Triggered By: ${caller.email}`,
-          `Timestamp (UTC): ${sentAtIso}`,
-        ].join('\n'),
+        subject: customSubject || 'ALPHATRDX Super Admin — Live Email Delivery Confirmation',
+        text:
+          customText ||
+          [
+            'ALPHATRDX Email Automation & Security Verification',
+            '',
+            'Status: Delivery pipeline verified successfully.',
+            `Triggered By: ${caller.email}`,
+            `Timestamp (UTC): ${sentAtIso}`,
+          ].join('\n'),
         html: buildBrandedEmailHtml({
-          eyebrow: 'AlphaTradex Email & Security Engine',
-          heading: 'Live Email Delivery Confirmed',
-          intro:
-            'Your saved Company Email (SMTP) / Resend configuration is active and ready for withdrawal 2FA OTPs, deposit receipts, KYC alerts, and broadcast campaigns.',
+          eyebrow: 'ALPHATRDX Email & Security Engine',
+          heading: customSubject || 'Live Email Delivery Confirmed',
+          intro: customText
+            ? customText
+            : 'Your saved Company Email (SMTP) / Resend configuration is active and ready for withdrawal 2FA OTPs, deposit receipts, KYC alerts, and broadcast campaigns.',
           rows: [
             { label: 'Triggered By', value: caller.email },
             { label: 'Recipient', value: targetEmail },
@@ -1317,6 +1331,7 @@ export function registerNotificationHubRoutes(
 
       if (!sendResult.ok) {
         res.status(sendResult.statusCode || 502).json({
+          ok: false,
           error: sendResult.errorMessage || 'Test email delivery failed.',
           code: 'EMAIL_TEST_FAILED',
           providerUsed: sendResult.providerUsed,
@@ -1365,11 +1380,15 @@ export function registerNotificationHubRoutes(
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       res.status(e.statusCode || 500).json({
+        ok: false,
         error: e.message || 'Unable to send test email.',
         code: e.code || 'EMAIL_TEST_ERROR',
       });
     }
-  });
+  };
+
+  app.post('/api/admin/email-config/test', handleSendAdminEmail);
+  app.post('/api/send-email', handleSendAdminEmail);
 
   // 4. Super Admin: Bulk Email / Broadcast Campaign
   app.post('/api/admin/email/broadcast', async (req, res) => {

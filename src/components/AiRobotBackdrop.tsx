@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useTheme } from '../context/ThemeContext';
 
 interface Candle {
   open: number;
@@ -39,9 +40,11 @@ function traceRoundRect(
  * and a geometric cybernetic AI Trading Robot HUD actively routing trades.
  */
 export const AiRobotBackdrop: React.FC = () => {
+  const { isGoldGlassy } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    if (isGoldGlassy) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -493,7 +496,16 @@ export const AiRobotBackdrop: React.FC = () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
     };
-  }, []);
+  }, [isGoldGlassy]);
+
+  if (isGoldGlassy) {
+    return (
+      <div
+        className="fixed inset-0 pointer-events-none z-0 overflow-hidden gold-glassy-backdrop"
+        aria-hidden="true"
+      />
+    );
+  }
 
   return (
     <div

@@ -185,6 +185,13 @@ export const DEFAULT_GLOBAL_KYC_SETTINGS: GlobalKycSettings = {
   disabledCountryCodes: [],
 };
 
+export const DEFAULT_LAUNCH_COUNTDOWN_CONFIG = {
+  enabled: true,
+  headline: 'UPCOMING: ALPHATRDX Official Launch — Dec 31, 12:00 AM (Midnight)',
+  targetTimestampIso: '2026-12-31T23:59:59Z',
+  simulateMidnightUnlock: false,
+};
+
 export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   companyName: 'Alphatrdx.com',
   companyTagline: 'ALPHATRDX | All-in-one Live Platform for Hybrid Assets • Trading & Digital Xchange',
@@ -215,6 +222,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
     p2pEnabled: true,
     requireSignupForTradingModules: true,
   },
+  launchCountdownConfig: DEFAULT_LAUNCH_COUNTDOWN_CONFIG,
   supportLinks: {
     telegramUrl: '',
     whatsappUrl: '',
