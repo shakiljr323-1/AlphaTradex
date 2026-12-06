@@ -678,7 +678,9 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
             className="px-3.5 py-2 rounded-lg border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
             <ArrowUpRight className="w-3.5 h-3.5" />
-            <span>Capital Unlock Requests</span>
+            <span>
+              Capital Withdraw Request ({platformConfig.capitalWithdrawalFeePercent ?? 20}% Fee)
+            </span>
           </button>
         </div>
       </div>

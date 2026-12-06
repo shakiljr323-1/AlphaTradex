@@ -111,16 +111,20 @@ export const TransactionHistoryView: React.FC<TransactionHistoryViewProps> = ({
         category: 'withdrawal',
         categoryLabel: 'Withdrawal',
         title: isCapital
-          ? `Capital Withdrawal (Pkg #${w.packageNumber})`
-          : 'Instant Profit Withdrawal',
+          ? w.source === 'booster_capital'
+            ? `Booster Capital Withdraw (Pkg #${w.packageNumber})`
+            : `Capital Withdraw Request (Pkg #${w.packageNumber})`
+          : 'Profit Withdrawal',
         channelOrRoute: `${w.network.replace(/_/g, ' ')} Payout`,
         reference: w.destinationAddress,
         note:
           w.adminNote ||
           (w.source === 'mlm_commission'
             ? 'Referral Commission Payout'
+            : w.source === 'booster_capital'
+            ? `Booster Capital Request${typeof w.netPayoutUsd === 'number' ? ` · Net $${w.netPayoutUsd.toFixed(2)} (Fee $${Number(w.feeUsd || 0).toFixed(2)})` : ''}`
             : w.source === 'elite_capital'
-            ? 'Elite Principal Capital Release'
+            ? `Package Capital Request${typeof w.netPayoutUsd === 'number' ? ` · Net $${w.netPayoutUsd.toFixed(2)} (Fee $${Number(w.feeUsd || 0).toFixed(2)})` : ''}`
             : 'Income Wallet Profit Payout'),
         amountUsd: w.amountUsd,
         signedDirection: 'debit',

@@ -825,18 +825,32 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                     <button
                       type="button"
                       disabled={
+                        node.status === 'capital_requested' ||
+                        node.status === 'capital_withdrawn' ||
                         claimingId === node.id ||
                         claimLockedByDays ||
                         metrics.claimableNowProfit < 0.01
                       }
                       onClick={() => handleClaimNode(node)}
                       className={`w-full py-2 rounded-xl border text-xs font-bold transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5 ${
-                        claimLockedByDays
+                        node.status === 'capital_requested' || node.status === 'capital_withdrawn'
+                          ? 'bg-slate-800/80 border-slate-700 text-slate-300'
+                          : claimLockedByDays
                           ? 'bg-amber-500/10 border-amber-500/35 text-amber-300'
                           : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
                       }`}
                     >
-                      {node.status === 'completed' ? (
+                      {node.status === 'capital_withdrawn' ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5 text-sky-400" />
+                          <span>Capital Withdrawn</span>
+                        </>
+                      ) : node.status === 'capital_requested' ? (
+                        <>
+                          <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
+                          <span>Capital Withdraw Request Pending</span>
+                        </>
+                      ) : node.status === 'completed' ? (
                         <>
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>Cycle Completed</span>
@@ -861,6 +875,18 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                         </>
                       )}
                     </button>
+
+                    {node.status !== 'capital_requested' &&
+                      node.status !== 'capital_withdrawn' &&
+                      onViewActivePackages && (
+                        <button
+                          type="button"
+                          onClick={onViewActivePackages}
+                          className="w-full py-1.5 rounded-lg border border-orange-500/35 bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 text-[11px] font-semibold transition-colors"
+                        >
+                          Capital Withdraw Request ({platformConfig.capitalWithdrawalFeePercent ?? 20}% Fee)
+                        </button>
+                      )}
                   </div>
                 );
               })}

@@ -220,7 +220,8 @@ export function computeInvestmentMetrics(
 
   const lockDays = investment.capitalLockDays || totalProfitDays;
   const daysRemainingForCapital = Math.max(0, lockDays - calendarDaysElapsed);
-  const isCapitalUnlockEligible = calendarDaysElapsed >= lockDays && !investment.isMentorGifted;
+  // Anytime capital withdrawal is enabled for all user-purchased packages (20% capital withdrawal fee applies).
+  const isCapitalUnlockEligible = !investment.isMentorGifted;
   const unlockDate = new Date(investment.startedAtMs + lockDays * MS_PER_DAY);
 
   return {
@@ -297,6 +298,25 @@ export function evaluateProfitClaimEligibility(params: {
     };
   }
 
+  if (
+    params.investment.status === 'capital_requested' ||
+    params.investment.status === 'capital_withdrawn'
+  ) {
+    return {
+      eligible: false,
+      reason:
+        params.investment.status === 'capital_withdrawn'
+          ? 'Capital has already been withdrawn for this package.'
+          : 'Profit claiming is paused while your Capital Withdraw Request is pending admin review.',
+      claimableAmount: 0,
+      minClaimDays: metrics.minClaimDays,
+      calendarDaysElapsed: metrics.calendarDaysElapsed,
+      daysRemainingForProfitClaim: metrics.daysRemainingForProfitClaim,
+      profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
+      metrics,
+    };
+  }
+
   if (params.investment.isMentorGifted && params.hasPurchasedPackage === false) {
     return {
       eligible: false,
@@ -347,6 +367,33 @@ export function evaluateProfitClaimEligibility(params: {
     daysRemainingForProfitClaim: 0,
     profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
     metrics,
+  };
+}
+
+export const DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT = 20;
+
+export function computeCapitalWithdrawalBreakdown(
+  principalUsd: number,
+  feePercentInput?: number
+): {
+  principalUsd: number;
+  feePercent: number;
+  feeUsd: number;
+  netPayoutUsd: number;
+} {
+  const safePrincipal = Math.max(0, Number(principalUsd) || 0);
+  const rawPct =
+    typeof feePercentInput === 'number' && Number.isFinite(feePercentInput)
+      ? feePercentInput
+      : DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT;
+  const feePercent = Math.max(0, Math.min(50, Number(rawPct.toFixed(2))));
+  const feeUsd = Number(((safePrincipal * feePercent) / 100).toFixed(2));
+  const netPayoutUsd = Number(Math.max(0, safePrincipal - feeUsd).toFixed(2));
+  return {
+    principalUsd: Number(safePrincipal.toFixed(2)),
+    feePercent,
+    feeUsd,
+    netPayoutUsd,
   };
 }
 

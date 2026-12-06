@@ -75,7 +75,9 @@ import {
 import {
   boosterNodeToInvestment,
   compressImageToDataUrl,
+  computeCapitalWithdrawalBreakdown,
   computeInvestmentMetrics,
+  DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT,
   formatTimestamp,
   isWeekendDate,
   resolveMinClaimDays,
@@ -237,6 +239,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     claimInvestmentProfit,
     withdrawInstantProfit,
     requestManualCapitalWithdrawal,
+    requestBoosterCapitalWithdrawal,
     sendP2PTransfer,
     investPumpFunMemeCoin,
     addUserPaymentMethod,
@@ -390,10 +393,19 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     return () => window.clearTimeout(timer);
   }, [authUser, userProfile, profileLoading, provisioningError, retryProfileSync]);
 
-  // Capital withdrawal target modal
+  // Capital withdrawal target modal (supports both AI Trading Packages & ATX Booster Packages)
   const [capitalTargetInv, setCapitalTargetInv] = useState<Investment | null>(null);
+  const [capitalTargetBooster, setCapitalTargetBooster] = useState<{
+    node: BoosterNode;
+    packageNumber: number;
+  } | null>(null);
   const [capitalNet, setCapitalNet] = useState<CryptoNetwork>('USDT_TRC20');
   const [capitalAddress, setCapitalAddress] = useState('');
+  const capitalFeePercent =
+    typeof platformConfig.capitalWithdrawalFeePercent === 'number' &&
+    Number.isFinite(platformConfig.capitalWithdrawalFeePercent)
+      ? Math.max(0, Math.min(50, platformConfig.capitalWithdrawalFeePercent))
+      : DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT;
 
   // Inline KYC form
   const [kycName, setKycName] = useState(userProfile?.fullName || authUser?.displayName || '');
@@ -913,7 +925,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             ]
           : []),
         { id: 'trade-history', label: 'Trade History', Icon: Activity },
-        { id: 'capital-withdraw', label: 'Capital Withdraw', Icon: Lock },
+        { id: 'capital-withdraw', label: 'Capital Withdraw Request', Icon: Unlock },
         { id: 'pools-board', label: 'Launchpad & Mining Board', Icon: LayoutGrid },
         ...(platformConfig.memeLaunchpadConfig?.enabled !== false
           ? [{ id: 'meme-launchpad' as SidebarSection, label: 'Meme Launchpad', Icon: Rocket }]
@@ -1166,7 +1178,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
                         className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                          isLockedMentorVault
+                          inv.status === 'capital_withdrawn'
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                            : inv.status === 'capital_requested'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/35'
+                            : isLockedMentorVault
                             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                             : platformConfig.globalPaused
                             ? 'bg-red-500/20 text-red-300 border border-red-500/30'
@@ -1175,7 +1191,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                         }`}
                       >
-                        {isLockedMentorVault
+                        {inv.status === 'capital_withdrawn'
+                          ? 'Capital Withdrawn'
+                          : inv.status === 'capital_requested'
+                          ? 'Capital Requested'
+                          : isLockedMentorVault
                           ? 'Inactive (Buy Package)'
                           : platformConfig.globalPaused
                           ? 'Trading Paused'
@@ -1185,42 +1205,44 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-                      {isLockedMentorVault ? (
-                        <button
-                          type="button"
-                          onClick={() => selectNav('activate-trading')}
-                          title="Purchase at least one AI Package or ATX Booster Package to activate income."
-                          className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 text-[11px] font-semibold"
-                        >
-                          Buy Package to Earn
-                        </button>
-                      ) : isClaimElapsedLocked ? (
-                        <span
-                          title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${inv.packageName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
-                          className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
-                        >
-                          Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
-                        </span>
-                      ) : displayUnclaimed > 0 ? (
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={async () => {
-                            setBusyAction(true);
-                            try {
-                              const amt = await claimInvestmentProfit(inv);
-                              notify('ok', `Claimed $${amt.toFixed(2)} into your Income Wallet.`);
-                            } catch (err) {
-                              notify('err', (err as Error).message);
-                            } finally {
-                              setBusyAction(false);
-                            }
-                          }}
-                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
-                        >
-                          Claim ${displayUnclaimed.toFixed(2)}
-                        </button>
-                      ) : null}
+                      {inv.status !== 'capital_requested' && inv.status !== 'capital_withdrawn' && (
+                        isLockedMentorVault ? (
+                          <button
+                            type="button"
+                            onClick={() => selectNav('activate-trading')}
+                            title="Purchase at least one AI Package or ATX Booster Package to activate income."
+                            className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 text-[11px] font-semibold"
+                          >
+                            Buy Package to Earn
+                          </button>
+                        ) : isClaimElapsedLocked ? (
+                          <span
+                            title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${inv.packageName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
+                            className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
+                          >
+                            Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
+                          </span>
+                        ) : displayUnclaimed > 0 ? (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={async () => {
+                              setBusyAction(true);
+                              try {
+                                const amt = await claimInvestmentProfit(inv);
+                                notify('ok', `Claimed $${amt.toFixed(2)} into your Income Wallet.`);
+                              } catch (err) {
+                                notify('err', (err as Error).message);
+                              } finally {
+                                setBusyAction(false);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                          >
+                            Claim ${displayUnclaimed.toFixed(2)}
+                          </button>
+                        ) : null
+                      )}
 
                       {inv.isMentorGifted ? (
                         <span className="px-2.5 py-1 rounded border border-slate-700 text-[11px] text-slate-400">
@@ -1233,6 +1255,10 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             if (relatedWd) {
                               setSelectedBreakdown(relatedWd);
                             } else {
+                              const fallbackBreakdown = computeCapitalWithdrawalBreakdown(
+                                inv.capital,
+                                capitalFeePercent
+                              );
                               setSelectedBreakdown({
                                 id: inv.id,
                                 uid: inv.uid,
@@ -1246,6 +1272,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                                 principalCapital: inv.capital,
                                 totalProfitGenerated: m.totalProfitGenerated,
                                 amountUsd: inv.capital,
+                                feeUsd: fallbackBreakdown.feeUsd,
+                                netPayoutUsd: fallbackBreakdown.netPayoutUsd,
                                 network: 'USDT_TRC20',
                                 destinationAddress: 'On file',
                                 status: inv.status === 'capital_withdrawn' ? 'approved' : 'pending',
@@ -1257,18 +1285,18 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         >
                           {inv.status === 'capital_withdrawn' ? 'Capital Settled' : 'Review Pending'}
                         </button>
-                      ) : m.isCapitalUnlockEligible ? (
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => setCapitalTargetInv(inv)}
+                          onClick={() => {
+                            setCapitalTargetBooster(null);
+                            setCapitalTargetInv(inv);
+                          }}
+                          title={`Submit an anytime Capital Withdraw Request (${capitalFeePercent}% fee applies).`}
                           className="px-3 py-1 rounded bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-semibold"
                         >
-                          Request Capital
+                          Capital Withdraw Request ({capitalFeePercent}% Fee)
                         </button>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded border border-slate-700 bg-slate-900/70 text-[11px] text-slate-400 font-mono">
-                          Locked ({m.daysRemainingForCapital}d)
-                        </span>
                       )}
                     </td>
                   </tr>
@@ -1411,7 +1439,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
                         className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                          platformConfig.globalPaused
+                          node.status === 'capital_withdrawn'
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                            : node.status === 'capital_requested'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/35'
+                            : platformConfig.globalPaused
                             ? 'bg-red-500/20 text-red-300 border border-red-500/30'
                             : node.status === 'completed'
                             ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
@@ -1420,7 +1452,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                         }`}
                       >
-                        {platformConfig.globalPaused
+                        {node.status === 'capital_withdrawn'
+                          ? 'Capital Withdrawn'
+                          : node.status === 'capital_requested'
+                          ? 'Capital Requested'
+                          : platformConfig.globalPaused
                           ? 'Paused'
                           : node.status === 'completed'
                           ? 'Cycle Completed'
@@ -1430,39 +1466,94 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-                      {!m.isProfitClaimDateEligible ? (
-                        <span
-                          title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${node.tierName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
-                          className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
-                        >
-                          Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
-                        </span>
-                      ) : m.unclaimedProfit > 0 ? (
+                      {node.status !== 'capital_requested' && node.status !== 'capital_withdrawn' && (
+                        !m.isProfitClaimDateEligible ? (
+                          <span
+                            title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${node.tierName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
+                            className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
+                          >
+                            Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
+                          </span>
+                        ) : m.unclaimedProfit > 0 ? (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={async () => {
+                              setBusyAction(true);
+                              try {
+                                const amt = await claimBoosterProfit(node);
+                                notify(
+                                  'ok',
+                                  `Claimed $${amt.toFixed(2)} from ${node.tierName} into your Income Wallet.`
+                                );
+                              } catch (err) {
+                                notify('err', (err as Error).message);
+                              } finally {
+                                setBusyAction(false);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                          >
+                            Claim ${m.unclaimedProfit.toFixed(2)}
+                          </button>
+                        ) : null
+                      )}
+
+                      {node.status === 'capital_requested' || node.status === 'capital_withdrawn' ? (
                         <button
                           type="button"
-                          disabled={busyAction}
-                          onClick={async () => {
-                            setBusyAction(true);
-                            try {
-                              const amt = await claimBoosterProfit(node);
-                              notify(
-                                'ok',
-                                `Claimed $${amt.toFixed(2)} from ${node.tierName} into your Income Wallet.`
+                          onClick={() => {
+                            const relatedBoosterWd = withdrawals.find(
+                              (w) => w.investmentId === node.id && w.type === 'manual_capital'
+                            );
+                            if (relatedBoosterWd) {
+                              setSelectedBreakdown(relatedBoosterWd);
+                            } else {
+                              const fallbackBreakdown = computeCapitalWithdrawalBreakdown(
+                                node.capital,
+                                capitalFeePercent
                               );
-                            } catch (err) {
-                              notify('err', (err as Error).message);
-                            } finally {
-                              setBusyAction(false);
+                              setSelectedBreakdown({
+                                id: node.id,
+                                uid: node.uid,
+                                userEmail: userProfile.email,
+                                userName: userProfile.fullName,
+                                type: 'manual_capital',
+                                source: 'booster_capital',
+                                investmentId: node.id,
+                                packageNumber: boosterNodes.length - idx,
+                                investmentDate: formatTimestamp(node.createdAt, node.startedAtMs),
+                                principalCapital: node.capital,
+                                totalProfitGenerated: m.totalProfitGenerated,
+                                amountUsd: node.capital,
+                                feeUsd: fallbackBreakdown.feeUsd,
+                                netPayoutUsd: fallbackBreakdown.netPayoutUsd,
+                                network: 'USDT_TRC20',
+                                destinationAddress: 'On file',
+                                status: node.status === 'capital_withdrawn' ? 'approved' : 'pending',
+                                adminNote: '',
+                              });
                             }
                           }}
-                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                          className="px-3 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-900 text-[11px] font-semibold"
                         >
-                          Claim ${m.unclaimedProfit.toFixed(2)}
+                          {node.status === 'capital_withdrawn' ? 'Capital Settled' : 'Review Pending'}
                         </button>
                       ) : (
-                        <span className="px-2.5 py-1 rounded border border-slate-700 bg-slate-900/70 text-[11px] text-slate-400 font-mono">
-                          Claimed: ${(node.claimedProfit || 0).toFixed(2)}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCapitalTargetInv(null);
+                            setCapitalTargetBooster({
+                              node,
+                              packageNumber: boosterNodes.length - idx,
+                            });
+                          }}
+                          title={`Submit an anytime Capital Withdraw Request (${capitalFeePercent}% fee applies).`}
+                          className="px-3 py-1 rounded bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-semibold"
+                        >
+                          Capital Withdraw Request ({capitalFeePercent}% Fee)
+                        </button>
                       )}
                     </td>
                   </tr>
@@ -2796,7 +2887,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                                 : 'bg-emerald-600 text-white'
                             }`}
                           >
-                            {isElite ? `${platformConfig.eliteCapitalLockDays}d Lock` : `${pkg.profitDays}d`}
+                            {pkg.profitDays}d
                           </span>
                         </div>
                         <div className="text-xs text-slate-300">
@@ -2804,9 +2895,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           {pkg.aiMode}
                         </div>
                         <div className="text-[11px] font-medium text-orange-400">
-                          {isElite
-                            ? `Capital withdrawal after ${platformConfig.eliteCapitalLockDays} calendar days`
-                            : `AI Trading + Referral Active · ${pkg.profitDays}d`}
+                          Anytime Capital Withdraw Request ({capitalFeePercent}% Fee)
                         </div>
                       </div>
                     );
@@ -3017,8 +3106,188 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           {/* VIEW: MY ACTIVE PACKAGES (UNIFIED AI + BOOSTER PORTFOLIO) */}
           {activeNav === 'my-packages' && renderMyActivePackagesHub(false)}
 
-          {/* VIEW: CAPITAL WITHDRAW */}
-          {activeNav === 'capital-withdraw' && renderInvestmentsTable()}
+          {/* VIEW: CAPITAL WITHDRAW REQUEST HUB */}
+          {activeNav === 'capital-withdraw' && (() => {
+            const eligibleAiCapital = investments
+              .filter((inv) => !inv.isMentorGifted && inv.status !== 'capital_requested' && inv.status !== 'capital_withdrawn')
+              .reduce((sum, inv) => sum + Number(inv.capital || 0), 0);
+            const eligibleBoosterCapital = boosterNodes
+              .filter((n) => n.status !== 'capital_requested' && n.status !== 'capital_withdrawn')
+              .reduce((sum, n) => sum + Number(n.capital || 0), 0);
+            const totalEligibleCapital = Number((eligibleAiCapital + eligibleBoosterCapital).toFixed(2));
+            const totalBreakdown = computeCapitalWithdrawalBreakdown(totalEligibleCapital, capitalFeePercent);
+            const capitalWithdrawHistory = withdrawals.filter((w) => w.type === 'manual_capital');
+            const pendingCapitalRequests = capitalWithdrawHistory.filter((w) => w.status === 'pending');
+
+            return (
+              <section className="space-y-5">
+                {/* Header & Anytime 20% Fee Policy Banner */}
+                <div className="bg-[#0B111E]/85 backdrop-blur-md border border-orange-500/35 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-orange-400 font-bold">
+                        <Unlock className="w-4 h-4" />
+                        Anytime Principal Liquidity · All Packages Eligible
+                      </div>
+                      <h2 className="font-display font-bold text-white text-xl sm:text-2xl">
+                        Capital Withdraw Request Center
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
+                        Withdraw your principal capital anytime from any active AI Trading Package or{' '}
+                        {boosterBrandLabel} Package via a Capital Withdraw Request. A flat{' '}
+                        <strong className="text-amber-300">{capitalFeePercent}% fee</strong> applies on anytime capital
+                        withdrawals ({100 - capitalFeePercent}% net capital payout), settled by administration after review.
+                      </p>
+                    </div>
+                    <span className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold shrink-0">
+                      Anytime Fee: {capitalFeePercent}% · Net Payout: {100 - capitalFeePercent}%
+                    </span>
+                  </div>
+
+                  {/* 4 Summary KPIs */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Eligible Package Capital
+                      </div>
+                      <div className="mt-1 font-mono font-extrabold text-xl text-white tabular-nums">
+                        ${totalEligibleCapital.toFixed(2)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Across AI &amp; {boosterBrandLabel} packages
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5">
+                      <div className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold">
+                        Anytime Withdraw Fee
+                      </div>
+                      <div className="mt-1 font-mono font-extrabold text-xl text-amber-300 tabular-nums">
+                        {capitalFeePercent}%
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Est. Fee: -${totalBreakdown.feeUsd.toFixed(2)}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+                      <div className="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">
+                        Est. Net Receivable ({100 - capitalFeePercent}%)
+                      </div>
+                      <div className="mt-1 font-mono font-extrabold text-xl text-emerald-400 tabular-nums">
+                        ${totalBreakdown.netPayoutUsd.toFixed(2)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        After {capitalFeePercent}% capital fee deduction
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Pending Capital Requests
+                      </div>
+                      <div className="mt-1 font-mono font-extrabold text-xl text-sky-300 tabular-nums">
+                        {pendingCapitalRequests.length}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {capitalWithdrawHistory.length} total request{capitalWithdrawHistory.length === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* All AI Trading Packages Table */}
+                {renderInvestmentsTable()}
+
+                {/* All ATX Booster Packages Table (if owned) */}
+                {boosterNodes.length > 0 && renderBoosterNodesTable()}
+
+                {/* Capital Withdraw Request History */}
+                {capitalWithdrawHistory.length > 0 && (
+                  <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl overflow-hidden shadow-xl text-slate-100">
+                    <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <FileCheck className="w-4 h-4 text-orange-400" />
+                        <h3 className="font-display font-bold text-white text-sm">
+                          Your Capital Withdraw Requests ({capitalWithdrawHistory.length})
+                        </h3>
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-400">
+                        Manual Admin Review Queue
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="bg-slate-900/80 border-b border-slate-800 text-slate-400 uppercase text-[10px] tracking-wider">
+                            <th className="py-3 px-4">Package</th>
+                            <th className="py-3 px-4">Gross Capital</th>
+                            <th className="py-3 px-4">Fee ({capitalFeePercent}%)</th>
+                            <th className="py-3 px-4">Net Payout</th>
+                            <th className="py-3 px-4">Channel &amp; Wallet</th>
+                            <th className="py-3 px-4">Status</th>
+                            <th className="py-3 px-4 text-right">Details</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/80">
+                          {capitalWithdrawHistory.map((w) => {
+                            const feeVal = Number(w.feeUsd || 0);
+                            const netVal =
+                              typeof w.netPayoutUsd === 'number'
+                                ? w.netPayoutUsd
+                                : Number(Math.max(0, w.amountUsd - feeVal).toFixed(2));
+                            return (
+                              <tr key={w.id} className="hover:bg-slate-900/50">
+                                <td className="py-3 px-4 font-mono font-semibold text-white whitespace-nowrap">
+                                  {w.source === 'booster_capital' ? 'Booster' : 'Package'} #{w.packageNumber}
+                                  <div className="text-[10px] text-slate-400 font-normal">
+                                    {formatTimestamp(w.createdAt)}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-4 font-mono text-slate-200 tabular-nums whitespace-nowrap">
+                                  ${Number(w.principalCapital || w.amountUsd).toFixed(2)}
+                                </td>
+                                <td className="py-3 px-4 font-mono text-rose-400 tabular-nums whitespace-nowrap">
+                                  -${feeVal.toFixed(2)}
+                                </td>
+                                <td className="py-3 px-4 font-mono font-bold text-emerald-400 tabular-nums whitespace-nowrap">
+                                  ${netVal.toFixed(2)}
+                                </td>
+                                <td className="py-3 px-4 font-mono text-[11px] text-slate-300 max-w-[200px] truncate">
+                                  {w.network.replace(/_/g, ' ')} · {w.destinationAddress}
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                      w.status === 'approved' || w.status === 'completed'
+                                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                                        : w.status === 'rejected'
+                                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/35'
+                                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/35'
+                                    }`}
+                                  >
+                                    {w.status === 'approved' || w.status === 'completed'
+                                      ? 'Paid / Settled'
+                                      : w.status}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedBreakdown(w)}
+                                    className="px-2.5 py-1 rounded border border-slate-700 hover:border-orange-400 text-[11px] font-semibold text-orange-300"
+                                  >
+                                    Breakdown
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })()}
 
           {/* VIEW: AI TRADE HISTORY */}
           {activeNav === 'trade-history' && (
@@ -3154,7 +3423,6 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 {platformConfig.packages.map((pkg) => {
                   const dailyUsd = (pkg.capital * pkg.dailyPercent) / 100;
                   const totalTarget = dailyUsd * pkg.profitDays;
-                  const lockDays = pkg.id === 'elite' ? platformConfig.eliteCapitalLockDays : pkg.capitalLockDays;
                   const minClaimDays = resolveMinClaimDays({
                     packageId: pkg.id,
                     minClaimDays: pkg.minClaimDays,
@@ -3210,9 +3478,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Capital Lock:</span>
-                            <span className="font-mono font-semibold text-slate-200 tabular-nums">
-                              {pkg.id === 'elite' ? `${lockDays} Cal. Days` : `${lockDays} Profit Days`}
+                            <span className="text-slate-400">Capital Withdraw:</span>
+                            <span className="font-mono font-semibold text-amber-300 tabular-nums">
+                              Anytime ({capitalFeePercent}% Fee)
                             </span>
                           </div>
                         </div>
@@ -4885,130 +5153,196 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
         </main>
       </div>
 
-      {/* Request Manual Capital Withdrawal Modal */}
-      {capitalTargetInv && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-md bg-white rounded-xl overflow-hidden shadow-2xl border border-slate-200">
-            <div className="bg-[#0B111E] px-5 py-4 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileCheck className="w-5 h-5 text-orange-500" />
-                <h3 className="font-display font-bold text-base">
-                  Request Principal Capital (Package #{capitalTargetInv.packageNumber})
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCapitalTargetInv(null)}
-                className="text-slate-400 hover:text-white text-xs"
-              >
-                Close
-              </button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setBusyAction(true);
-                try {
-                  await requestManualCapitalWithdrawal({
-                    investment: capitalTargetInv,
-                    network: activeCapitalNetworkId,
-                    destinationAddress: capitalAddress,
-                  });
-                  setCapitalTargetInv(null);
-                  setCapitalAddress('');
-                  notify('ok', 'Manual capital withdrawal submitted for Super Admin review.');
-                } catch (err) {
-                  notify('err', (err as Error).message);
-                } finally {
-                  setBusyAction(false);
-                }
-              }}
-              className="p-5 space-y-4 text-sm text-slate-900"
-            >
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Principal Capital:</span>
-                  <strong className="font-mono">${capitalTargetInv.capital.toFixed(2)}</strong>
+      {/* Request Capital Withdrawal Modal (Supports All AI Trading & Booster Packages — 20% Anytime Fee) */}
+      {(capitalTargetInv || capitalTargetBooster) && (() => {
+        const isBoosterTarget = Boolean(capitalTargetBooster && !capitalTargetInv);
+        const targetLabel = capitalTargetInv
+          ? `Package #${capitalTargetInv.packageNumber} · ${capitalTargetInv.packageName}`
+          : capitalTargetBooster
+          ? `${boosterBrandLabel} #${capitalTargetBooster.packageNumber} · ${capitalTargetBooster.node.tierName}`
+          : '';
+        const targetPrincipal = capitalTargetInv
+          ? capitalTargetInv.capital
+          : capitalTargetBooster
+          ? capitalTargetBooster.node.capital
+          : 0;
+        const modalBreakdown = computeCapitalWithdrawalBreakdown(targetPrincipal, capitalFeePercent);
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-4">
+            <div className="w-full max-w-md bg-white rounded-xl overflow-hidden shadow-2xl border border-slate-200">
+              <div className="bg-[#0B111E] px-5 py-4 text-white flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileCheck className="w-5 h-5 text-orange-500 shrink-0" />
+                  <h3 className="font-display font-bold text-base truncate">
+                    Capital Withdraw Request ({targetLabel})
+                  </h3>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Approval Flow:</span>
-                  <span className="font-semibold text-amber-700">Manual Super Admin Review</span>
-                </div>
-              </div>
-              {savedPaymentMethods.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-600">Quick-Fill Saved Method:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {savedPaymentMethods.map((pm) => (
-                      <button
-                        key={pm.id}
-                        type="button"
-                        onClick={() => {
-                          setCapitalNet(pm.methodId);
-                          setCapitalAddress(pm.accountAddress);
-                        }}
-                        className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-orange-50 text-[11px] font-medium text-slate-700"
-                      >
-                        {pm.label} ({pm.methodName})
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Payout Channel</label>
-                <select
-                  value={activeCapitalNetworkId}
-                  onChange={(e) => setCapitalNet(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
-                >
-                  {enabledWithdrawMethods.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Destination Wallet / Account Address
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={capitalAddress}
-                  onChange={(e) => setCapitalAddress(e.target.value)}
-                  placeholder="Enter payout address / account number"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono text-xs"
-                />
-              </div>
-              {platformConfig.withdrawalsPaused && (
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Withdrawals are temporarily paused by administration.</span>
-                </div>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setCapitalTargetInv(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                  onClick={() => {
+                    setCapitalTargetInv(null);
+                    setCapitalTargetBooster(null);
+                  }}
+                  className="text-slate-400 hover:text-white text-xs shrink-0"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busyAction || Boolean(platformConfig.withdrawalsPaused)}
-                  className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Submit Capital Request
+                  Close
                 </button>
               </div>
-            </form>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusyAction(true);
+                  try {
+                    if (capitalTargetInv) {
+                      const res = await requestManualCapitalWithdrawal({
+                        investment: capitalTargetInv,
+                        network: activeCapitalNetworkId,
+                        destinationAddress: capitalAddress,
+                      });
+                      setCapitalTargetInv(null);
+                      setCapitalAddress('');
+                      notify(
+                        'ok',
+                        `Capital Withdraw Request submitted! Net payout: $${res.netPayoutUsd.toFixed(
+                          2
+                        )} (after ${res.feePercent}% fee of $${res.feeUsd.toFixed(2)}). Pending Admin review.`
+                      );
+                    } else if (capitalTargetBooster) {
+                      const res = await requestBoosterCapitalWithdrawal({
+                        node: capitalTargetBooster.node,
+                        packageNumber: capitalTargetBooster.packageNumber,
+                        network: activeCapitalNetworkId,
+                        destinationAddress: capitalAddress,
+                      });
+                      setCapitalTargetBooster(null);
+                      setCapitalAddress('');
+                      notify(
+                        'ok',
+                        `Booster Capital Withdraw Request submitted! Net payout: $${res.netPayoutUsd.toFixed(
+                          2
+                        )} (after ${res.feePercent}% fee of $${res.feeUsd.toFixed(2)}). Pending Admin review.`
+                      );
+                    }
+                  } catch (err) {
+                    notify('err', (err as Error).message);
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="p-5 space-y-4 text-sm text-slate-900"
+              >
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">
+                      {isBoosterTarget ? 'Booster Principal Capital:' : 'Package Principal Capital:'}
+                    </span>
+                    <strong className="font-mono text-slate-900 tabular-nums">
+                      ${modalBreakdown.principalUsd.toFixed(2)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">
+                      Anytime Capital Withdraw Fee ({modalBreakdown.feePercent}%):
+                    </span>
+                    <strong className="font-mono text-rose-600 tabular-nums">
+                      -${modalBreakdown.feeUsd.toFixed(2)}
+                    </strong>
+                  </div>
+                  <div className="pt-1.5 border-t border-slate-200 flex justify-between items-center">
+                    <span className="font-semibold text-emerald-900">Net Capital Payout:</span>
+                    <strong className="font-mono text-base text-emerald-700 tabular-nums">
+                      ${modalBreakdown.netPayoutUsd.toFixed(2)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between pt-1">
+                    <span className="text-slate-500">Approval Flow:</span>
+                    <span className="font-semibold text-amber-700">Manual Admin Review</span>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                  Submitting this Capital Withdraw Request pauses new profit claims for this package while administration reviews and settles your <strong>${modalBreakdown.netPayoutUsd.toFixed(2)}</strong> net payout.
+                </div>
+
+                {savedPaymentMethods.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-600">Quick-Fill Saved Method:</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {savedPaymentMethods.map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => {
+                            setCapitalNet(pm.methodId);
+                            setCapitalAddress(pm.accountAddress);
+                          }}
+                          className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-orange-50 text-[11px] font-medium text-slate-700"
+                        >
+                          {pm.label} ({pm.methodName})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Payout Channel</label>
+                  <select
+                    value={activeCapitalNetworkId}
+                    onChange={(e) => setCapitalNet(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
+                  >
+                    {enabledWithdrawMethods.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Destination Wallet / Account Address
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={capitalAddress}
+                    onChange={(e) => setCapitalAddress(e.target.value)}
+                    placeholder="Enter payout address / account number"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono text-xs"
+                  />
+                </div>
+                {platformConfig.withdrawalsPaused && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Withdrawals are temporarily paused by administration.</span>
+                  </div>
+                )}
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCapitalTargetInv(null);
+                      setCapitalTargetBooster(null);
+                    }}
+                    className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busyAction || Boolean(platformConfig.withdrawalsPaused)}
+                    className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Submit Capital Withdraw Request
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Capital Request Breakdown Modal */}
       <CapitalRequestModal

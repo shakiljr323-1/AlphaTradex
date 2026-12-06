@@ -208,6 +208,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   certikScore: 4.9,
   minWithdrawalUsd: 10,
   eliteCapitalLockDays: 70,
+  capitalWithdrawalFeePercent: 20,
   totalProfitDays: 200,
   globalPaused: false,
   depositsPaused: false,

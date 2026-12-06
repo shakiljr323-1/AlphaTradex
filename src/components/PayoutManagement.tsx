@@ -699,8 +699,10 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
                     ? 'Mentor Profit'
                     : w.source === 'mlm_commission'
                     ? 'Referral Commission'
+                    : w.source === 'booster_capital'
+                    ? 'Booster Capital'
                     : w.source === 'elite_capital'
-                    ? 'Capital Unlock'
+                    ? 'Package Capital'
                     : 'Trading Profit';
                 return (
                   <div key={w.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2 text-xs">

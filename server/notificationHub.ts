@@ -1272,13 +1272,19 @@ export function registerNotificationHubRoutes(
       hydrateEmailConfigCache(doc);
 
       const body = (req.body || {}) as {
+        to?: string | string[];
         toEmail?: string;
+        from?: string;
         forceProvider?: 'smtp' | 'resend';
         subject?: string;
         text?: string;
+        html?: string;
       };
+      const rawTo = Array.isArray(body.to) ? body.to[0] : body.to;
       const targetEmail =
-        typeof body.toEmail === 'string' && body.toEmail.trim()
+        typeof rawTo === 'string' && rawTo.trim()
+          ? rawTo.trim()
+          : typeof body.toEmail === 'string' && body.toEmail.trim()
           ? body.toEmail.trim()
           : caller.email;
 
@@ -1297,7 +1303,9 @@ export function registerNotificationHubRoutes(
           ? body.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
           : '';
       const customText =
-        typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 5000) : '';
+        typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 20000) : '';
+      const customHtml =
+        typeof body.html === 'string' && body.html.trim() ? body.html.trim().slice(0, 100000) : '';
 
       const sendResult = await sendPlatformEmail({
         toEmail: targetEmail,
@@ -1315,18 +1323,20 @@ export function registerNotificationHubRoutes(
             `Triggered By: ${caller.email}`,
             `Timestamp (UTC): ${sentAtIso}`,
           ].join('\n'),
-        html: buildBrandedEmailHtml({
-          eyebrow: 'ALPHATRDX Email & Security Engine',
-          heading: customSubject || 'Live Email Delivery Confirmed',
-          intro: customText
-            ? customText
-            : 'Your saved Company Email (SMTP) / Resend configuration is active and ready for withdrawal 2FA OTPs, deposit receipts, KYC alerts, and broadcast campaigns.',
-          rows: [
-            { label: 'Triggered By', value: caller.email },
-            { label: 'Recipient', value: targetEmail },
-            { label: 'UTC Time', value: sentAtIso },
-          ],
-        }),
+        html:
+          customHtml ||
+          buildBrandedEmailHtml({
+            eyebrow: 'ALPHATRDX Email & Security Engine',
+            heading: customSubject || 'Live Email Delivery Confirmed',
+            intro: customText
+              ? customText
+              : 'Your saved Company Email (SMTP) / Resend configuration is active and ready for withdrawal 2FA OTPs, deposit receipts, KYC alerts, and broadcast campaigns.',
+            rows: [
+              { label: 'Triggered By', value: caller.email },
+              { label: 'Recipient', value: targetEmail },
+              { label: 'UTC Time', value: sentAtIso },
+            ],
+          }),
       });
 
       if (!sendResult.ok) {

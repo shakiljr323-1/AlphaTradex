@@ -2084,11 +2084,9 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Capital Lock</span>
-                      <span className="font-mono text-slate-200 tabular-nums">
-                        {pkg.id === 'elite'
-                          ? `${platformConfig.eliteCapitalLockDays} Cal. Days`
-                          : `${pkg.profitDays} Profit Days`}
+                      <span className="text-slate-400">Capital Withdraw</span>
+                      <span className="font-mono text-amber-300 tabular-nums">
+                        Anytime ({platformConfig.capitalWithdrawalFeePercent ?? 20}% Fee)
                       </span>
                     </div>
                   </div>

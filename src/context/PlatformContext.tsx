@@ -151,7 +151,9 @@ import {
 } from '../types/platform';
 import {
   boosterNodeToInvestment,
+  computeCapitalWithdrawalBreakdown,
   computeInvestmentMetrics,
+  DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT,
   evaluateProfitClaimEligibility,
   formatTimestamp,
   generateHandleFromUid,
@@ -392,7 +394,13 @@ interface PlatformContextValue {
     investment: Investment;
     network: CryptoNetwork;
     destinationAddress: string;
-  }) => Promise<void>;
+  }) => Promise<{ feeUsd: number; netPayoutUsd: number; feePercent: number }>;
+  requestBoosterCapitalWithdrawal: (params: {
+    node: BoosterNode;
+    packageNumber?: number;
+    network: CryptoNetwork;
+    destinationAddress: string;
+  }) => Promise<{ feeUsd: number; netPayoutUsd: number; feePercent: number }>;
   sendP2PTransfer: (params: {
     recipientQuery: string;
     amountUsd: number;
@@ -937,6 +945,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setPlatformConfig({
         ...DEFAULT_PLATFORM_CONFIG,
         ...data,
+        capitalWithdrawalFeePercent:
+          typeof data.capitalWithdrawalFeePercent === 'number' &&
+          Number.isFinite(data.capitalWithdrawalFeePercent)
+            ? Math.max(0, Math.min(50, Number(data.capitalWithdrawalFeePercent)))
+            : DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT,
         withdrawalsPaused: Boolean(data.withdrawalsPaused),
         signupsPaused: Boolean(data.signupsPaused),
         p2pPaused: Boolean(data.p2pPaused),
@@ -3754,11 +3767,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       throw new Error('Capital withdrawals are temporarily paused for scheduled maintenance by administration.');
     }
     const inv = params.investment;
-    const metrics = computeInvestmentMetrics(inv, platformConfig.globalPaused);
-    if (!metrics.isCapitalUnlockEligible) {
-      throw new Error(
-        `Capital is locked for ${metrics.daysRemainingForCapital} more calendar days (eligible ${metrics.capitalUnlockDateLabel}).`
-      );
+    if (inv.isMentorGifted) {
+      throw new Error('Partner-allocated mentor capital cannot be withdrawn. Earned trading profits remain withdrawable.');
     }
     if (inv.status === 'capital_requested' || inv.status === 'capital_withdrawn') {
       throw new Error('Capital withdrawal already submitted for this package.');
@@ -3766,6 +3776,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!params.destinationAddress.trim()) {
       throw new Error('Destination payout address is required.');
     }
+
+    const metrics = computeInvestmentMetrics(inv, platformConfig.globalPaused);
+    const breakdown = computeCapitalWithdrawalBreakdown(
+      inv.capital,
+      platformConfig.capitalWithdrawalFeePercent
+    );
 
     const withId = makeId('wdc');
     const cleanNetwork = sanitizeRuleId(params.network, 'USDT_TRC20');
@@ -3778,9 +3794,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       investmentId: inv.id,
       packageNumber: inv.packageNumber,
       investmentDate: formatTimestamp(inv.createdAt, inv.startedAtMs),
-      principalCapital: inv.capital,
+      principalCapital: breakdown.principalUsd,
       totalProfitGenerated: metrics.totalProfitGenerated,
-      amountUsd: inv.capital,
+      amountUsd: breakdown.principalUsd,
+      feeUsd: breakdown.feeUsd,
+      netPayoutUsd: breakdown.netPayoutUsd,
       network: cleanNetwork,
       destinationAddress: params.destinationAddress.trim().slice(0, 160),
       status: 'pending',
@@ -3791,6 +3809,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const invRef = doc(db, 'investments', inv.id);
         const invSnap = await tx.get(invRef);
         if (!invSnap.exists()) throw new Error('Package not found.');
+        const curInv = invSnap.data() as Investment;
+        if (curInv.isMentorGifted) {
+          throw new Error('Partner-allocated mentor capital cannot be withdrawn.');
+        }
+        if (curInv.status === 'capital_requested' || curInv.status === 'capital_withdrawn') {
+          throw new Error('Capital withdrawal already submitted for this package.');
+        }
 
         tx.update(invRef, {
           status: 'capital_requested',
@@ -3803,8 +3828,98 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: serverTimestamp(),
         });
       });
+      return {
+        feeUsd: breakdown.feeUsd,
+        netPayoutUsd: breakdown.netPayoutUsd,
+        feePercent: breakdown.feePercent,
+      };
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `withdrawals/${withId}`);
+      throw err;
+    }
+  };
+
+  const requestBoosterCapitalWithdrawal = async (params: {
+    node: BoosterNode;
+    packageNumber?: number;
+    network: CryptoNetwork;
+    destinationAddress: string;
+  }) => {
+    if (!authUser || !userProfile) throw new Error('Authentication required.');
+    if (userProfile.suspended) {
+      throw new Error(`Account suspended: ${userProfile.suspensionReason || 'Contact compliance support.'}`);
+    }
+    assertKycPolicyAllowed('withdrawals', userProfile);
+    if (platformConfig.withdrawalsPaused) {
+      throw new Error('Capital withdrawals are temporarily paused for scheduled maintenance by administration.');
+    }
+    const node = params.node;
+    if (node.status === 'capital_requested' || node.status === 'capital_withdrawn') {
+      throw new Error('Capital withdrawal already submitted for this booster package.');
+    }
+    if (!params.destinationAddress.trim()) {
+      throw new Error('Destination payout address is required.');
+    }
+
+    const metrics = computeInvestmentMetrics(
+      boosterNodeToInvestment(node),
+      platformConfig.globalPaused
+    );
+    const breakdown = computeCapitalWithdrawalBreakdown(
+      node.capital,
+      platformConfig.capitalWithdrawalFeePercent
+    );
+
+    const withId = makeId('wdb');
+    const cleanNetwork = sanitizeRuleId(params.network, 'USDT_TRC20');
+    const wdDoc: Omit<Withdrawal, 'id' | 'createdAt'> = {
+      uid: authUser.uid,
+      userEmail: userProfile.email,
+      userName: userProfile.fullName,
+      type: 'manual_capital',
+      source: 'booster_capital',
+      investmentId: node.id,
+      packageNumber: Math.max(1, Math.round(Number(params.packageNumber) || 1)),
+      investmentDate: formatTimestamp(node.createdAt, node.startedAtMs),
+      principalCapital: breakdown.principalUsd,
+      totalProfitGenerated: metrics.totalProfitGenerated,
+      amountUsd: breakdown.principalUsd,
+      feeUsd: breakdown.feeUsd,
+      netPayoutUsd: breakdown.netPayoutUsd,
+      network: cleanNetwork,
+      destinationAddress: params.destinationAddress.trim().slice(0, 160),
+      status: 'pending',
+      adminNote: '',
+    };
+    try {
+      await runTransaction(db, async (tx) => {
+        const nodeRef = doc(db, 'boosterNodes', node.id);
+        const nodeSnap = await tx.get(nodeRef);
+        if (!nodeSnap.exists()) throw new Error('Booster package not found.');
+        const curNode = nodeSnap.data() as BoosterNode;
+        if (curNode.status === 'capital_requested' || curNode.status === 'capital_withdrawn') {
+          throw new Error('Capital withdrawal already submitted for this booster package.');
+        }
+
+        tx.update(nodeRef, {
+          status: 'capital_requested',
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.set(doc(db, 'withdrawals', withId), {
+          ...wdDoc,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+      return {
+        feeUsd: breakdown.feeUsd,
+        netPayoutUsd: breakdown.netPayoutUsd,
+        feePercent: breakdown.feePercent,
+      };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `withdrawals/${withId}`);
+      throw err;
     }
   };
 
@@ -5358,6 +5473,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       certikScore: clampScore(next.certikScore, 4.9),
       minWithdrawalUsd: Math.max(1, Number(next.minWithdrawalUsd) || 10),
       eliteCapitalLockDays: Math.max(1, Math.round(Number(next.eliteCapitalLockDays) || 70)),
+      capitalWithdrawalFeePercent:
+        typeof next.capitalWithdrawalFeePercent === 'number' &&
+        Number.isFinite(next.capitalWithdrawalFeePercent)
+          ? Math.max(0, Math.min(50, Number(next.capitalWithdrawalFeePercent.toFixed(2))))
+          : DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT,
       totalProfitDays: Math.max(1, Math.round(Number(next.totalProfitDays) || 200)),
       globalPaused: Boolean(next.globalPaused),
       depositsPaused: Boolean(next.depositsPaused),
@@ -5431,6 +5551,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         certikScore: cleanConfigPayload.certikScore,
         minWithdrawalUsd: cleanConfigPayload.minWithdrawalUsd,
         eliteCapitalLockDays: cleanConfigPayload.eliteCapitalLockDays,
+        capitalWithdrawalFeePercent: cleanConfigPayload.capitalWithdrawalFeePercent,
         totalProfitDays: cleanConfigPayload.totalProfitDays,
         globalPaused: cleanConfigPayload.globalPaused,
         depositsPaused: cleanConfigPayload.depositsPaused,
@@ -5515,6 +5636,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         certikScore: platformConfig.certikScore,
         minWithdrawalUsd: platformConfig.minWithdrawalUsd,
         eliteCapitalLockDays: platformConfig.eliteCapitalLockDays,
+        capitalWithdrawalFeePercent:
+          typeof platformConfig.capitalWithdrawalFeePercent === 'number'
+            ? platformConfig.capitalWithdrawalFeePercent
+            : DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT,
         totalProfitDays: platformConfig.totalProfitDays,
         globalPaused: platformConfig.globalPaused,
         depositsPaused: platformConfig.depositsPaused,
@@ -6239,7 +6364,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const userSnap = await tx.get(userRef);
 
         if (withdrawal.investmentId) {
-          const invRef = doc(db, 'investments', withdrawal.investmentId);
+          const targetCol =
+            withdrawal.source === 'booster_capital' || withdrawal.investmentId.startsWith('bst_')
+              ? 'boosterNodes'
+              : 'investments';
+          const invRef = doc(db, targetCol, withdrawal.investmentId);
           const invSnap = await tx.get(invRef);
           if (invSnap.exists()) {
             tx.update(invRef, {
@@ -6251,7 +6380,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         if (userSnap.exists()) {
           const curUser = userSnap.data() as UserProfile;
-          const nextWithdrawn = Number((curUser.totalWithdrawn + withdrawal.amountUsd).toFixed(2));
+          const creditedWithdrawnUsd =
+            withdrawal.type === 'manual_capital'
+              ? Number((withdrawal.netPayoutUsd ?? withdrawal.amountUsd).toFixed(2))
+              : withdrawal.amountUsd;
+          const nextWithdrawn = Number((curUser.totalWithdrawn + creditedWithdrawnUsd).toFixed(2));
           tx.update(userRef, {
             totalWithdrawn: nextWithdrawn,
             updatedAt: serverTimestamp(),
@@ -6345,7 +6478,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (withdrawal.investmentId) {
-          const invRef = doc(db, 'investments', withdrawal.investmentId);
+          const targetCol =
+            withdrawal.source === 'booster_capital' || withdrawal.investmentId.startsWith('bst_')
+              ? 'boosterNodes'
+              : 'investments';
+          const invRef = doc(db, targetCol, withdrawal.investmentId);
           const invSnap = await tx.get(invRef);
           if (invSnap.exists()) {
             tx.update(invRef, {
@@ -8458,6 +8595,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         claimInvestmentProfit,
         withdrawInstantProfit,
         requestManualCapitalWithdrawal,
+        requestBoosterCapitalWithdrawal,
         sendP2PTransfer,
         investPumpFunMemeCoin,
         startCoinMiningStake,

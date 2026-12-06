@@ -245,6 +245,7 @@ export interface PlatformConfig {
   certikScore: number;
   minWithdrawalUsd: number;
   eliteCapitalLockDays: number;
+  capitalWithdrawalFeePercent?: number;
   totalProfitDays: number;
   globalPaused: boolean;
   depositsPaused?: boolean;
@@ -454,7 +455,7 @@ export interface BoosterNode {
   minClaimDays?: number;
   turboMode: boolean;
   claimedProfit: number;
-  status: 'active' | 'completed';
+  status: 'active' | 'completed' | 'capital_requested' | 'capital_withdrawn';
   startedAtMs: number;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -945,7 +946,7 @@ export interface Withdrawal {
   userEmail: string;
   userName: string;
   type: 'instant_profit' | 'manual_capital';
-  source: 'package_profit' | 'mlm_commission' | 'mentor_profit' | 'elite_capital';
+  source: 'package_profit' | 'mlm_commission' | 'mentor_profit' | 'elite_capital' | 'booster_capital';
   investmentId: string;
   packageNumber: number;
   investmentDate: string;

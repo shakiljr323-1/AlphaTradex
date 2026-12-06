@@ -294,7 +294,7 @@
         "userEmail": { "type": "string", "maxLength": 254 },
         "userName": { "type": "string", "maxLength": 120 },
         "type": { "type": "string", "enum": ["instant_profit", "manual_capital"] },
-        "source": { "type": "string", "enum": ["package_profit", "mlm_commission", "mentor_profit", "elite_capital"] },
+        "source": { "type": "string", "enum": ["package_profit", "mlm_commission", "mentor_profit", "elite_capital", "booster_capital"] },
         "investmentId": { "type": "string", "maxLength": 128 },
         "packageNumber": { "type": "number" },
         "investmentDate": { "type": "string", "maxLength": 64 },
@@ -1185,7 +1185,7 @@
         "minClaimDays": { "type": "number", "description": "Minimum elapsed calendar days required before profit claiming is permitted." },
         "turboMode": { "type": "boolean" },
         "claimedProfit": { "type": "number" },
-        "status": { "type": "string", "enum": ["active", "completed"] },
+        "status": { "type": "string", "enum": ["active", "completed", "capital_requested", "capital_withdrawn"] },
         "startedAtMs": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

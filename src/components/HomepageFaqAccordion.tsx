@@ -74,7 +74,7 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
     const lowestPkg = sortedPkgs[0];
     const highestPkg = sortedPkgs[sortedPkgs.length - 1];
     const totalProfitDays = Number(platformConfig.totalProfitDays || 200);
-    const lockDays = Number(platformConfig.eliteCapitalLockDays || 200);
+    const capitalWithdrawFeePercent = Number(platformConfig.capitalWithdrawalFeePercent ?? 20);
 
     const packageSummaryText =
       sortedPkgs.length > 0
@@ -195,12 +195,12 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
         id: 'capital-lock-unlock',
         category: 'ai_packages',
         categoryLabel: 'AI Trading Packages',
-        question: 'How does the principal Capital Lock period and Capital Unlock withdrawal work?',
-        answer: `Principal capital allocated to an AI Trading Package stays deployed in institutional liquidity pools for its lock period (typically ${lockDays} calendar days, shown clearly on each package card and countdown timer). Once the lock period completes, the Request Capital button unlocks automatically in Capital Withdraw so you can submit a principal settlement request with a full itemized breakdown.`,
+        question: 'Can I withdraw my package capital anytime and how does Capital Withdraw Request work?',
+        answer: `Yes — principal capital from every active AI Trading Package and ATX Booster Package can be requested anytime through the Capital Withdraw Request option in your dashboard. Anytime capital withdrawals carry a flat ${capitalWithdrawFeePercent}% fee (${100 - capitalWithdrawFeePercent}% net principal payout) and are reviewed and settled by administration with a full itemized breakdown.`,
         highlights: [
-          `Standard principal lock schedule: ${lockDays} calendar days`,
-          'Live countdown shows exact days remaining and unlock date per package',
-          'Full principal + generated profit breakdown attached to every capital request',
+          `Available anytime across all packages (${capitalWithdrawFeePercent}% capital withdrawal fee)`,
+          'Submit directly via the Capital Withdraw Request button on any active package',
+          'Full gross principal, 20% fee, and net payout breakdown attached to every request',
         ],
         actionLabel: 'Read Terms & Compliance',
         actionType: 'terms',

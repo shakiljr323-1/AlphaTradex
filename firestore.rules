@@ -324,7 +324,7 @@ service cloud.firestore {
       && isNonEmptyString(data.userEmail, 254)
       && isNonEmptyString(data.userName, 120)
       && data.type in ['instant_profit', 'manual_capital']
-      && data.source in ['package_profit', 'mlm_commission', 'mentor_profit', 'elite_capital']
+      && data.source in ['package_profit', 'mlm_commission', 'mentor_profit', 'elite_capital', 'booster_capital']
       && isBoundedString(data.investmentId, 128)
       && data.packageNumber is number && data.packageNumber >= 0
       && isBoundedString(data.investmentDate, 64)
@@ -686,7 +686,7 @@ service cloud.firestore {
       && (!('minClaimDays' in data) || (data.minClaimDays is number && data.minClaimDays >= 0 && data.minClaimDays <= 1000))
       && data.turboMode is bool
       && data.claimedProfit is number && data.claimedProfit >= 0
-      && data.status in ['active', 'completed']
+      && data.status in ['active', 'completed', 'capital_requested', 'capital_withdrawn']
       && data.startedAtMs is number && data.startedAtMs > 0
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
@@ -1987,6 +1987,7 @@ service cloud.firestore {
           isAdmin()
           || (
             existing().uid == request.auth.uid
+            && existing().status != 'capital_withdrawn'
             && (!('claimedProfit' in incoming()) || (incoming().claimedProfit is number && incoming().claimedProfit >= existing().claimedProfit))
             && (
               !('claimedProfit' in incoming())
@@ -1995,7 +1996,7 @@ service cloud.firestore {
               || existing().minClaimDays <= 0
               || request.time.toMillis() >= existing().startedAtMs + (existing().minClaimDays * 86400000)
             )
-            && (!('status' in incoming()) || incoming().status in ['active', 'completed'])
+            && (!('status' in incoming()) || incoming().status in ['active', 'completed', 'capital_requested'])
             && (!('turboMode' in incoming()) || incoming().turboMode is bool)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'claimedProfit', 'status', 'turboMode', 'updatedAt'

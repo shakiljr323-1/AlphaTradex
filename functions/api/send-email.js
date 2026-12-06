@@ -3,6 +3,9 @@ import appletFirebaseConfig from '../../firebase-applet-config.json';
 const DEFAULT_SUPER_ADMIN_EMAIL = 'alphatrdx@gmail.com';
 const DEFAULT_FROM_EMAIL = 'ALPHATRDX Security <onboarding@resend.dev>';
 const EMAIL_REGEX = /^[^\s@<>()[\]\\,;:"']+@[^\s@<>()[\]\\,;:"']+\.[^\s@<>()[\]\\,;:"']{2,}$/;
+const MAX_RECIPIENTS = 10;
+const MAX_HTML_BYTES = 100000;
+const MAX_TEXT_BYTES = 20000;
 
 function isPlaceholder(val) {
   const clean = String(val || '').trim();
@@ -51,7 +54,7 @@ function resolveFirebaseSettings(env) {
   return { projectId, apiKey, databaseId };
 }
 
-function resolveAllowedOrigin(request) {
+function resolveAllowedOrigin(request, env) {
   const origin = request.headers.get('Origin');
   if (!origin) return null;
 
@@ -62,7 +65,7 @@ function resolveAllowedOrigin(request) {
     requestOrigin = '';
   }
 
-  const allowedStaticOrigins = new Set([
+  const allowedOrigins = new Set([
     requestOrigin,
     'https://alphatrdx.com',
     'https://www.alphatrdx.com',
@@ -70,13 +73,21 @@ function resolveAllowedOrigin(request) {
     'http://127.0.0.1:3000',
   ]);
 
-  if (allowedStaticOrigins.has(origin)) {
+  const extraOrigins = String(env?.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  for (const extra of extraOrigins) {
+    allowedOrigins.add(extra);
+  }
+
+  if (allowedOrigins.has(origin)) {
     return origin;
   }
   return null;
 }
 
-function buildCorsHeaders(request) {
+function buildCorsHeaders(request, env) {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -84,17 +95,17 @@ function buildCorsHeaders(request) {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
-  const allowedOrigin = resolveAllowedOrigin(request);
+  const allowedOrigin = resolveAllowedOrigin(request, env);
   if (allowedOrigin) {
     headers['Access-Control-Allow-Origin'] = allowedOrigin;
   }
   return headers;
 }
 
-function jsonResponse(request, status, payload) {
+function jsonResponse(request, env, status, payload) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: buildCorsHeaders(request),
+    headers: buildCorsHeaders(request, env),
   });
 }
 
@@ -120,6 +131,31 @@ function isValidFromEmail(raw) {
     return isValidEmailAddress(angleMatch[1].trim());
   }
   return isValidEmailAddress(clean);
+}
+
+function normalizeRecipients(rawTo, rawToEmail, fallbackEmail) {
+  const source = rawTo !== undefined ? rawTo : rawToEmail;
+  if (source === undefined || source === null || source === '') {
+    return fallbackEmail && isValidEmailAddress(fallbackEmail) ? [fallbackEmail] : [];
+  }
+
+  const list = Array.isArray(source) ? source : [source];
+  const unique = [];
+  const seen = new Set();
+
+  for (const item of list) {
+    if (typeof item !== 'string') return null;
+    const clean = item.trim();
+    if (!isValidEmailAddress(clean)) return null;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(clean);
+    }
+    if (unique.length > MAX_RECIPIENTS) return null;
+  }
+
+  return unique;
 }
 
 function decodeFirestoreValue(val) {
@@ -226,12 +262,7 @@ async function fetchEmailSecretConfig(idToken, fb) {
     return {};
   }
   if (!res.ok) {
-    const errJson = await res.json().catch(() => ({}));
-    const errMsg = errJson?.error?.message || `HTTP ${res.status}`;
-    throw Object.assign(new Error(`Unable to read adminSecrets/emailConfig (${errMsg}).`), {
-      statusCode: 502,
-      code: 'FIRESTORE_CONFIG_READ_FAILED',
-    });
+    return {};
   }
 
   const docJson = await res.json().catch(() => ({}));
@@ -328,7 +359,7 @@ async function writeSanitizedAuditLog(idToken, fb, caller, details, messageId) {
 export async function onRequestOptions(context) {
   return new Response(null, {
     status: 204,
-    headers: buildCorsHeaders(context.request),
+    headers: buildCorsHeaders(context.request, context.env),
   });
 }
 
@@ -339,7 +370,7 @@ export async function onRequestPost(context) {
     const authHeader = request.headers.get('Authorization') || '';
     const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
     if (!bearerMatch || !bearerMatch[1].trim()) {
-      return jsonResponse(request, 401, {
+      return jsonResponse(request, env, 401, {
         ok: false,
         error: 'Missing Authorization Bearer token.',
         code: 'MISSING_AUTH_TOKEN',
@@ -354,21 +385,18 @@ export async function onRequestPost(context) {
     // 2. Parse & validate request body
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
-      return jsonResponse(request, 400, {
+      return jsonResponse(request, env, 400, {
         ok: false,
         error: 'Invalid JSON request payload.',
         code: 'INVALID_JSON',
       });
     }
 
-    const toEmail =
-      typeof body.toEmail === 'string' && body.toEmail.trim()
-        ? body.toEmail.trim()
-        : caller.email;
-    if (!isValidEmailAddress(toEmail)) {
-      return jsonResponse(request, 400, {
+    const recipients = normalizeRecipients(body.to, body.toEmail, caller.email);
+    if (!recipients || recipients.length === 0) {
+      return jsonResponse(request, env, 400, {
         ok: false,
-        error: 'Invalid recipient email address.',
+        error: `Invalid recipient email address ("to" must be a valid email or array of up to ${MAX_RECIPIENTS} emails).`,
         code: 'INVALID_RECIPIENT_EMAIL',
       });
     }
@@ -379,87 +407,137 @@ export async function onRequestPost(context) {
         : undefined;
 
     if (forceProvider === 'smtp') {
-      return jsonResponse(request, 400, {
+      return jsonResponse(request, env, 400, {
         ok: false,
         error:
-          'Cloudflare Pages serverless functions cannot open raw TCP SMTP sockets (ports 465/587). Select "Resend API" or "Auto" with your RESEND_API_KEY saved to send live emails from Cloudflare Pages.',
+          'Cloudflare Pages serverless functions cannot open raw TCP SMTP sockets (ports 465/587). Select "Resend API" or "Auto" with your RESEND_API_KEY configured to send live emails from Cloudflare Pages.',
         code: 'SMTP_UNSUPPORTED_ON_EDGE',
         providerUsed: 'smtp',
       });
     }
 
-    // 3. Load saved email secrets securely from Firestore adminSecrets/emailConfig
+    // 3. Resolve Resend API key from context.env.RESEND_API_KEY, saved Firestore adminSecrets/emailConfig, or authenticated request payload
+    const envResendKey = readEnvOrFallback(env?.RESEND_API_KEY, '');
     const dbConfig = await fetchEmailSecretConfig(idToken, fb);
     const dbResendKey = String(dbConfig.resendApiKey || '').trim();
-    const envResendKey = readEnvOrFallback(env?.RESEND_API_KEY, '');
-    const resendApiKey = dbResendKey || envResendKey;
+    const payloadRawKey =
+      typeof body.resendApiKey === 'string'
+        ? body.resendApiKey.trim()
+        : typeof body.apiKey === 'string'
+        ? body.apiKey.trim()
+        : '';
+    const payloadResendKey =
+      payloadRawKey && payloadRawKey.length <= 256 && !/[\r\n]/.test(payloadRawKey)
+        ? payloadRawKey
+        : '';
 
+    const resendApiKey = envResendKey || dbResendKey || payloadResendKey;
     if (!resendApiKey) {
-      return jsonResponse(request, 400, {
+      return jsonResponse(request, env, 400, {
         ok: false,
         error:
-          'RESEND_API_KEY is not configured yet. Paste your Resend API key under Resend API settings and click "Save Company Mail & Email API Settings" first.',
+          'RESEND_API_KEY is not configured. Set RESEND_API_KEY in Cloudflare Pages environment variables, save it in Super Admin email settings, or pass it in the authenticated request payload.',
         code: 'RESEND_API_KEY_MISSING',
         providerUsed: 'resend',
       });
     }
 
+    // 4. Resolve and validate sender ("from")
+    const requestedFrom = typeof body.from === 'string' ? body.from.trim() : '';
+    if (requestedFrom && !isValidFromEmail(requestedFrom)) {
+      return jsonResponse(request, env, 400, {
+        ok: false,
+        error: 'Invalid "from" email address format.',
+        code: 'INVALID_FROM_EMAIL',
+      });
+    }
     const candidateFrom =
+      requestedFrom ||
       String(dbConfig.resendFromEmail || '').trim() ||
       readEnvOrFallback(env?.RESEND_FROM_EMAIL, '') ||
       DEFAULT_FROM_EMAIL;
     const fromEmail = isValidFromEmail(candidateFrom) ? candidateFrom : DEFAULT_FROM_EMAIL;
 
+    // 5. Resolve subject, html, and text bodies
     const sentAtIso = new Date().toISOString();
-    const rawSubject =
+    const subject =
       typeof body.subject === 'string' && body.subject.trim()
         ? body.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
         : 'ALPHATRDX Super Admin — Live Email Delivery Confirmation';
 
-    const customText =
-      typeof body.text === 'string' && body.text.trim()
-        ? body.text.trim().slice(0, 5000)
-        : '';
+    const rawHtml = typeof body.html === 'string' ? body.html.trim() : '';
+    const rawText = typeof body.text === 'string' ? body.text.trim() : '';
 
-    const textBody =
-      customText ||
-      [
+    if (rawHtml.length > MAX_HTML_BYTES) {
+      return jsonResponse(request, env, 400, {
+        ok: false,
+        error: `HTML body exceeds maximum size of ${MAX_HTML_BYTES} characters.`,
+        code: 'HTML_TOO_LARGE',
+      });
+    }
+    if (rawText.length > MAX_TEXT_BYTES) {
+      return jsonResponse(request, env, 400, {
+        ok: false,
+        error: `Text body exceeds maximum size of ${MAX_TEXT_BYTES} characters.`,
+        code: 'TEXT_TOO_LARGE',
+      });
+    }
+
+    const resendPayload = {
+      from: fromEmail,
+      to: recipients,
+      subject,
+    };
+
+    if (rawHtml) {
+      resendPayload.html = rawHtml;
+      if (rawText) {
+        resendPayload.text = rawText;
+      }
+    } else if (rawText) {
+      resendPayload.text = rawText;
+      resendPayload.html = buildBrandedTestHtml({
+        heading: subject,
+        intro: 'This message was dispatched securely from the ALPHATRDX Super Admin Desk.',
+        rows: [
+          { label: 'Triggered By', value: caller.email },
+          { label: 'Recipient', value: recipients.join(', ') },
+          { label: 'Delivery Engine', value: 'RESEND API (Cloudflare Pages Function)' },
+          { label: 'UTC Timestamp', value: sentAtIso },
+        ],
+        customMessage: rawText,
+      });
+    } else {
+      resendPayload.text = [
         'ALPHATRDX Email Automation & Security Verification',
         '',
         'Status: Live Resend API delivery pipeline verified successfully.',
         `Triggered By: ${caller.email}`,
-        `Recipient: ${toEmail}`,
+        `Recipient: ${recipients.join(', ')}`,
         `Timestamp (UTC): ${sentAtIso}`,
       ].join('\n');
+      resendPayload.html = buildBrandedTestHtml({
+        heading: 'Live Email Delivery Confirmed',
+        intro:
+          'Your Resend API configuration is active and delivering live emails via Cloudflare Pages.',
+        rows: [
+          { label: 'Triggered By', value: caller.email },
+          { label: 'Recipient', value: recipients.join(', ') },
+          { label: 'Delivery Engine', value: 'RESEND API (Cloudflare Pages Function)' },
+          { label: 'UTC Timestamp', value: sentAtIso },
+        ],
+        customMessage: '',
+      });
+    }
 
-    const htmlBody = buildBrandedTestHtml({
-      heading: customText ? rawSubject : 'Live Email Delivery Confirmed',
-      intro: customText
-        ? 'This message was dispatched securely from the ALPHATRDX Super Admin Desk.'
-        : 'Your saved Resend API configuration in Firestore (adminSecrets/emailConfig) is active and delivering live emails via Cloudflare Pages.',
-      rows: [
-        { label: 'Triggered By', value: caller.email },
-        { label: 'Recipient', value: toEmail },
-        { label: 'Delivery Engine', value: 'RESEND API (Cloudflare Pages Function)' },
-        { label: 'UTC Timestamp', value: sentAtIso },
-      ],
-      customMessage: customText || '',
-    });
-
-    // 4. Dispatch via Resend REST API
+    // 6. Dispatch via Resend REST API
     const resendRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${resendApiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [toEmail],
-        subject: rawSubject,
-        text: textBody,
-        html: htmlBody,
-      }),
+      body: JSON.stringify(resendPayload),
     });
 
     const resendData = await resendRes.json().catch(() => ({}));
@@ -468,25 +546,33 @@ export async function onRequestPost(context) {
         resendData?.message ||
         resendData?.error?.message ||
         `Resend API rejected the request (HTTP ${resendRes.status}).`;
-      return jsonResponse(request, resendRes.status >= 400 && resendRes.status < 600 ? resendRes.status : 502, {
-        ok: false,
-        error: apiErr,
-        code: 'RESEND_DELIVERY_FAILED',
-        providerUsed: 'resend',
-        fromEmail,
-      });
+      return jsonResponse(
+        request,
+        env,
+        resendRes.status >= 400 && resendRes.status < 600 ? resendRes.status : 502,
+        {
+          ok: false,
+          error: apiErr,
+          code: 'RESEND_DELIVERY_FAILED',
+          providerUsed: 'resend',
+          fromEmail,
+        }
+      );
     }
 
     const messageId = typeof resendData?.id === 'string' ? resendData.id : '';
-    const auditDetails = `Live test email delivered to ${toEmail} via RESEND (Cloudflare Pages Function).`;
+    const recipientSummary = recipients.join(', ');
+    const auditDetails = `Live email delivered to ${recipientSummary} via RESEND (Cloudflare Pages Function).`;
     await writeSanitizedAuditLog(idToken, fb, caller, auditDetails, messageId);
 
-    return jsonResponse(request, 200, {
+    return jsonResponse(request, env, 200, {
       ok: true,
-      message: `Live test email delivered to ${toEmail} via Resend API.`,
+      id: messageId,
       messageId,
-      providerUsed: 'resend',
+      to: recipients,
       fromEmail,
+      providerUsed: 'resend',
+      message: `Live email delivered to ${recipientSummary} via Resend API.`,
     });
   } catch (err) {
     const statusCode =
@@ -498,9 +584,9 @@ export async function onRequestPost(context) {
         ? err.code
         : 'SEND_EMAIL_ERROR';
     const message =
-      err instanceof Error ? err.message : 'Unexpected error while sending live test email.';
+      err instanceof Error ? err.message : 'Unexpected error while sending live email.';
 
-    return jsonResponse(request, statusCode, {
+    return jsonResponse(request, env, statusCode, {
       ok: false,
       error: message,
       code,
