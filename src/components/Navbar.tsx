@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -10,15 +11,16 @@ import {
   CreditCard,
   FileText,
   Globe,
+  Headphones,
   Home,
   Layers,
   Lock,
   Menu,
   Newspaper,
-  PanelLeft,
   PlayCircle,
   Rocket,
   ShieldCheck,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -49,16 +51,16 @@ interface NavbarProps {
   hasTopBanner?: boolean;
 }
 
+type PillTabId = 'home' | 'markets' | 'mining' | 'vault' | 'support';
+
 export const Navbar: React.FC<NavbarProps> = ({
   companyName,
   coinName,
   boosterName = 'ATXBooster',
   activeSection,
-  authMode = 'signin',
   onSelectSection,
   onOpenSignIn,
   onOpenRegister,
-  globalPaused,
   isSignedIn = false,
   isMentor = false,
   requireSignupForModules = true,
@@ -69,6 +71,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   hasTopBanner = false,
 }) => {
   const [slideBarOpen, setSlideBarOpen] = useState(false);
+  const [hoveredPill, setHoveredPill] = useState<PillTabId | null>(null);
+  const [selectedPillOverride, setSelectedPillOverride] = useState<PillTabId | null>(null);
   const { t } = useLanguage();
 
   const exchangerBadge = resolveExchangerNavBadge(exchangerConfig);
@@ -79,21 +83,127 @@ export const Navbar: React.FC<NavbarProps> = ({
       ? 'text-rose-200 bg-rose-500/20 border border-rose-400/60'
       : 'text-amber-200 bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/25 border border-amber-400/60 shadow-[0_0_12px_rgba(251,191,36,0.45)]';
 
+  const derivedActivePill: PillTabId = (() => {
+    if (
+      activeSection === 'forex' ||
+      activeSection === 'forex-news' ||
+      activeSection === 'exchanger' ||
+      activeSection === 'ai-trading'
+    ) {
+      return 'markets';
+    }
+    if (
+      activeSection === 'booster' ||
+      activeSection === 'pump-fun' ||
+      activeSection === 'meme-launchpad'
+    ) {
+      return 'mining';
+    }
+    if (
+      activeSection === 'plans' ||
+      activeSection === 'virtual-cards' ||
+      activeSection === 'auth'
+    ) {
+      return 'vault';
+    }
+    if (
+      activeSection === 'how-it-works' ||
+      activeSection === 'roadmap' ||
+      activeSection === 'mentor-referral' ||
+      activeSection === 'terms'
+    ) {
+      return 'support';
+    }
+    return 'home';
+  })();
+
+  const activePill: PillTabId = selectedPillOverride ?? derivedActivePill;
+  const visualPill: PillTabId = hoveredPill ?? activePill;
+
+  useEffect(() => {
+    setSelectedPillOverride(null);
+  }, [activeSection]);
+
+  const glassNavItems: {
+    id: PillTabId;
+    label: string;
+    Icon: React.ComponentType<{ className?: string }>;
+    onClick: () => void;
+  }[] = [
+    {
+      id: 'home',
+      label: 'Home',
+      Icon: Home,
+      onClick: () => {
+        setSelectedPillOverride('home');
+        onSelectSection('home');
+      },
+    },
+    {
+      id: 'markets',
+      label: 'Markets',
+      Icon: TrendingUp,
+      onClick: () => {
+        setSelectedPillOverride('markets');
+        onSelectSection(isSignedIn ? 'forex' : 'forex-news');
+      },
+    },
+    {
+      id: 'mining',
+      label: 'Mining',
+      Icon: Cpu,
+      onClick: () => {
+        setSelectedPillOverride('mining');
+        onSelectSection('booster');
+      },
+    },
+    {
+      id: 'vault',
+      label: 'Vault',
+      Icon: ShieldCheck,
+      onClick: () => {
+        setSelectedPillOverride('vault');
+        if (isSignedIn && onOpenDashboard) {
+          onOpenDashboard();
+          return;
+        }
+        if (activeSection !== 'home') {
+          onSelectSection('home');
+          window.setTimeout(() => {
+            document
+              .getElementById('alpha-identity-gate')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 90);
+        } else {
+          document
+            .getElementById('alpha-identity-gate')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      },
+    },
+    {
+      id: 'support',
+      label: 'Support',
+      Icon: Headphones,
+      onClick: () => {
+        setSelectedPillOverride('support');
+        onSelectSection('how-it-works');
+      },
+    },
+  ];
+
   const publicNavItems: {
     id: NavSection;
     label: string;
-    topLabel: string;
     Icon: React.ComponentType<{ className?: string }>;
     badge?: string;
     badgeClassName?: string;
-    visibilityClass?: string;
   }[] = [
-    { id: 'home', label: t('nav.home', 'Home'), topLabel: 'Home', Icon: Home },
-    { id: 'plans', label: t('nav.plans', 'Plans'), topLabel: 'Plans', Icon: Layers },
+    { id: 'home', label: t('nav.home', 'Home'), Icon: Home },
+    { id: 'plans', label: t('nav.plans', 'Plans & Vault Tiers'), Icon: Layers },
     {
       id: 'exchanger',
-      label: 'Exchanger',
-      topLabel: 'Exchanger',
+      label: 'Multi-Currency Exchanger',
       Icon: ArrowLeftRight,
       badge: exchangerBadge.text || undefined,
       badgeClassName: exchangerBadgeClass,
@@ -101,50 +211,16 @@ export const Navbar: React.FC<NavbarProps> = ({
     {
       id: 'virtual-cards',
       label: 'Virtual Cards',
-      topLabel: 'Virtual Cards',
       Icon: CreditCard,
       badge: 'COMING SOON',
       badgeClassName:
         'text-amber-100 bg-gradient-to-r from-amber-500/35 via-yellow-400/25 to-emerald-500/35 border border-amber-400/80 shadow-[0_0_16px_rgba(251,191,36,0.65)]',
     },
-    {
-      id: 'meme-launchpad',
-      label: 'Meme Launchpad',
-      topLabel: 'Launchpad',
-      Icon: Rocket,
-      visibilityClass: 'hidden xl:inline-flex',
-    },
-    {
-      id: 'booster',
-      label: boosterName,
-      topLabel: boosterName,
-      Icon: Cpu,
-      visibilityClass: 'hidden 2xl:inline-flex',
-    },
-    {
-      id: 'roadmap',
-      label: 'Roadmap',
-      topLabel: 'Roadmap',
-      Icon: Compass,
-      visibilityClass: 'hidden 2xl:inline-flex',
-    },
-    {
-      id: 'how-it-works',
-      label: t('nav.howItWorks', 'How It Works'),
-      topLabel: 'Guide',
-      Icon: PlayCircle,
-      visibilityClass: 'hidden 2xl:inline-flex',
-    },
-  ];
-
-  const drawerExtraNavItems: {
-    id: NavSection;
-    label: string;
-    Icon: React.ComponentType<{ className?: string }>;
-    badge?: string;
-    badgeClassName?: string;
-  }[] = [
-    { id: 'forex-news', label: t('nav.forexNews', 'Forex News'), Icon: Newspaper },
+    { id: 'meme-launchpad', label: 'Meme Launchpad', Icon: Rocket },
+    { id: 'booster', label: `${boosterName} Mining`, Icon: Cpu },
+    { id: 'roadmap', label: 'Roadmap', Icon: Compass },
+    { id: 'how-it-works', label: t('nav.howItWorks', 'Guide & Support'), Icon: PlayCircle },
+    { id: 'forex-news', label: t('nav.forexNews', 'Forex & Crypto Markets'), Icon: Newspaper },
     {
       id: 'mentor-referral',
       label: isMentor ? t('nav.referralsMentor', 'Referrals & Mentor') : t('nav.referrals', 'Referrals'),
@@ -183,11 +259,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
   const gatedModuleItems = allGatedModuleItems.filter((item) => item.enabled);
 
-  const isSignInActive = activeSection === 'auth' && authMode === 'signin';
-  const isRegisterActive = activeSection === 'auth' && authMode === 'signup';
-  const isGatedModuleActive =
-    activeSection === 'ai-trading' || activeSection === 'forex' || activeSection === 'pump-fun';
-
   useEffect(() => {
     if (!slideBarOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -202,154 +273,122 @@ export const Navbar: React.FC<NavbarProps> = ({
     onSelectSection(section);
   };
 
+  const handleLaunchTerminal = () => {
+    if (isSignedIn && onOpenDashboard) {
+      onOpenDashboard();
+      return;
+    }
+    onOpenSignIn();
+  };
+
   return (
     <>
+      {/* Floating Glassmorphism Pill Navbar ("Glassy Navbar V10" Style) */}
       <header
-        className={`sticky ${
-          hasTopBanner ? 'top-11' : 'top-0'
-        } z-40 bg-[#080D19]/92 backdrop-blur-xl border-b border-slate-800/80 text-white`}
+        className={`glassy-v10-shell sticky ${
+          hasTopBanner ? 'top-14' : 'top-5'
+        } z-50 px-3 sm:px-5 pt-2 pb-1 pointer-events-none font-portal`}
       >
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Left: Slide Bar Trigger + Brand (never shrinks or overlaps) */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSlideBarOpen(true)}
-              aria-label="Open Navigation Menu"
-              title="Open Navigation Menu"
-              aria-expanded={slideBarOpen}
-              className="inline-flex items-center gap-1.5 p-2 sm:px-2.5 lg:p-2 rounded-lg border border-amber-500/35 bg-[#12192B] hover:bg-[#19233D] hover:border-amber-400/65 text-amber-200 hover:text-white text-xs font-semibold transition-colors shrink-0"
-            >
-              <Menu className="w-4 h-4 text-amber-400" />
-              <span className="hidden sm:inline lg:hidden">Menu</span>
-            </button>
-
-            <button
+        <div
+          className="pointer-events-auto mx-auto max-w-4xl rounded-full px-2.5 py-2 flex items-center justify-between gap-2 bg-white/10 backdrop-blur-2xl border border-white/25 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_12px_32px_rgba(0,0,0,0.45)]"
+        >
+          {/* Left Zone: Circular Glossy 3D Bronze-Obsidian Brand Emblem + Mobile Menu Trigger */}
+          <div className="flex items-center gap-2 shrink-0">
+            <motion.button
               type="button"
               data-edit-kind="branding"
               data-edit-key="brand_logo"
-              data-edit-label="Navbar Brand & Logo"
-              onClick={() => onSelectSection('home')}
-              className="flex items-center gap-2 whitespace-nowrap shrink-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg"
+              data-edit-label="Navbar Brand Emblem"
+              aria-label={`${companyName} Home`}
+              title={`${companyName} · alphatrdx.com`}
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              onClick={() => {
+                setSelectedPillOverride('home');
+                onSelectSection('home');
+              }}
+              className="relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 bg-gradient-to-br from-[#3C2C14] via-[#171A24] to-[#080A0F] border border-amber-300/40 shadow-[inset_0_1.5px_2px_rgba(255,255,255,0.35),inset_0_-4px_8px_rgba(0,0,0,0.7),0_6px_16px_rgba(0,0,0,0.55)] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
-              <AlphatradexLogo3D variant="mark" size="sm" companyName={companyName} />
-              <span className="font-display font-bold text-sm sm:text-base tracking-tight text-white">
-                {companyName}
+              {/* Subtle specular upper crescent */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[2px] rounded-full bg-gradient-to-b from-white/20 via-transparent to-transparent"
+              />
+              {/* Centered glowing gold 4-point sparkle/alpha emblem */}
+              <span
+                aria-hidden="true"
+                className="relative text-xl leading-none text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.9)] select-none"
+              >
+                ✦
               </span>
-            </button>
-          </div>
-
-          {/* Center: Clean Single-Row Core Links */}
-          <nav
-            aria-label="Primary Navigation"
-            className="hidden lg:flex items-center justify-center gap-3.5 xl:gap-5 min-w-0"
-          >
-            {publicNavItems.map((item) => {
-              const isActive = activeSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectSection(item.id)}
-                  className={`${
-                    item.visibilityClass || 'inline-flex'
-                  } items-center gap-1.5 text-[13px] xl:text-sm font-medium whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
-                    isActive
-                      ? 'text-amber-400 border-amber-400'
-                      : 'text-slate-300 border-transparent hover:text-white hover:border-slate-600'
-                  }`}
-                >
-                  <span>{item.topLabel}</span>
-                  {item.badge && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[9px] leading-none font-mono font-bold tracking-wider ${
-                        item.badgeClassName ||
-                        'text-amber-200 bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/25 border border-amber-400/60 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            </motion.button>
 
             <button
               type="button"
               onClick={() => setSlideBarOpen(true)}
-              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                isGatedModuleActive
-                  ? 'border-amber-400/70 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-700/90 bg-slate-900/75 hover:border-amber-500/50 text-slate-200 hover:text-white'
-              }`}
+              aria-label="Open Platform Menu"
+              title="All Desks & Settings"
+              aria-expanded={slideBarOpen}
+              className="w-9 h-9 rounded-full flex items-center justify-center bg-black/30 hover:bg-black/50 border border-white/15 hover:border-amber-400/45 text-slate-200 hover:text-amber-300 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
-              <PanelLeft className="w-3.5 h-3.5 text-amber-400" />
-              <span>AI · FX · Coin</span>
-              {requireSignupForModules && !isSignedIn && <Lock className="w-3 h-3 text-amber-400/80" />}
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              <Menu className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Center Zone: 5 Morphing Pill Navigation Links (Framer Motion layoutId="alphaNavPill") */}
+          <nav
+            aria-label="Primary Navigation"
+            onMouseLeave={() => setHoveredPill(null)}
+            className="hidden md:flex items-center gap-1 min-w-0"
+          >
+            {glassNavItems.map(({ id, label, Icon, onClick }) => {
+              const isHighlighted = visualPill === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onMouseEnter={() => setHoveredPill(id)}
+                  onFocus={() => setHoveredPill(id)}
+                  onBlur={() => setHoveredPill(null)}
+                  onClick={onClick}
+                  className={`relative rounded-full px-4 py-2 text-[13px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    isHighlighted
+                      ? 'text-slate-950 font-semibold'
+                      : 'text-slate-100/85 hover:text-white font-medium'
+                  }`}
+                >
+                  {isHighlighted && (
+                    <motion.span
+                      layoutId="alphaNavPill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 rounded-full bg-amber-400/95 shadow-[0_4px_16px_rgba(245,158,11,0.35),inset_0_1px_1px_rgba(255,255,255,0.65)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <Icon
+                    className={`relative z-10 w-3.5 h-3.5 stroke-[1.75] shrink-0 transition-colors ${
+                      isHighlighted ? 'text-slate-950' : 'text-amber-300/85'
+                    }`}
+                  />
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
           </nav>
 
-          {/* Right: Theme Switcher, Language Switcher, Status (2xl+), & Auth Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <ThemeSwitcher variant="compact" />
-            <LanguageSwitcher variant="dark" compact />
-
-            <span
-              className={`hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold whitespace-nowrap shrink-0 border ${
-                globalPaused
-                  ? 'bg-amber-950/60 text-amber-300 border-amber-700/60'
-                  : 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
-              }`}
+          {/* Right Zone: High-Contrast Matte Obsidian Pill CTA Button */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <motion.button
+              type="button"
+              onClick={handleLaunchTerminal}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              className="group rounded-full px-4 sm:px-5 py-2.5 bg-[#0D1018] hover:bg-[#141824] text-amber-50 text-xs sm:text-[13px] font-semibold tracking-tight whitespace-nowrap shrink-0 inline-flex items-center gap-2 border border-white/10 border-t-amber-400/40 shadow-[0_8px_20px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(251,191,36,0.28)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              {globalPaused ? t('nav.deskPaused', 'DESK PAUSED') : t('nav.liveDesk', 'LIVE DESK')}
-            </span>
-
-            {isSignedIn && onOpenDashboard ? (
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {isMentor && onOpenMentorDashboard && (
-                  <button
-                    type="button"
-                    onClick={onOpenMentorDashboard}
-                    className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-200 border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Mentor
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onOpenDashboard}
-                  className="px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 transition-colors shadow-sm whitespace-nowrap shrink-0"
-                >
-                  Dashboard
-                </button>
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenSignIn}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 border ${
-                    isSignInActive
-                      ? 'bg-slate-800 text-amber-300 border-amber-400'
-                      : 'text-slate-200 border-slate-700 hover:bg-slate-800 hover:text-white'
-                  }`}
-                >
-                  {t('nav.signIn', 'Sign In')}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-white transition-colors shadow-sm whitespace-nowrap shrink-0 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 ${
-                    isRegisterActive ? 'ring-2 ring-amber-400/60' : ''
-                  }`}
-                >
-                  {t('nav.register', 'Register')}
-                </button>
-              </>
-            )}
+              <span>{isSignedIn ? 'Open Terminal' : 'Launch Terminal'}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-amber-400 transition-transform duration-200 group-hover:translate-x-1" />
+            </motion.button>
           </div>
         </div>
       </header>
@@ -359,14 +398,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div
           onClick={() => setSlideBarOpen(false)}
           aria-hidden="true"
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm transition-opacity"
         />
       )}
 
-      {/* Executive Left Slide Bar Drawer */}
+      {/* Executive Left Slide Bar Drawer (Full Platform Navigation, Theme, Language & Account Actions) */}
       <aside
         aria-label="Portal Navigation Slide Bar"
-        className={`fixed inset-y-0 left-0 z-50 w-80 max-w-[86vw] bg-[#080D1A]/98 backdrop-blur-2xl border-r border-amber-500/25 shadow-[20px_0_60px_rgba(0,0,0,0.75)] flex flex-col justify-between transition-transform duration-300 ease-out ${
+        className={`fixed inset-y-0 left-0 z-[70] w-80 max-w-[86vw] bg-[#0B0D12]/98 backdrop-blur-2xl border-r border-amber-400/20 shadow-[20px_0_60px_rgba(0,0,0,0.8)] flex flex-col justify-between transition-transform duration-300 ease-out ${
           slideBarOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
         }`}
       >
@@ -380,7 +419,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {companyName}
                 </div>
                 <div className="text-[11px] font-mono text-amber-400/90 truncate">
-                  Hybrid Assets · Trading &amp; Digital Xchange
+                  alphatrdx.com · Web3 &amp; FX Portal
                 </div>
               </div>
             </div>
@@ -394,12 +433,34 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
 
+          {/* Mobile Quick Pill Tabs */}
+          <div className="md:hidden grid grid-cols-2 gap-2">
+            {glassNavItems.map(({ id, label, Icon, onClick }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setSlideBarOpen(false);
+                  onClick();
+                }}
+                className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+                  activePill === id
+                    ? 'bg-amber-400/95 text-slate-950 border-amber-300'
+                    : 'bg-[#12151E] border-amber-400/15 text-slate-200 hover:border-amber-400/40'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
           {/* Public Overview Section */}
           <div className="space-y-1.5">
             <div className="px-2 text-[11px] font-mono uppercase tracking-wider text-slate-400">
               Overview &amp; Packages
             </div>
-            {[...publicNavItems, ...drawerExtraNavItems].map(({ id, label, Icon, badge, badgeClassName }) => {
+            {publicNavItems.map(({ id, label, Icon, badge, badgeClassName }) => {
               const isActive = activeSection === id;
               return (
                 <button
@@ -419,7 +480,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] leading-none font-mono font-bold tracking-wider shrink-0 ${
                           badgeClassName ||
-                          'text-amber-200 bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/25 border border-amber-400/60 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                          'text-amber-200 bg-gradient-to-r from-amber-500/25 via-amber-400/20 to-emerald-500/25 border border-amber-400/60'
                         }`}
                       >
                         {badge}
@@ -432,7 +493,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </div>
 
-          {/* Exclusive Trading & Coin Section (Sign Up Required) */}
+          {/* Exclusive Trading & Coin Section */}
           <div className="space-y-2 pt-2 border-t border-slate-800/80">
             <div className="px-2 flex items-center justify-between text-[11px] font-mono uppercase tracking-wider">
               <span className="text-amber-400 font-semibold">Trading &amp; Coin Desk</span>
@@ -458,7 +519,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className={`w-full p-3 rounded-xl border text-left transition-colors flex items-center justify-between gap-3 ${
                         isActive
                           ? 'bg-amber-500/15 border-amber-400/70 text-white'
-                          : 'bg-[#0F172A]/85 border-slate-800 hover:border-amber-500/55 text-slate-200 hover:bg-[#141F38]'
+                          : 'bg-[#12151E] border-slate-800 hover:border-amber-500/55 text-slate-200 hover:bg-[#171C28]'
                       }`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
@@ -490,8 +551,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Theme Switcher, Install Mobile App + Compliance Link */}
+          {/* Theme Switcher, Language Switcher, Install Mobile App + Compliance Link */}
           <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="text-xs font-medium text-slate-400">Language</span>
+              <LanguageSwitcher variant="dark" compact />
+            </div>
             <ThemeSwitcher variant="drawer" />
             <PWAInstallButton variant="drawer" companyName={companyName} />
             <button
@@ -513,7 +578,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Slide Bar Bottom Auth / Vault Actions */}
-        <div className="p-5 border-t border-slate-800/90 bg-[#060A14] space-y-2.5">
+        <div className="p-5 border-t border-slate-800/90 bg-[#080A0F] space-y-2.5">
           {isSignedIn && onOpenDashboard ? (
             <div className="space-y-2">
               {isMentor && onOpenMentorDashboard && (
@@ -535,7 +600,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setSlideBarOpen(false);
                   onOpenDashboard();
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span>Open Vault Dashboard</span>
                 <ArrowRight className="w-4 h-4" />
@@ -559,7 +624,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setSlideBarOpen(false);
                   onOpenRegister();
                 }}
-                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold transition-colors"
+                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-bold transition-colors"
               >
                 Sign Up (KYC)
               </button>

@@ -34,6 +34,85 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .font-portal {
+    font-family: "Poppins", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Obsidian-Gold Soft 3D Neumorphism System */
+  .obsidian-spotlight-canvas {
+    background-color: #0b0d12;
+    background-image:
+      radial-gradient(circle at 50% 42%, rgba(245, 158, 11, 0.085) 0%, rgba(251, 191, 36, 0.025) 32%, transparent 62%),
+      radial-gradient(circle at center, #181c26 0%, #090b0f 100%);
+  }
+
+  .neu-obsidian-card {
+    background-color: #12151e;
+    border: 1px solid rgba(251, 191, 36, 0.14);
+    box-shadow:
+      -6px -6px 14px rgba(255, 255, 255, 0.04),
+      8px 8px 18px rgba(0, 0, 0, 0.75);
+  }
+
+  .neu-obsidian-tile {
+    background: linear-gradient(145deg, #161a25 0%, #0f121a 100%);
+    border: 1px solid rgba(251, 191, 36, 0.12);
+    box-shadow:
+      -7px -7px 16px rgba(255, 255, 255, 0.04),
+      10px 10px 22px rgba(0, 0, 0, 0.8),
+      inset 1px 1px 1px rgba(255, 255, 255, 0.05);
+  }
+
+  .neu-obsidian-inset {
+    background-color: #0d1017;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    box-shadow:
+      inset 4px 4px 8px rgba(0, 0, 0, 0.8),
+      inset -3px -3px 7px rgba(255, 255, 255, 0.04);
+  }
+
+  .neu-obsidian-button {
+    background: linear-gradient(145deg, #1a1f2c 0%, #11151f 100%);
+    border: 1px solid rgba(251, 191, 36, 0.2);
+    box-shadow:
+      -5px -5px 12px rgba(255, 255, 255, 0.045),
+      7px 7px 16px rgba(0, 0, 0, 0.82);
+    transition: box-shadow 160ms ease, transform 160ms ease, border-color 160ms ease, color 160ms ease;
+  }
+
+  .neu-obsidian-button:hover:not(:disabled) {
+    border-color: rgba(251, 191, 36, 0.45);
+  }
+
+  .neu-obsidian-button:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow:
+      inset 4px 4px 10px rgba(0, 0, 0, 0.85),
+      inset -3px -3px 8px rgba(255, 255, 255, 0.04);
+  }
+
+  .neu-gold-button {
+    background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 65%, #d97706 100%);
+    border: 1px solid rgba(254, 243, 199, 0.45);
+    box-shadow:
+      -4px -4px 12px rgba(251, 191, 36, 0.14),
+      6px 8px 20px rgba(0, 0, 0, 0.72),
+      0 0 24px rgba(245, 158, 11, 0.28),
+      inset 0 1px 1px rgba(255, 255, 255, 0.55);
+    transition: box-shadow 160ms ease, transform 160ms ease, filter 160ms ease;
+  }
+
+  .neu-gold-button:hover:not(:disabled) {
+    filter: brightness(1.05);
+  }
+
+  .neu-gold-button:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow:
+      inset 3px 3px 8px rgba(120, 53, 15, 0.65),
+      inset -2px -2px 6px rgba(254, 243, 199, 0.35);
+  }
 }
 
 @keyframes ticker-scroll {
@@ -146,7 +225,7 @@ html[data-theme="gold-glassy"] :is(
   header,
   footer,
   aside
-):not(.bg-white) {
+):not(.bg-white):not(.glassy-v10-shell) {
   background-color: var(--gold-glass-chrome);
   border-color: var(--gold-border);
   box-shadow: var(--gold-sheen);

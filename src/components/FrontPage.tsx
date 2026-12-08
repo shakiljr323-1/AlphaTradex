@@ -60,6 +60,7 @@ import { CorporateRoadmapSection } from './CorporateRoadmapSection';
 import { MultiCurrencyExchangerView } from './MultiCurrencyExchangerView';
 import { VirtualCardsEcosystemSection } from './VirtualCardsEcosystemSection';
 import { ActiveNodePackagesSection, UpcomingFuturesBoard } from './MidnightLaunchSections';
+import { NeumorphicIdentityGate } from './NeumorphicIdentityGate';
 
 interface FrontPageProps {
   activeSection: NavSection;
@@ -1593,7 +1594,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
   // DEDICATED FULL-WIDTH PAGES (Zero Sign In / Sign Up forms shown here)
   // ============================================================================
   return (
-    <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8 lg:py-12 space-y-8">
+    <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-10 lg:pt-7 lg:pb-14 space-y-8">
       <BannerAdSlot
         bannerAds={platformConfig.bannerAds}
         placement="all_pages"
@@ -1696,7 +1697,16 @@ export const FrontPage: React.FC<FrontPageProps> = ({
         ];
 
         return (
-          <div className="space-y-6">
+          <div className="space-y-8">
+            {/* Centerpiece: Dark-Obsidian & Gold 3D Neumorphic Security & Identity Verification Gate */}
+            <NeumorphicIdentityGate
+              companyName={platformConfig.companyName}
+              isSignedIn={Boolean(authUser)}
+              onSelectSection={onSelectSection}
+              onOpenAuth={onOpenAuth}
+              onOpenDashboard={onOpenDashboard}
+            />
+
             {/* Compact Hero Card */}
             <div className="bg-[#0B111E]/80 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
