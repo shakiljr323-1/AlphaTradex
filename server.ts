@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { registerWeb3PaymentRoutes } from './server/web3PaymentService.ts';
+import { fetchLiveMyfxbookAndMarketFeed } from './server/liveMyfxbookFeed.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -362,7 +363,13 @@ async function generateMarketNewsWithGemini(): Promise<MarketNewsFeedResponse> {
     if (
       errStatus === 429 ||
       errStatus === 400 ||
+      errStatus === 500 ||
+      errStatus === 502 ||
+      errStatus === 503 ||
+      errStatus === 504 ||
       errMsg.includes('RESOURCE_EXHAUSTED') ||
+      errMsg.includes('UNAVAILABLE') ||
+      errMsg.includes('high demand') ||
       errMsg.includes('Search')
     ) {
       const structuredPrompt = buildMarketPrompt(todayStr, nowIso, false);
@@ -383,20 +390,16 @@ async function generateMarketNewsWithGemini(): Promise<MarketNewsFeedResponse> {
           (secondaryErr as { status?: number; statusCode?: number })?.status ??
           (secondaryErr as { statusCode?: number })?.statusCode;
         console.warn('[market-news] Primary model JSON fallback failed:', secStatus, secMsg.slice(0, 300));
-        if (secStatus === 429 || secMsg.includes('RESOURCE_EXHAUSTED')) {
-          response = await ai.models.generateContent({
-            model: 'gemini-3.1-flash-lite',
-            contents: structuredPrompt,
-            config: {
-              systemInstruction,
-              thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-              responseMimeType: 'application/json',
-              responseSchema: MARKET_NEWS_SCHEMA,
-            },
-          });
-        } else {
-          throw secondaryErr;
-        }
+        response = await ai.models.generateContent({
+          model: 'gemini-3.1-flash-lite',
+          contents: structuredPrompt,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+            responseMimeType: 'application/json',
+            responseSchema: MARKET_NEWS_SCHEMA,
+          },
+        });
       }
     } else {
       throw groundingErr;
@@ -598,6 +601,51 @@ async function generateMarketNewsWithGemini(): Promise<MarketNewsFeedResponse> {
   return feed;
 }
 
+async function publishLiveMyfxbookMarketNews(): Promise<MarketNewsFeedResponse> {
+  try {
+    const live = await fetchLiveMyfxbookAndMarketFeed();
+    const now = new Date();
+    const nowIso = now.toISOString();
+
+    const titleSet = new Set<string>();
+    const mergedArticles: MarketNewsArticle[] = [];
+    for (const art of [...live.articles, ...rollingArticles]) {
+      const key = art.title.toLowerCase().trim();
+      if (!titleSet.has(key)) {
+        titleSet.add(key);
+        mergedArticles.push(art);
+      }
+      if (mergedArticles.length >= 24) break;
+    }
+    rollingArticles = mergedArticles;
+
+    publishCount += 1;
+    lastGeneratedAtMs = now.getTime();
+
+    const feed: MarketNewsFeedResponse = {
+      dailyBriefing: live.dailyBriefing,
+      tickerHeadlines: live.tickerHeadlines,
+      articles: rollingArticles,
+      sentimentPairs: live.sentimentPairs,
+      economicEvents: live.economicEvents,
+      groundingSources: live.groundingSources,
+      lastAutoPostAtIso: nowIso,
+      nextAutoPostAtIso: new Date(lastGeneratedAtMs + AUTO_POST_INTERVAL_MS).toISOString(),
+      autoPostIntervalMinutes: Math.round(AUTO_POST_INTERVAL_MS / 60000),
+      publishCount,
+    };
+
+    cachedFeed = feed;
+    return feed;
+  } catch (rssErr: unknown) {
+    console.warn(
+      '[market-news] Live Myfxbook RSS feed failed, falling back to Gemini:',
+      rssErr instanceof Error ? rssErr.message : String(rssErr)
+    );
+    return generateMarketNewsWithGemini();
+  }
+}
+
 async function getOrPublishMarketNews(forceRefresh = false): Promise<MarketNewsFeedResponse> {
   const nowMs = Date.now();
   const isFresh = cachedFeed && nowMs - lastGeneratedAtMs < AUTO_POST_INTERVAL_MS;
@@ -615,7 +663,7 @@ async function getOrPublishMarketNews(forceRefresh = false): Promise<MarketNewsF
   }
 
   if (!inFlightGeneration) {
-    inFlightGeneration = generateMarketNewsWithGemini().finally(() => {
+    inFlightGeneration = publishLiveMyfxbookMarketNews().finally(() => {
       inFlightGeneration = null;
     });
   }

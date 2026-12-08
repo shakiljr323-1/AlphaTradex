@@ -139,10 +139,16 @@ export async function fetchMarketNews(forceRefresh = false): Promise<MarketNewsF
   }
 
   const req = (async () => {
-    const res = await fetch(forceRefresh ? '/api/market-news/refresh' : '/api/market-news', {
+    let res = await fetch(forceRefresh ? '/api/market-news/refresh' : '/api/market-news', {
       method: forceRefresh ? 'POST' : 'GET',
       headers: { 'Content-Type': 'application/json' },
     });
+    if (forceRefresh && (res.status === 404 || res.status === 405)) {
+      res = await fetch(`/api/market-news?refresh=${Date.now()}`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
       throw new Error(`Market news service temporarily unavailable (${res.status}).`);
