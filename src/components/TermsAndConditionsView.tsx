@@ -264,11 +264,11 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
             <div>
               For questions regarding these Terms, please contact{' '}
               <a
-                href="mailto:support@alphatrdx.com"
+                href="mailto:alphatrdx@gmail.com"
                 className="text-orange-400 hover:underline font-mono inline-flex items-center gap-1"
               >
                 <Mail className="w-3 h-3" />
-                support@alphatrdx.com
+                alphatrdx@gmail.com
               </a>{' '}
               or Alphatrdx.com Legal / Registered Compliance Office.
             </div>

@@ -5,8 +5,12 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   RecaptchaVerifier,
+  signInWithCredential,
   signInWithPhoneNumber,
+  signInWithPopup,
+  signInWithRedirect,
   signOut,
+  UserCredential,
 } from 'firebase/auth';
 import {
   doc,
@@ -39,6 +43,19 @@ const readEnv = (value: string | undefined, fallback: string | undefined): strin
   return typeof fallback === 'string' ? fallback.trim() : '';
 };
 
+export const PUBLIC_APP_URL = 'https://alphatrdx.com';
+export const CUSTOM_AUTH_DOMAIN = 'auth.alphatrdx.com';
+export const AUTH_ACTION_CODE_SETTINGS = {
+  url: PUBLIC_APP_URL,
+  handleCodeInApp: false,
+};
+
+const envAuthDomain = readEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, '');
+const resolvedAuthDomain =
+  envAuthDomain && !envAuthDomain.toLowerCase().endsWith('.firebaseapp.com')
+    ? envAuthDomain
+    : CUSTOM_AUTH_DOMAIN;
+
 const resolvedProjectId = readEnv(
   import.meta.env.VITE_FIREBASE_PROJECT_ID,
   appletFirebaseConfig.projectId
@@ -63,7 +80,7 @@ const resolvedFirestoreDatabaseId =
 
 export const firebaseConfig = {
   apiKey: readEnv(import.meta.env.VITE_FIREBASE_API_KEY, appletFirebaseConfig.apiKey),
-  authDomain: readEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, appletFirebaseConfig.authDomain),
+  authDomain: resolvedAuthDomain,
   projectId: resolvedProjectId,
   storageBucket: readEnv(
     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
@@ -89,6 +106,69 @@ export const firebaseConfig = {
   ),
 };
 
+const DEFAULT_FALLBACK_AUTH_DOMAIN = (appletFirebaseConfig.authDomain || '').trim();
+const GOOGLE_AUTH_FALLBACK_SESSION_KEY = 'atx_google_auth_fallback';
+
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  'auth/popup-closed-by-user':
+    'Google sign-in popup was closed before completing. Please try again and select your Google account.',
+  'auth/cancelled-popup-request':
+    'A sign-in window is already open. Please complete or close it and try again.',
+  'auth/popup-blocked':
+    'Your browser blocked the Google sign-in popup. Please allow popups for alphatrdx.com and try again.',
+  'auth/network-request-failed':
+    'Network error while connecting to Google Sign-In. Please check your connection and try again.',
+  'auth/internal-error':
+    'Google Sign-In hit a temporary connection error. Please click Continue with Google once more.',
+  'auth/unauthorized-domain':
+    'Google Sign-In is enabled on authorized alphatrdx.com domains. Please open alphatrdx.com or use Email & Password.',
+  'auth/account-exists-with-different-credential':
+    'An account already exists with this email using a different sign-in method. Please sign in with Email & Password.',
+  'auth/user-disabled':
+    'This account has been disabled. Please contact alphatrdx@gmail.com for assistance.',
+  'auth/operation-not-allowed':
+    'This sign-in method is currently unavailable. Please contact alphatrdx@gmail.com.',
+  'auth/operation-not-supported-in-this-environment':
+    'Google Sign-In is not supported inside this embedded browser view. Please open alphatrdx.com in Chrome or Safari.',
+  'auth/too-many-requests':
+    'Too many sign-in attempts. Please wait a moment and try again.',
+  'auth/invalid-credential':
+    'Invalid credentials. Please check your email and password or try Google Sign-In again.',
+  'auth/email-already-in-use':
+    'An account with this email already exists. Please switch to Sign In instead.',
+  'auth/weak-password':
+    'Please choose a stronger password with at least 6 characters.',
+};
+
+export function sanitizeAuthErrorMessage(err: unknown, fallback: string): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '').trim()
+      : '';
+  if (code && AUTH_ERROR_MESSAGES[code]) {
+    return AUTH_ERROR_MESSAGES[code];
+  }
+
+  const raw = (err instanceof Error ? err.message : typeof err === 'string' ? err : '').trim();
+  if (!raw) return fallback;
+  if (raw.startsWith('{') || raw.startsWith('[')) {
+    return fallback;
+  }
+
+  const cleaned = raw
+    .replace(/^Firebase:\s*/i, '')
+    .replace(/\s*\(auth\/[^)]+\)\.?/gi, '')
+    .replace(/\bshining-matrix-wbvhw\b/gi, 'alphatrdx.com')
+    .replace(/[a-z0-9-]+\.firebaseapp\.com/gi, CUSTOM_AUTH_DOMAIN)
+    .replace(/https?:\/\/[a-z0-9.-]+\.run\.app/gi, PUBLIC_APP_URL)
+    .trim();
+
+  if (!cleaned || /^error\.?$/i.test(cleaned) || /project|firebase/i.test(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
+}
+
 const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
 
 function createFirestoreInstance(): Firestore {
@@ -113,6 +193,123 @@ export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+function getFallbackGoogleAuth() {
+  const existing = getApps().find((a) => a.name === 'google-auth-fallback');
+  const fallbackApp =
+    existing ||
+    initializeApp(
+      {
+        ...firebaseConfig,
+        authDomain: DEFAULT_FALLBACK_AUTH_DOMAIN || firebaseConfig.authDomain,
+      },
+      'google-auth-fallback'
+    );
+  return getAuth(fallbackApp);
+}
+
+function isRunningInsideIframe(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+async function signInViaFallbackAuthGateway(): Promise<UserCredential> {
+  const fallbackAuth = getFallbackGoogleAuth();
+  const fallbackResult = await signInWithPopup(fallbackAuth, googleProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(fallbackResult);
+  try {
+    await signOut(fallbackAuth);
+  } catch {
+    // Ignore helper sign-out errors
+  }
+  if (!credential) {
+    throw Object.assign(
+      new Error('Unable to complete Google sign-in token exchange. Please try again.'),
+      { code: 'auth/internal-error' }
+    );
+  }
+  return signInWithCredential(auth, credential);
+}
+
+export async function signInWithGoogleSmart(): Promise<UserCredential | null> {
+  const hasDistinctFallback =
+    Boolean(DEFAULT_FALLBACK_AUTH_DOMAIN) &&
+    DEFAULT_FALLBACK_AUTH_DOMAIN.toLowerCase() !== firebaseConfig.authDomain.toLowerCase();
+
+  let preferFallback = false;
+  try {
+    preferFallback =
+      hasDistinctFallback &&
+      typeof sessionStorage !== 'undefined' &&
+      sessionStorage.getItem(GOOGLE_AUTH_FALLBACK_SESSION_KEY) === '1';
+  } catch {
+    preferFallback = false;
+  }
+
+  if (preferFallback) {
+    try {
+      return await signInViaFallbackAuthGateway();
+    } catch (fallbackErr) {
+      const fbCode = (fallbackErr as { code?: string })?.code || '';
+      if (
+        (fbCode === 'auth/popup-blocked' ||
+          fbCode === 'auth/operation-not-supported-in-this-environment') &&
+        !isRunningInsideIframe()
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return null;
+      }
+      throw fallbackErr;
+    }
+  }
+
+  try {
+    return await signInWithPopup(auth, googleProvider);
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+
+    // Standalone / mobile browsers where popups are blocked: fall back seamlessly to redirect
+    if (
+      (code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment') &&
+      !isRunningInsideIframe()
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+
+    // If custom authDomain fails due to network/Cloudflare/proxy/domain mismatch, retry via backup gateway
+    const isRecoverableDomainError =
+      code === 'auth/internal-error' ||
+      code === 'auth/network-request-failed' ||
+      code === 'auth/unauthorized-domain' ||
+      code === 'auth/auth-domain-config-required';
+
+    if (isRecoverableDomainError && hasDistinctFallback) {
+      try {
+        sessionStorage.setItem(GOOGLE_AUTH_FALLBACK_SESSION_KEY, '1');
+      } catch {
+        // Ignore storage restrictions
+      }
+      try {
+        return await signInViaFallbackAuthGateway();
+      } catch (fallbackErr) {
+        const fbCode = (fallbackErr as { code?: string })?.code || '';
+        if (fbCode === 'auth/popup-blocked') {
+          throw new Error(
+            'Switched to backup Google Sign-In gateway. Please click "Continue with Google" once more to sign in.'
+          );
+        }
+        throw fallbackErr;
+      }
+    }
+
+    throw err;
+  }
+}
 
 function getPhoneVerifyAuth() {
   const existing = getApps().find((a) => a.name === 'phone-verify-helper');

@@ -163,7 +163,7 @@ const AppRouter: React.FC = () => {
       <>
         <AiRobotBackdrop />
         <div className="relative z-10 min-h-screen flex items-center justify-center p-6">
-          <div className="bg-[#0B111E]/90 backdrop-blur-xl border border-slate-700/80 rounded-xl px-6 py-4 text-sm font-mono text-slate-200 shadow-2xl">
+          <div className="glass-obsidian-gold rounded-2xl px-6 py-4 text-sm font-mono text-amber-100">
             Loading {platformConfig.companyName}...
           </div>
         </div>
@@ -339,7 +339,7 @@ const AppRouter: React.FC = () => {
         config={platformConfig.launchCountdownConfig}
         onReserveNode={handleReserveNodeFromModal}
       />
-      <footer className="relative z-10 border-t border-slate-800/80 bg-[#0B111E]/85 backdrop-blur-md py-5 px-4 sm:px-6 text-xs text-slate-400">
+      <footer className="glass-obsidian-bar relative z-10 border-t border-amber-400/20 py-5 px-4 sm:px-6 text-xs text-slate-400">
         <div className="max-w-7xl mx-auto space-y-4">
           <FooterSystemStatusWidget
             globalPaused={platformConfig.globalPaused}
@@ -355,14 +355,14 @@ const AppRouter: React.FC = () => {
                 onClick={() => handleSelectSection('terms')}
                 className={`font-semibold transition-colors underline underline-offset-4 ${
                   activeSection === 'terms'
-                    ? 'text-orange-400'
-                    : 'text-slate-300 hover:text-orange-400'
+                    ? 'text-amber-300'
+                    : 'text-slate-300 hover:text-amber-300'
                 }`}
               >
                 Terms &amp; Conditions
               </button>
               {hasSupportLinks && (
-                <div className="flex flex-wrap items-center gap-3 pl-2 border-l border-slate-700/80">
+                <div className="flex flex-wrap items-center gap-3 pl-2 border-l border-amber-400/20">
                   {supportLinks?.telegramUrl && (
                     <a
                       href={supportLinks.telegramUrl}

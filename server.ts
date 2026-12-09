@@ -15,6 +15,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const AUTO_POST_INTERVAL_MS = 20 * 60 * 1000; // Auto-publish fresh Forex & Crypto desk updates every 20 minutes
 const MANUAL_REFRESH_COOLDOWN_MS = 25 * 1000;
 const MODEL_NAME = 'gemini-4-hydrogen';
+const MARKET_NEWS_PRIMARY_MODEL = 'gemini-2.5-flash';
+const MARKET_NEWS_SECONDARY_MODEL = 'gemini-3.1-flash-lite';
 
 export type MarketCategory = 'FOREX' | 'CRYPTO' | 'AI_TRADING' | 'MACRO';
 export type MarketSentimentBias = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
@@ -334,6 +336,48 @@ Requirements:
 - Never return empty arrays.`;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientUpstreamError(err: unknown): boolean {
+  const e = err as { status?: number; statusCode?: number; message?: string };
+  const status = e?.status ?? e?.statusCode;
+  const msg = String(e?.message || err || '');
+  return (
+    status === 503 ||
+    status === 429 ||
+    status === 502 ||
+    status === 504 ||
+    /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(msg)
+  );
+}
+
+async function withRetry<T>(
+  operation: () => Promise<T>,
+  maxRetries = 2,
+  delayMs = 2000,
+  label = 'gemini-market-news'
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries && isTransientUpstreamError(err)) {
+        console.warn(
+          `[market-news] ${label} attempt ${attempt + 1} hit 503/429 error; retrying in ${delayMs}ms...`
+        );
+        await sleep(delayMs);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
 async function generateMarketNewsWithGemini(): Promise<MarketNewsFeedResponse> {
   const ai = getGeminiClient();
   const now = new Date();
@@ -342,17 +386,24 @@ async function generateMarketNewsWithGemini(): Promise<MarketNewsFeedResponse> {
   const systemInstruction =
     'You are an institutional multi-asset Forex, Crypto, and AI Quantitative Market News Editor producing live Myfxbook-style market briefings, sentiment outlooks, and economic calendar summaries. Output strictly valid JSON matching the requested schema.';
 
+  const structuredPrompt = buildMarketPrompt(todayStr, nowIso, false);
+
   let response;
   try {
-    response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: buildMarketPrompt(todayStr, nowIso, true),
-      config: {
-        systemInstruction,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        tools: [{ googleSearch: {} }],
-      },
-    });
+    response = await withRetry(
+      () =>
+        ai.models.generateContent({
+          model: MARKET_NEWS_PRIMARY_MODEL,
+          contents: buildMarketPrompt(todayStr, nowIso, true),
+          config: {
+            systemInstruction,
+            tools: [{ googleSearch: {} }],
+          },
+        }),
+      2,
+      2000,
+      'gemini-2.5-flash-grounded'
+    );
   } catch (groundingErr: unknown) {
     const errMsg = groundingErr instanceof Error ? groundingErr.message : String(groundingErr);
     const errStatus =
@@ -361,45 +412,49 @@ async function generateMarketNewsWithGemini(): Promise<MarketNewsFeedResponse> {
     console.warn('[market-news] Grounded Gemini request failed:', errStatus, errMsg.slice(0, 300));
 
     if (
-      errStatus === 429 ||
+      isTransientUpstreamError(groundingErr) ||
       errStatus === 400 ||
       errStatus === 500 ||
-      errStatus === 502 ||
-      errStatus === 503 ||
-      errStatus === 504 ||
-      errMsg.includes('RESOURCE_EXHAUSTED') ||
-      errMsg.includes('UNAVAILABLE') ||
-      errMsg.includes('high demand') ||
       errMsg.includes('Search')
     ) {
-      const structuredPrompt = buildMarketPrompt(todayStr, nowIso, false);
       try {
-        response = await ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: structuredPrompt,
-          config: {
-            systemInstruction,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            responseMimeType: 'application/json',
-            responseSchema: MARKET_NEWS_SCHEMA,
-          },
-        });
+        response = await withRetry(
+          () =>
+            ai.models.generateContent({
+              model: MARKET_NEWS_PRIMARY_MODEL,
+              contents: structuredPrompt,
+              config: {
+                systemInstruction,
+                responseMimeType: 'application/json',
+                responseSchema: MARKET_NEWS_SCHEMA,
+              },
+            }),
+          2,
+          2000,
+          'gemini-2.5-flash-json'
+        );
       } catch (secondaryErr: unknown) {
         const secMsg = secondaryErr instanceof Error ? secondaryErr.message : String(secondaryErr);
         const secStatus =
           (secondaryErr as { status?: number; statusCode?: number })?.status ??
           (secondaryErr as { statusCode?: number })?.statusCode;
-        console.warn('[market-news] Primary model JSON fallback failed:', secStatus, secMsg.slice(0, 300));
-        response = await ai.models.generateContent({
-          model: 'gemini-3.1-flash-lite',
-          contents: structuredPrompt,
-          config: {
-            systemInstruction,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-            responseMimeType: 'application/json',
-            responseSchema: MARKET_NEWS_SCHEMA,
-          },
-        });
+        console.warn('[market-news] Primary Flash JSON fallback failed:', secStatus, secMsg.slice(0, 300));
+        response = await withRetry(
+          () =>
+            ai.models.generateContent({
+              model: MARKET_NEWS_SECONDARY_MODEL,
+              contents: structuredPrompt,
+              config: {
+                systemInstruction,
+                thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+                responseMimeType: 'application/json',
+                responseSchema: MARKET_NEWS_SCHEMA,
+              },
+            }),
+          2,
+          2000,
+          'gemini-3.1-flash-lite-json'
+        );
       }
     } else {
       throw groundingErr;
@@ -417,19 +472,43 @@ async function generateMarketNewsWithGemini(): Promise<MarketNewsFeedResponse> {
     parsed.sentimentPairs.length === 0
   ) {
     console.warn('[market-news] Incomplete JSON from first pass, retrying with strict responseSchema');
-    response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents: buildMarketPrompt(todayStr, nowIso, false),
-      config: {
-        systemInstruction,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-        responseMimeType: 'application/json',
-        responseSchema: MARKET_NEWS_SCHEMA,
-      },
-    });
+    try {
+      response = await withRetry(
+        () =>
+          ai.models.generateContent({
+            model: MARKET_NEWS_PRIMARY_MODEL,
+            contents: structuredPrompt,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: MARKET_NEWS_SCHEMA,
+            },
+          }),
+        2,
+        2000,
+        'gemini-2.5-flash-schema-retry'
+      );
+    } catch {
+      response = await withRetry(
+        () =>
+          ai.models.generateContent({
+            model: MARKET_NEWS_SECONDARY_MODEL,
+            contents: structuredPrompt,
+            config: {
+              systemInstruction,
+              thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+              responseMimeType: 'application/json',
+              responseSchema: MARKET_NEWS_SCHEMA,
+            },
+          }),
+        2,
+        2000,
+        'gemini-3.1-flash-lite-schema-retry'
+      );
+    }
     rawText = response.text;
     if (!rawText) {
-      throw new Error('Gemini returned an empty market news response.');
+      throw new Error('Market news service returned an empty response.');
     }
     parsed = extractJsonObject(rawText);
   }
@@ -672,26 +751,40 @@ async function getOrPublishMarketNews(forceRefresh = false): Promise<MarketNewsF
 
 function formatGeminiError(err: unknown): { status: number; message: string; code: string } {
   const e = err as { status?: number; statusCode?: number; code?: string; message?: string };
-  const msg = e?.message || 'Unable to fetch live market intelligence right now.';
+  const rawMsg = String(e?.message || '').trim();
   const status = e?.status || e?.statusCode || 500;
+  const friendlySyncMessage = 'Live market feed is syncing. Showing latest market snapshot.';
+
   if (e?.code === 'MISSING_API_KEY') {
-    return { status: 503, message: msg, code: 'MISSING_API_KEY' };
+    return { status: 503, message: friendlySyncMessage, code: 'MISSING_API_KEY' };
   }
-  if (status === 403 || status === 400 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+  if (status === 403 || status === 400 || rawMsg.includes('API_KEY_INVALID') || rawMsg.includes('PERMISSION_DENIED')) {
     return {
       status: 403,
-      message: 'Gemini API key authentication failed. Please check your key in Settings > Secrets.',
+      message: 'API authentication failed. Please check your configuration.',
       code: 'API_KEY_ERROR',
     };
   }
-  if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+  if (
+    status === 429 ||
+    status === 503 ||
+    status === 502 ||
+    status === 504 ||
+    /503|429|RESOURCE_EXHAUSTED|UNAVAILABLE|high demand|overloaded/i.test(rawMsg)
+  ) {
     return {
-      status: 429,
-      message: 'Gemini API rate limit reached. Please retry shortly or check your API quota in Settings > Secrets.',
-      code: 'RATE_LIMITED',
+      status: status === 429 ? 429 : 503,
+      message: friendlySyncMessage,
+      code: status === 429 ? 'RATE_LIMITED' : 'SERVICE_BUSY',
     };
   }
-  return { status: status >= 400 && status < 600 ? status : 500, message: msg, code: 'UPSTREAM_ERROR' };
+
+  const looksLikeRawJson = rawMsg.startsWith('{') || rawMsg.startsWith('[') || rawMsg.includes('"error"');
+  return {
+    status: status >= 400 && status < 600 ? status : 500,
+    message: !rawMsg || looksLikeRawJson ? friendlySyncMessage : rawMsg.slice(0, 180),
+    code: 'UPSTREAM_ERROR',
+  };
 }
 
 // =========================================================================
@@ -1063,6 +1156,10 @@ async function startServer() {
       const feed = await getOrPublishMarketNews(false);
       res.json(feed);
     } catch (err) {
+      if (cachedFeed) {
+        res.json(cachedFeed);
+        return;
+      }
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     }
@@ -1073,6 +1170,10 @@ async function startServer() {
       const feed = await getOrPublishMarketNews(true);
       res.json(feed);
     } catch (err) {
+      if (cachedFeed) {
+        res.json(cachedFeed);
+        return;
+      }
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     }

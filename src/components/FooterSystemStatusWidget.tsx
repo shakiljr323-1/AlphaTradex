@@ -132,7 +132,7 @@ export const FooterSystemStatusWidget: React.FC<FooterSystemStatusWidgetProps> =
   return (
     <div
       aria-label="Real-Time Platform System Status"
-      className="w-full rounded-xl border border-slate-800/90 bg-[#070C17]/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
+      className="neu-obsidian-inset w-full rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
     >
       {/* Left: Aggregate Institutional Status Header */}
       <div className="flex items-center gap-2.5 min-w-0">
@@ -196,9 +196,9 @@ export const FooterSystemStatusWidget: React.FC<FooterSystemStatusWidgetProps> =
           type="button"
           onClick={handleManualPing}
           aria-label="Refresh system latency check"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/90 hover:border-emerald-500/40 hover:text-white text-[11px] font-medium text-slate-300 transition-colors whitespace-nowrap shrink-0"
+          className="neu-obsidian-button inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium text-amber-100 hover:text-white whitespace-nowrap shrink-0"
         >
-          <RefreshCw className={`w-3 h-3 text-emerald-400 ${pinging ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3 h-3 text-amber-400 ${pinging ? 'animate-spin' : ''}`} />
           <span>Ping</span>
         </button>
       </div>

@@ -37,12 +37,12 @@ function applyThemeToDocument(theme: SiteThemeId): void {
   root.dataset.theme = theme;
 
   const isGold = theme === 'gold-glassy';
-  document.body.style.backgroundColor = isGold ? '#110D06' : '#050914';
-  document.body.style.color = isGold ? '#FEF8EC' : '#f1f5f9';
+  document.body.style.backgroundColor = isGold ? '#110D06' : '#090B10';
+  document.body.style.color = isGold ? '#FEF8EC' : '#f4f1ea';
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', isGold ? '#110D06' : '#050914');
+    metaTheme.setAttribute('content', isGold ? '#110D06' : '#090B10');
   }
 }
 

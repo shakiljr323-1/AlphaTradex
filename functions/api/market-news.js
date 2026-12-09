@@ -474,10 +474,10 @@ export async function onRequest(context) {
   try {
     const payload = await buildLiveMarketNewsPayload();
     return new Response(JSON.stringify(payload), { status: 200, headers });
-  } catch (err) {
+  } catch (_err) {
     return new Response(
       JSON.stringify({
-        error: err instanceof Error ? err.message : 'Unable to fetch live Myfxbook market news.',
+        error: 'Live market feed is syncing. Showing latest market snapshot.',
       }),
       { status: 503, headers }
     );

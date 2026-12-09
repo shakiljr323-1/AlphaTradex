@@ -25,6 +25,7 @@ import {
   MarketImpactLevel,
   MarketNewsFeedResponse,
   MarketSentimentBias,
+  sanitizeMarketNewsError,
 } from '../lib/marketNewsApi';
 
 function formatCountdown(targetIso: string, nowMs: number): string {
@@ -76,7 +77,13 @@ export const ForexNewsHub: React.FC = () => {
       const data = await fetchMarketNews(force);
       setFeed(data);
     } catch (err: unknown) {
-      setErrorMsg((err as Error)?.message || 'Failed to load live Forex & Crypto news feed.');
+      const cached = getCachedMarketNews();
+      if (cached) {
+        setFeed(cached);
+        setErrorMsg('');
+      } else {
+        setErrorMsg(sanitizeMarketNewsError(err));
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -140,8 +147,8 @@ export const ForexNewsHub: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Header Bar */}
-      <div className="bg-[#0B111E]/88 backdrop-blur-md border border-slate-700/75 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4">
+      {/* Top Header Bar (3D Neumorphism Obsidian-Gold) */}
+      <div className="neu-obsidian-panel rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-amber-400 uppercase tracking-wider">
@@ -157,7 +164,7 @@ export const ForexNewsHub: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div className="px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs font-mono text-slate-200 space-y-0.5 tabular-nums">
+            <div className="px-3.5 py-2 rounded-2xl neu-obsidian-inset text-xs font-mono text-slate-200 space-y-0.5 tabular-nums">
               <div className="text-[10px] text-slate-400 uppercase">Next Auto-Post</div>
               <div className="flex items-center gap-1.5 font-bold text-amber-300">
                 <Clock className="w-3.5 h-3.5" />
@@ -172,7 +179,7 @@ export const ForexNewsHub: React.FC = () => {
               type="button"
               disabled={refreshing || loading}
               onClick={() => void loadFeed(true)}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 disabled:opacity-60 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors shadow-md"
+              className="px-5 py-2.5 rounded-full neu-gold-button disabled:opacity-60 text-slate-950 text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
               <span>{refreshing ? 'Auto-Posting...' : 'Auto-Post Fresh Update'}</span>
@@ -182,7 +189,7 @@ export const ForexNewsHub: React.FC = () => {
 
         {/* Auto-Publish Telemetry Strip */}
         {feed && (
-          <div className="pt-3 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-slate-400">
+          <div className="pt-3 border-t border-amber-400/15 flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-slate-400">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span>
                 Last Auto-Post:{' '}
@@ -204,11 +211,11 @@ export const ForexNewsHub: React.FC = () => {
         )}
       </div>
 
-      {/* Breaking News Ticker */}
+      {/* Breaking News Ticker (Glassy Black & Gold) */}
       {tickerItems.length > 0 && (
-        <div className="rounded-xl bg-[#080D19]/92 border border-slate-700/80 overflow-hidden shadow-lg">
+        <div className="rounded-2xl glass-obsidian-bar border overflow-hidden">
           <div className="flex items-stretch">
-            <div className="px-3.5 py-2 bg-amber-500/15 border-r border-slate-800 text-[11px] font-mono font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5 shrink-0">
+            <div className="px-3.5 py-2 bg-amber-500/15 border-r border-amber-400/20 text-[11px] font-mono font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5 shrink-0">
               <Activity className="w-3.5 h-3.5" />
               <span>Breaking</span>
             </div>
@@ -234,22 +241,23 @@ export const ForexNewsHub: React.FC = () => {
         </div>
       )}
 
-      {/* Honest Error Banner */}
-      {errorMsg && (
-        <div className="p-4 rounded-xl bg-rose-950/45 border border-rose-500/45 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-200">
+      {/* Clean User-Friendly Sync Notice (only shown when no cached feed is available) */}
+      {errorMsg && !feed && (
+        <div className="p-4 rounded-xl bg-amber-950/35 border border-amber-500/35 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div>
               <div className="font-semibold text-white">Market News Sync Notice</div>
-              <p className="text-rose-200/90 mt-0.5">{errorMsg}</p>
+              <p className="text-amber-100/90 mt-0.5">{sanitizeMarketNewsError(errorMsg)}</p>
             </div>
           </div>
           <button
             type="button"
+            disabled={refreshing || loading}
             onClick={() => void loadFeed(true)}
-            className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold transition-colors"
+            className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white font-semibold transition-colors"
           >
-            Retry Now
+            {refreshing ? 'Syncing...' : 'Retry Now'}
           </button>
         </div>
       )}

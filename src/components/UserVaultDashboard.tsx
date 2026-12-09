@@ -741,7 +741,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     setRetryingSync(false);
                   }
                 }}
-                className="flex-1 py-2.5 px-4 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="neu-gold-button flex-1 py-2.5 px-4 rounded-xl disabled:opacity-60 text-xs flex items-center justify-center gap-2"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${retryingSync ? 'animate-spin' : ''}`} />
                 {retryingSync ? 'Retrying Sync...' : 'Retry Ledger Sync'}
@@ -749,7 +749,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               <button
                 type="button"
                 onClick={signOutUser}
-                className="py-2.5 px-4 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+                className="neu-obsidian-button py-2.5 px-4 rounded-xl text-slate-300 hover:text-white text-xs font-medium flex items-center justify-center gap-1.5"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
@@ -764,9 +764,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
   if (userProfile.suspended) {
     const sl = platformConfig.supportLinks;
     return (
-      <div className="min-h-screen bg-[#060911] flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-[#0B111E] border border-red-500/40 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
-          <div className="w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center mx-auto">
+      <div className="obsidian-spotlight-canvas min-h-screen flex items-center justify-center p-4">
+        <div className="neu-obsidian-panel max-w-md w-full border-red-500/40 rounded-3xl p-6 text-center space-y-4">
+          <div className="neu-obsidian-inset w-12 h-12 rounded-2xl border-red-500/30 flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6 text-red-400" />
           </div>
           <div>
@@ -782,7 +782,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             </div>
           )}
           {(sl?.telegramUrl || sl?.whatsappUrl || sl?.supportEmail) && (
-            <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2 text-xs">
+            <div className="neu-obsidian-inset p-3 rounded-xl space-y-2 text-xs">
               <div className="text-slate-400 font-semibold">Contact Compliance Support:</div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {sl?.telegramUrl && (
@@ -808,7 +808,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 {sl?.supportEmail && (
                   <a
                     href={`mailto:${sl.supportEmail}`}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700"
+                    className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-200 hover:bg-amber-500/25"
                   >
                     {sl.supportEmail}
                   </a>
@@ -819,7 +819,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           <button
             type="button"
             onClick={signOutUser}
-            className="w-full py-2.5 px-4 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+            className="neu-obsidian-button w-full py-2.5 px-4 rounded-xl text-slate-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -1016,7 +1016,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     const isRejected = userProfile.kycStatus === 'rejected';
 
     return (
-      <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 sm:p-6 shadow-xl text-slate-100">
+      <div className="glass-obsidian-gold rounded-2xl p-5 sm:p-6 text-slate-100">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -1041,7 +1041,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           <button
             type="button"
             onClick={() => selectNav('kyc-verification')}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-colors shrink-0"
+            className="neu-gold-button inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs shrink-0"
           >
             <ShieldCheck className="w-4 h-4" />
             {isRejected ? 'Resubmit Global KYC' : 'Verify Identity (Free AI OCR)'}
@@ -1054,14 +1054,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
   // Reusable Active AI Investments Table
   const renderInvestmentsTable = () => (
-    <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl overflow-hidden shadow-xl text-slate-100">
-      <div className="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+    <div className="neu-obsidian-panel rounded-2xl overflow-hidden text-slate-100">
+      <div className="px-5 py-4 border-b border-amber-400/15 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Bot className="w-4 h-4 text-orange-400" />
+          <Bot className="w-4 h-4 text-amber-400" />
           <h3 className="font-display font-bold text-white text-sm">
             AI Trading Packages ({investments.length})
           </h3>
-          <span className="px-2 py-0.5 rounded bg-orange-500/15 border border-orange-500/35 text-orange-300 text-[10px] font-mono font-semibold">
+          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-mono font-semibold">
             Standard AI Bot Line
           </span>
         </div>
@@ -1072,7 +1072,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           <button
             type="button"
             onClick={() => selectNav('activate-trading')}
-            className="px-2.5 py-1 rounded-lg bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-300 text-[11px] font-semibold transition-colors"
+            className="neu-obsidian-button px-3 py-1 rounded-lg text-amber-200 hover:text-white text-[11px] font-semibold"
           >
             + Buy AI Package
           </button>
@@ -1080,14 +1080,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
       </div>
 
       {investments.length === 0 ? (
-        <div className="p-8 text-center space-y-2">
+        <div className="p-8 text-center space-y-2.5">
           <p className="text-xs text-slate-400">
             No AI Trading Packages purchased yet. Activate Starter ($100) through Elite ($1,000) to start Mon–Fri automated AI yield.
           </p>
           <button
             type="button"
             onClick={() => selectNav('activate-trading')}
-            className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold"
+            className="neu-gold-button px-4 py-2 rounded-xl text-xs"
           >
             Activate AI Package
           </button>
@@ -1311,14 +1311,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
   // Reusable Active ATX Booster Nodes Table
   const renderBoosterNodesTable = () => (
-    <div className="bg-[#0B111E]/78 backdrop-blur-md border border-amber-500/35 rounded-2xl overflow-hidden shadow-xl text-slate-100">
-      <div className="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+    <div className="neu-obsidian-panel rounded-2xl overflow-hidden text-slate-100">
+      <div className="px-5 py-4 border-b border-amber-400/15 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Cpu className="w-4 h-4 text-amber-400" />
           <h3 className="font-display font-bold text-white text-sm">
             {boosterBrandLabel} Packages ({boosterNodes.length})
           </h3>
-          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-mono font-semibold">
+          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-mono font-semibold">
             Booster Compute Engine
           </span>
         </div>
@@ -1329,7 +1329,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           <button
             type="button"
             onClick={() => selectNav('booster')}
-            className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-semibold transition-colors"
+            className="neu-obsidian-button px-3 py-1 rounded-lg text-amber-200 hover:text-white text-[11px] font-semibold"
           >
             + Buy {boosterBrandLabel}
           </button>
@@ -1337,14 +1337,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
       </div>
 
       {boosterNodes.length === 0 ? (
-        <div className="p-8 text-center space-y-2">
+        <div className="p-8 text-center space-y-2.5">
           <p className="text-xs text-slate-400">
             No {boosterBrandLabel} packages purchased yet. Activate a separate {boosterBrandLabel} compute node tier to stack boosted weekday yields alongside AI Trading Packages.
           </p>
           <button
             type="button"
             onClick={() => selectNav('booster')}
-            className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+            className="neu-gold-button px-4 py-2 rounded-xl text-xs"
           >
             Explore {boosterBrandLabel} Packages
           </button>
@@ -1704,10 +1704,10 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActivePackagesFilter(tab.id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                   activePackagesFilter === tab.id
-                    ? 'bg-orange-600 border-orange-500 text-white'
-                    : 'bg-[#0B111E]/80 border-slate-700/80 text-slate-300 hover:text-white hover:border-slate-500'
+                    ? 'neu-gold-button'
+                    : 'neu-obsidian-button text-slate-300 hover:text-amber-100'
                 }`}
               >
                 {tab.label}
@@ -1721,13 +1721,13 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display font-bold text-white text-sm flex items-center gap-2">
-              <Activity className="w-4 h-4 text-orange-400" />
+              <Activity className="w-4 h-4 text-amber-400" />
               My Active Packages ({totalPurchasedPackagesCount})
             </h3>
             <button
               type="button"
               onClick={() => selectNav('my-packages')}
-              className="text-xs font-semibold text-orange-400 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-semibold text-amber-300 hover:text-amber-200 hover:underline inline-flex items-center gap-1"
             >
               Open Full Package Manager <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -1747,18 +1747,18 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
   return (
     <div className="relative z-10 min-h-screen bg-transparent text-slate-100 flex">
-      {/* LEFT DARK NAVY GLASS SIDEBAR (Desktop Fixed + Mobile Drawer) — STRICTLY NO ADMIN OR MENTOR UI */}
+      {/* LEFT OBSIDIAN-GOLD GLASS SIDEBAR (Desktop Fixed + Mobile Drawer) — STRICTLY NO ADMIN OR MENTOR UI */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-60 bg-[#070C17]/88 backdrop-blur-xl text-slate-300 flex flex-col border-r border-slate-800/80 transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`glass-obsidian-bar fixed inset-y-0 left-0 z-40 w-60 text-slate-300 flex flex-col border-r border-amber-400/15 transition-transform duration-200 lg:static lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Sidebar Brand Header */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800/80 shrink-0">
+        <div className="h-16 px-4 flex items-center justify-between border-b border-amber-400/15 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <AlphatradexLogo3D variant="mark" size="sm" companyName={platformConfig.companyName} />
             <div className="min-w-0">
-              <div className="font-display font-bold text-white text-sm truncate">
+              <div className="font-display font-bold text-gold-gradient text-sm truncate">
                 {platformConfig.companyName}
               </div>
               <div className="text-[10px] font-mono text-slate-400 truncate">
@@ -1769,7 +1769,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden text-slate-400 hover:text-white"
+            className="lg:hidden text-slate-400 hover:text-amber-200"
             aria-label="Close sidebar"
           >
             <X className="w-5 h-5" />
@@ -1780,7 +1780,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
           {sidebarGroups.map((group) => (
             <div key={group.heading} className="space-y-1">
-              <div className="px-3 text-[10px] font-mono font-semibold tracking-wider text-slate-500 uppercase">
+              <div className="px-3 text-[10px] font-mono font-semibold tracking-wider text-amber-300/60 uppercase">
                 {group.heading}
               </div>
               {group.items.map(({ id, label, Icon }) => {
@@ -1798,12 +1798,12 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         selectNav(id);
                       }
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left ${
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all text-left ${
                       isMentorLauncher
-                        ? 'bg-amber-500/15 text-amber-200 border border-amber-500/40 hover:bg-amber-500/25'
+                        ? 'bg-amber-500/15 text-amber-200 border border-amber-400/40 hover:bg-amber-500/25'
                         : active
-                        ? 'bg-slate-800/90 text-white border border-slate-700/70 shadow-sm'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                        ? 'neu-obsidian-tile border-amber-400/40 text-amber-100 font-semibold'
+                        : 'text-slate-400 hover:text-amber-100 hover:bg-white/[0.04]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -1812,14 +1812,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           isMentorLauncher
                             ? 'text-amber-400'
                             : active
-                            ? 'text-orange-500'
+                            ? 'text-amber-400'
                             : 'text-slate-500'
                         }`}
                       />
                       <span className="truncate">{label}</span>
                     </span>
                     {id === 'my-packages' && totalPurchasedPackagesCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-orange-500/20 border border-orange-500/40 text-orange-300 font-mono text-[10px] font-bold shrink-0">
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 font-mono text-[10px] font-bold shrink-0">
                         {totalPurchasedPackagesCount}
                       </span>
                     )}
@@ -1834,7 +1834,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
         </nav>
 
         {/* Sidebar Bottom Theme Switcher, Install App, Home Page & Sign Out */}
-        <div className="p-3 border-t border-slate-800/80 space-y-2 shrink-0">
+        <div className="p-3 border-t border-amber-400/15 space-y-2 shrink-0">
           <ThemeSwitcher variant="drawer" />
           <PWAInstallButton variant="drawer" companyName={platformConfig.companyName} />
           {onOpenHomePage && (
@@ -1844,16 +1844,16 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                 setMobileMenuOpen(false);
                 onOpenHomePage('home');
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-amber-100 hover:bg-white/[0.04] transition-colors"
             >
-              <Home className="w-4 h-4 text-orange-400" />
+              <Home className="w-4 h-4 text-amber-400" />
               <span>Home Page</span>
             </button>
           )}
           <button
             type="button"
             onClick={signOutUser}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] transition-colors"
           >
             <LogOut className="w-4 h-4 text-slate-500" />
             <span>Sign Out</span>
@@ -1889,19 +1889,19 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             }}
           />
 
-          {/* Glass Top Utility Header */}
-          <header className="h-16 bg-[#0B111E]/88 backdrop-blur-xl border-b border-slate-800/80 px-4 sm:px-6 flex items-center justify-between gap-4">
+          {/* Obsidian-Gold Glass Top Utility Header */}
+          <header className="glass-obsidian-bar h-16 border-b border-amber-400/15 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
+              className="neu-obsidian-button lg:hidden p-2 rounded-xl text-amber-200 hover:text-white"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline">Vault</span>
+              <span className="text-amber-300/75 hidden sm:inline">Vault</span>
               <span className="text-slate-600 hidden sm:inline">/</span>
               <span className="font-display font-bold text-white truncate">{activeNavTitle}</span>
             </div>
@@ -1915,7 +1915,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               <button
                 type="button"
                 onClick={onOpenMentorDashboard}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
                 <span>Mentor Dashboard</span>
@@ -1926,9 +1926,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenHomePage('home')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-orange-500/70 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="neu-obsidian-button inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-100 hover:text-white whitespace-nowrap shrink-0"
               >
-                <Home className="w-3.5 h-3.5 text-orange-400" />
+                <Home className="w-3.5 h-3.5 text-amber-400" />
                 <span className="hidden sm:inline">Home Page</span>
               </button>
             )}

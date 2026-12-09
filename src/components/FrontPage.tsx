@@ -42,7 +42,11 @@ import {
   validateCountryPhoneNumber,
 } from '../constants/countries';
 import { resolveExchangerNavBadge } from '../constants/exchangerAssets';
-import { confirmFirebasePhoneOtp, sendFirebasePhoneOtp } from '../lib/firebase';
+import {
+  confirmFirebasePhoneOtp,
+  sanitizeAuthErrorMessage,
+  sendFirebasePhoneOtp,
+} from '../lib/firebase';
 import { IdType, NavSection } from '../types/platform';
 import { compressImageToDataUrl, isWeekendDate } from '../utils/investmentMath';
 import { AlphatradexCoinHub, BannerAdSlot } from './AlphatradexCoinHub';
@@ -502,15 +506,9 @@ export const FrontPage: React.FC<FrontPageProps> = ({
           : undefined;
       await signInWithGoogle(referralCode, kycDraft);
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/unauthorized-domain') {
-        setErrorMsg(
-          `Google sign-in is not yet authorized for "${window.location.hostname}". Please sign in with Email/Password or contact support.`
-        );
-      } else {
-        const msg = (err as Error)?.message || 'Google authentication was cancelled or failed.';
-        setErrorMsg(msg);
-      }
+      setErrorMsg(
+        sanitizeAuthErrorMessage(err, 'Google authentication could not be completed. Please try again.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -1027,11 +1025,26 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                             />
                           </svg>
                           <span>
-                            {isSignUpMode
+                            {submitting
+                              ? 'Connecting to Google...'
+                              : isSignUpMode
                               ? 'Continue with Google (Instant Account + KYC)'
                               : 'Continue with Google (Instant Sign In)'}
                           </span>
                         </button>
+
+                        {isSignUpMode && !showInlineGoogleTerms && (
+                          <TermsAgreementCheckbox
+                            id="signup-step1-google-terms-checkbox"
+                            variant="dark"
+                            checked={acceptedTerms}
+                            onChange={(val) => {
+                              setAcceptedTerms(val);
+                              if (val) setErrorMsg('');
+                            }}
+                            onOpenTerms={() => onSelectSection('terms')}
+                          />
+                        )}
 
                         <div className="flex items-center gap-3">
                           <div className="h-px flex-1 bg-white/[0.08]" />
@@ -1878,8 +1891,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
               onOpenDashboard={onOpenDashboard}
             />
 
-            {/* Compact Hero Card */}
-            <div className="bg-[#0B111E]/80 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5">
+            {/* Compact Hero Card (Obsidian-Gold Glass Overlay) */}
+            <div className="glass-obsidian-gold rounded-3xl p-5 sm:p-7 space-y-5">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 <div className="lg:col-span-6 space-y-4">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-amber-400">
@@ -1903,7 +1916,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     <h2
                       data-edit-config="companyTagline"
                       data-edit-label="Hero Tagline"
-                      className="font-display font-bold text-white text-base sm:text-lg lg:text-xl leading-snug tracking-tight border-l-2 border-amber-400 pl-3 py-0.5"
+                      className="font-display font-bold text-white text-base sm:text-lg lg:text-xl leading-snug tracking-tight"
                     >
                       {platformConfig.companyTagline}
                     </h2>
@@ -1921,7 +1934,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectSection('plans')}
-                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-sm font-bold shadow-lg shadow-amber-950/30 transition-colors inline-flex items-center gap-2"
+                      className="neu-gold-button px-4 py-2.5 rounded-xl text-sm inline-flex items-center gap-2"
                     >
                       <span>View Plans</span>
                       <ArrowRight className="w-4 h-4" />
@@ -1929,7 +1942,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectSection('exchanger')}
-                      className="px-4 py-2.5 rounded-xl border border-amber-500/35 bg-slate-900/85 hover:border-amber-400/70 text-amber-100 hover:text-white text-sm font-semibold transition-colors inline-flex items-center gap-2"
+                      className="neu-obsidian-button px-4 py-2.5 rounded-xl text-amber-100 hover:text-white text-sm font-semibold inline-flex items-center gap-2"
                     >
                       <ArrowLeftRight className="w-4 h-4 text-amber-400" />
                       <span>Exchanger</span>
@@ -1941,7 +1954,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                           ? onOpenDashboard('dashboard')
                           : onOpenAuth('signup')
                       }
-                      className="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900/70 hover:border-emerald-400/60 text-slate-200 hover:text-white text-sm font-semibold transition-colors"
+                      className="neu-obsidian-button px-4 py-2.5 rounded-xl text-slate-200 hover:text-amber-200 text-sm font-semibold"
                     >
                       {authUser ? 'Open Vault' : 'Create Account'}
                     </button>
@@ -1959,8 +1972,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                 </div>
               </div>
 
-              {/* Compact 4-Tier Quick Strip (Click to open full Plans page) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-slate-800/80">
+              {/* Compact 4-Tier Quick Strip (Sculpted 3D Neumorphic Obsidian-Gold Tiles) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-amber-400/15">
                 {platformConfig.packages.map((pkg) => (
                   <button
                     key={pkg.id}
@@ -1969,10 +1982,10 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                       setSelectedPlanId(pkg.id);
                       onSelectSection('plans');
                     }}
-                    className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-amber-500/60 text-left flex items-center justify-between gap-2 transition-colors"
+                    className="neu-obsidian-tile p-3.5 rounded-xl hover:border-amber-400/55 text-left flex items-center justify-between gap-2 transition-all"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-300 truncate">{pkg.name}</div>
+                      <div className="text-xs font-semibold text-amber-200/85 truncate">{pkg.name}</div>
                       <div className="font-mono font-bold text-lg text-white tabular-nums">
                         ${pkg.capital.toLocaleString()}
                       </div>
@@ -2014,7 +2027,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
               onSelectSection={onSelectSection}
             />
 
-            {/* Compact Platform Ecosystem Hub (Click any card for full page) */}
+            {/* Compact Platform Ecosystem Hub (3D Neumorphic Module Grid) */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <h2 className="font-display font-bold text-white text-base sm:text-lg">
@@ -2031,7 +2044,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     key={id}
                     type="button"
                     onClick={() => onSelectSection(id)}
-                    className="group p-4 rounded-2xl bg-[#0B111E]/80 backdrop-blur-md border border-slate-800 hover:border-amber-400/55 text-left flex flex-col justify-between gap-3 transition-all shadow-lg"
+                    className="neu-obsidian-card group p-4 rounded-2xl hover:border-amber-400/55 text-left flex flex-col justify-between gap-3 transition-all"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
@@ -2063,7 +2076,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                         {summary}
                       </p>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300/90 group-hover:text-amber-200 pt-1 border-t border-slate-800/80">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300/90 group-hover:text-amber-200 pt-2 border-t border-amber-400/15">
                       <span>{locked ? 'Sign Up to Unlock' : 'Open Full Page'}</span>
                       <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                     </div>
@@ -2071,12 +2084,12 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                 ))}
               </div>
 
-              {/* Quick Secondary Links: Roadmap & Guide/FAQ */}
+              {/* Quick Secondary Links: Roadmap & Guide/FAQ (Obsidian-Gold Glass) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => onSelectSection('roadmap')}
-                  className="px-4 py-3 rounded-xl bg-[#0B111E]/75 border border-slate-800 hover:border-amber-400/50 flex items-center justify-between gap-3 text-left transition-colors"
+                  className="glass-obsidian-gold px-4 py-3.5 rounded-2xl hover:border-amber-400/50 flex items-center justify-between gap-3 text-left transition-all"
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Compass className="w-4 h-4 text-amber-400 shrink-0" />
@@ -2089,13 +2102,13 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                       </span>
                     </span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  <ArrowRight className="w-4 h-4 text-amber-300/80 shrink-0" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onSelectSection('how-it-works')}
-                  className="px-4 py-3 rounded-xl bg-[#0B111E]/75 border border-slate-800 hover:border-emerald-400/50 flex items-center justify-between gap-3 text-left transition-colors"
+                  className="glass-obsidian-gold px-4 py-3.5 rounded-2xl hover:border-amber-400/50 flex items-center justify-between gap-3 text-left transition-all"
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <PlayCircle className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -2108,7 +2121,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                       </span>
                     </span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  <ArrowRight className="w-4 h-4 text-amber-300/80 shrink-0" />
                 </button>
               </div>
             </div>
@@ -2119,10 +2132,10 @@ export const FrontPage: React.FC<FrontPageProps> = ({
             {/* Canadian-Institutional Corporate Roadmap (Canada-Headquartered Global Operations) */}
             <CorporateRoadmapSection onSelectSection={onSelectSection} />
 
-            {/* Compact Trust Strip */}
-            <div className="bg-[#0B111E]/76 backdrop-blur-md border border-slate-800 rounded-2xl p-4 shadow-xl">
+            {/* Compact Trust Strip (Sculpted 3D Neumorphic Trust Bar) */}
+            <div className="neu-obsidian-panel rounded-2xl p-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
+                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
                   <Star className="w-4 h-4 text-emerald-400 fill-emerald-400 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[11px] text-slate-400 truncate">Trustpilot</div>
@@ -2131,7 +2144,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
+                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
                   <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[11px] text-slate-400 truncate">Norton Secured</div>
@@ -2140,8 +2153,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
-                  <Award className="w-4 h-4 text-sky-400 shrink-0" />
+                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
+                  <Award className="w-4 h-4 text-amber-300 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[11px] text-slate-400 truncate">ISO 27001</div>
                     <div className="font-mono font-bold text-sm text-white tabular-nums">
@@ -2149,8 +2162,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-900/65 border border-slate-800/80">
-                  <Lock className="w-4 h-4 text-orange-400 shrink-0" />
+                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
+                  <Lock className="w-4 h-4 text-amber-400 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[11px] text-slate-400 truncate">CertiK Web3</div>
                     <div className="font-mono font-bold text-sm text-white tabular-nums">
@@ -2161,7 +2174,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
               </div>
             </div>
 
-            <div className="bg-amber-950/45 backdrop-blur-md border border-amber-600/35 rounded-xl px-4 py-3 flex items-start gap-2.5">
+            <div className="glass-obsidian-gold rounded-2xl px-4 py-3 flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <p
                 data-edit-config="riskDisclosure"

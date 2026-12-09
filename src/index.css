@@ -8,8 +8,18 @@
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+  }
+
   body {
     font-family: var(--font-sans);
+    background-color: #090b10;
+    background-image:
+      radial-gradient(ellipse 75% 42% at 50% -6%, rgba(245, 158, 11, 0.085) 0%, transparent 65%),
+      radial-gradient(circle at 86% 90%, rgba(217, 119, 6, 0.055) 0%, transparent 52%);
+    background-attachment: fixed;
+    color: #f4f1ea;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -39,50 +49,85 @@
     font-family: "Poppins", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   }
 
-  /* Obsidian-Gold Soft 3D Neumorphism System */
+  /* ==========================================================================
+     OBSIDIAN BLACK & GOLD HYBRID SYSTEM (GLASSMORPHISM + 3D NEUMORPHISM)
+     ========================================================================== */
+
   .obsidian-spotlight-canvas {
-    background-color: #0b0d12;
+    background-color: #090b10;
     background-image:
-      radial-gradient(circle at 50% 42%, rgba(245, 158, 11, 0.085) 0%, rgba(251, 191, 36, 0.025) 32%, transparent 62%),
-      radial-gradient(circle at center, #181c26 0%, #090b0f 100%);
+      radial-gradient(circle at 50% 38%, rgba(245, 158, 11, 0.095) 0%, rgba(251, 191, 36, 0.028) 34%, transparent 62%),
+      radial-gradient(circle at center, #161922 0%, #080a0f 100%);
+  }
+
+  /* GLASSY BLACK & GOLD — Floating chrome, navbars, tickers, modals, ambient overlays */
+  .glass-obsidian-gold {
+    background: linear-gradient(155deg, rgba(21, 23, 32, 0.78) 0%, rgba(11, 13, 19, 0.88) 100%);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(251, 191, 36, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.14),
+      0 18px 42px rgba(0, 0, 0, 0.58);
+  }
+
+  .glass-obsidian-bar {
+    background: linear-gradient(90deg, rgba(10, 12, 18, 0.86) 0%, rgba(20, 17, 12, 0.88) 50%, rgba(10, 12, 18, 0.86) 100%);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border-color: rgba(251, 191, 36, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.1),
+      0 10px 30px rgba(0, 0, 0, 0.52);
+  }
+
+  /* 3D NEUMORPHISM BLACK & GOLD — Sculpted cards, packages, KPI pods, tactile inputs & CTAs */
+  .neu-obsidian-panel {
+    background: linear-gradient(155deg, #151822 0%, #0e1017 100%);
+    border: 1px solid rgba(251, 191, 36, 0.17);
+    box-shadow:
+      -6px -6px 16px rgba(255, 255, 255, 0.038),
+      10px 10px 24px rgba(0, 0, 0, 0.82),
+      inset 0 1px 0 rgba(254, 243, 199, 0.06);
   }
 
   .neu-obsidian-card {
-    background-color: #12151e;
-    border: 1px solid rgba(251, 191, 36, 0.14);
+    background: linear-gradient(150deg, #141720 0%, #0f1219 100%);
+    border: 1px solid rgba(251, 191, 36, 0.15);
     box-shadow:
-      -6px -6px 14px rgba(255, 255, 255, 0.04),
-      8px 8px 18px rgba(0, 0, 0, 0.75);
+      -6px -6px 14px rgba(255, 255, 255, 0.038),
+      8px 8px 20px rgba(0, 0, 0, 0.78);
   }
 
   .neu-obsidian-tile {
-    background: linear-gradient(145deg, #161a25 0%, #0f121a 100%);
-    border: 1px solid rgba(251, 191, 36, 0.12);
+    background: linear-gradient(145deg, #161a24 0%, #0e1118 100%);
+    border: 1px solid rgba(251, 191, 36, 0.14);
     box-shadow:
-      -7px -7px 16px rgba(255, 255, 255, 0.04),
-      10px 10px 22px rgba(0, 0, 0, 0.8),
+      -6px -6px 15px rgba(255, 255, 255, 0.04),
+      9px 9px 22px rgba(0, 0, 0, 0.82),
       inset 1px 1px 1px rgba(255, 255, 255, 0.05);
   }
 
   .neu-obsidian-inset {
-    background-color: #0d1017;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background-color: #0b0d14;
+    border: 1px solid rgba(251, 191, 36, 0.1);
     box-shadow:
-      inset 4px 4px 8px rgba(0, 0, 0, 0.8),
-      inset -3px -3px 7px rgba(255, 255, 255, 0.04);
+      inset 4px 4px 9px rgba(0, 0, 0, 0.82),
+      inset -3px -3px 7px rgba(255, 255, 255, 0.038);
   }
 
   .neu-obsidian-button {
-    background: linear-gradient(145deg, #1a1f2c 0%, #11151f 100%);
-    border: 1px solid rgba(251, 191, 36, 0.2);
+    background: linear-gradient(145deg, #1a1d28 0%, #10131c 100%);
+    border: 1px solid rgba(251, 191, 36, 0.24);
     box-shadow:
-      -5px -5px 12px rgba(255, 255, 255, 0.045),
-      7px 7px 16px rgba(0, 0, 0, 0.82);
+      -5px -5px 12px rgba(255, 255, 255, 0.042),
+      7px 7px 16px rgba(0, 0, 0, 0.82),
+      inset 0 1px 0 rgba(254, 243, 199, 0.08);
     transition: box-shadow 160ms ease, transform 160ms ease, border-color 160ms ease, color 160ms ease;
   }
 
   .neu-obsidian-button:hover:not(:disabled) {
-    border-color: rgba(251, 191, 36, 0.45);
+    border-color: rgba(251, 191, 36, 0.52);
   }
 
   .neu-obsidian-button:active:not(:disabled) {
@@ -93,18 +138,18 @@
   }
 
   .neu-gold-button {
-    background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 65%, #d97706 100%);
-    border: 1px solid rgba(254, 243, 199, 0.45);
+    background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 62%, #d97706 100%);
+    border: 1px solid rgba(254, 243, 199, 0.5);
     box-shadow:
       -4px -4px 12px rgba(251, 191, 36, 0.14),
-      6px 8px 20px rgba(0, 0, 0, 0.72),
+      6px 8px 20px rgba(0, 0, 0, 0.74),
       0 0 24px rgba(245, 158, 11, 0.28),
-      inset 0 1px 1px rgba(255, 255, 255, 0.55);
+      inset 0 1px 1px rgba(255, 255, 255, 0.58);
     transition: box-shadow 160ms ease, transform 160ms ease, filter 160ms ease;
   }
 
   .neu-gold-button:hover:not(:disabled) {
-    filter: brightness(1.05);
+    filter: brightness(1.06);
   }
 
   .neu-gold-button:active:not(:disabled) {
@@ -113,6 +158,106 @@
       inset 3px 3px 8px rgba(120, 53, 15, 0.65),
       inset -2px -2px 6px rgba(254, 243, 199, 0.35);
   }
+
+  /* Site-Wide Obsidian-Gold Scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #090b10;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(245, 158, 11, 0.28);
+    border-radius: 9999px;
+    border: 2px solid #090b10;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(251, 191, 36, 0.48);
+  }
+}
+
+/* ============================================================================
+   SITE-WIDE OBSIDIAN BLACK & GOLD HYBRID HARMONY LAYER
+   Harmonizes dark chrome (Glassy Black & Gold) + grounded dark panels (3D
+   Neumorphism Black & Gold) + recessed dark inputs across every dashboard & desk.
+   Explicit utility classes and light (.bg-white) admin views remain preserved.
+   ============================================================================ */
+html:not([data-theme="gold-glassy"]) :is(
+  header,
+  footer,
+  aside
+):not(.bg-white):not(.glassy-v10-shell):not(.neu-obsidian-panel):not(.neu-obsidian-card) {
+  background-color: rgba(11, 13, 19, 0.84);
+  border-color: rgba(251, 191, 36, 0.18);
+  box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.08);
+}
+
+/* Translucent dark overlays & glass cards -> Frosted Obsidian-Gold Glass */
+html:not([data-theme="gold-glassy"]) :is(
+  [class*="backdrop-blur"]
+):is(
+  [class*="bg-[#050914]"],
+  [class*="bg-[#060A14]"],
+  [class*="bg-[#070C17]"],
+  [class*="bg-[#080D19]"],
+  [class*="bg-[#080D1A]"],
+  [class*="bg-[#0B111E]"],
+  [class*="bg-[#0b1120]"],
+  [class*="bg-[#0F172A]"],
+  [class*="bg-slate-950"],
+  [class*="bg-slate-900"]
+):not(.bg-white):not(.glassy-v10-shell):not(.neu-obsidian-panel):not(.neu-obsidian-card):not(.neu-obsidian-tile) {
+  background-color: rgba(13, 15, 22, 0.78);
+  border-color: rgba(251, 191, 36, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.1),
+    0 14px 36px rgba(0, 0, 0, 0.56);
+}
+
+/* Grounded dark cards & metric tiles -> Sculpted 3D Neumorphism Obsidian-Gold */
+html:not([data-theme="gold-glassy"]) :is(
+  .rounded-3xl,
+  .rounded-2xl,
+  .rounded-xl
+):is(
+  [class*="bg-[#0B111E]"],
+  [class*="bg-[#0b1120]"],
+  [class*="bg-[#0F172A]"],
+  [class*="bg-[#101829]"],
+  [class*="bg-[#12192B]"],
+  [class*="bg-[#131B2E]"],
+  [class*="bg-[#141F38]"],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-950"]
+):not([class*="backdrop-blur"]):not(.bg-white):not(.glass-obsidian-gold):not(.glass-obsidian-bar):not(.neu-obsidian-inset) {
+  background-color: #11141c;
+  border-color: rgba(251, 191, 36, 0.14);
+  box-shadow:
+    -5px -5px 13px rgba(255, 255, 255, 0.032),
+    8px 8px 18px rgba(0, 0, 0, 0.76),
+    inset 0 1px 0 rgba(254, 243, 199, 0.045);
+}
+
+/* Recessed 3D Neumorphic dark form controls with warm gold focus rim */
+html:not([data-theme="gold-glassy"]) :is(input, select, textarea):not(.bg-white):not(.bg-slate-50):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  background-color: #0b0d14;
+  border-color: rgba(251, 191, 36, 0.2);
+  box-shadow:
+    inset 3px 3px 7px rgba(0, 0, 0, 0.78),
+    inset -2px -2px 6px rgba(255, 255, 255, 0.032);
+}
+
+html:not([data-theme="gold-glassy"]) :is(input, select, textarea):not(.bg-white):not(.bg-slate-50):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+/* Warm gold hairline borders on cool slate dividers in dark mode */
+html:not([data-theme="gold-glassy"]) :is(
+  [class*="border-slate-800"],
+  [class*="border-slate-700"]
+):not(.bg-white):not(.bg-slate-50) {
+  border-color: rgba(251, 191, 36, 0.15);
 }
 
 @keyframes ticker-scroll {

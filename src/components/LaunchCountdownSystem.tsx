@@ -114,20 +114,18 @@ export const LaunchCountdownTicker: React.FC<LaunchCountdownTickerProps> = ({
     <div
       role="region"
       aria-label="ALPHATRDX Launch Countdown Notification"
-      className={`sticky top-0 z-50 h-11 border-b backdrop-blur-xl transition-colors ${
+      className={`sticky top-0 z-50 h-11 border-b transition-colors ${
         countdown.isUnlocked
-          ? 'bg-gradient-to-r from-[#041914]/95 via-[#072620]/95 to-[#061829]/95 border-emerald-400/40 shadow-[0_4px_24px_rgba(16,185,129,0.2)]'
-          : 'bg-gradient-to-r from-[#060C1C]/95 via-[#0A1429]/95 to-[#12101F]/95 border-cyan-400/30 shadow-[0_4px_24px_rgba(6,182,212,0.16)]'
+          ? 'glass-obsidian-bar border-emerald-400/35 shadow-[0_6px_26px_rgba(16,185,129,0.16)]'
+          : 'glass-obsidian-bar border-amber-400/25 shadow-[0_6px_26px_rgba(0,0,0,0.55)]'
       }`}
     >
       <div className="max-w-[1440px] mx-auto h-full px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5 sm:gap-4">
         {/* Left: Announcement Headline */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <span
-            className={`inline-flex items-center justify-center w-5 h-5 rounded-md border shrink-0 ${
-              countdown.isUnlocked
-                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
-                : 'bg-cyan-500/15 border-cyan-400/45 text-cyan-300'
+            className={`inline-flex items-center justify-center w-6 h-6 rounded-lg neu-obsidian-inset shrink-0 ${
+              countdown.isUnlocked ? 'text-emerald-300' : 'text-amber-300'
             }`}
           >
             {countdown.isUnlocked ? (
@@ -136,28 +134,28 @@ export const LaunchCountdownTicker: React.FC<LaunchCountdownTickerProps> = ({
               <Clock className="w-3 h-3" />
             )}
           </span>
-          <span className="text-[11px] sm:text-xs font-semibold text-slate-100 truncate">
+          <span className="text-[11px] sm:text-xs font-semibold text-amber-50/95 truncate">
             {headline}
           </span>
         </div>
 
-        {/* Right: Live Neon DD:HH:MM:SS Readout + 3D Countdown CTA */}
+        {/* Right: Recessed Neumorphic Gold DD:HH:MM:SS Readout + Sculpted Gold CTA */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <div
             aria-live="off"
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-mono text-[11px] sm:text-xs font-bold tabular-nums tracking-wider whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg neu-obsidian-inset font-mono text-[11px] sm:text-xs font-bold tabular-nums tracking-wider whitespace-nowrap ${
               countdown.isUnlocked
-                ? 'bg-emerald-950/80 border-emerald-400/60 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.35)]'
-                : 'bg-[#071124]/90 border-cyan-400/50 text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.28)]'
+                ? 'border-emerald-400/45 text-emerald-300'
+                : 'border-amber-400/30 text-amber-200'
             }`}
           >
             <span>{countdown.days}d</span>
-            <span className="text-amber-400/80">:</span>
+            <span className="text-amber-500/70">:</span>
             <span>{countdown.hours}h</span>
-            <span className="text-amber-400/80">:</span>
+            <span className="text-amber-500/70">:</span>
             <span>{countdown.minutes}m</span>
-            <span className="text-amber-400/80">:</span>
-            <span className={countdown.isUnlocked ? 'text-emerald-200' : 'text-amber-300'}>
+            <span className="text-amber-500/70">:</span>
+            <span className={countdown.isUnlocked ? 'text-emerald-200' : 'text-amber-400'}>
               {countdown.seconds}s
             </span>
           </div>
@@ -165,10 +163,10 @@ export const LaunchCountdownTicker: React.FC<LaunchCountdownTickerProps> = ({
           <button
             type="button"
             onClick={onOpenModal}
-            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-all border ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
               countdown.isUnlocked
-                ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 border-emerald-200/70 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
-                : 'bg-gradient-to-r from-cyan-500 via-sky-500 to-amber-500 hover:from-cyan-400 hover:to-amber-400 text-slate-950 border-cyan-200/60 shadow-[0_0_18px_rgba(34,211,238,0.42)]'
+                ? 'bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-105 text-slate-950 border border-emerald-200/70 shadow-[0_0_16px_rgba(16,185,129,0.4)]'
+                : 'neu-gold-button text-slate-950'
             }`}
           >
             <Box className="w-3.5 h-3.5 shrink-0" />
@@ -290,26 +288,25 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
       aria-labelledby="holo-countdown-title"
       onPointerMove={handlePointerMove}
       onPointerLeave={resetTilt}
-      className="fixed inset-0 z-[90] w-screen h-screen overflow-y-auto bg-[#030712] text-white"
+      className="fixed inset-0 z-[90] w-screen h-screen overflow-y-auto obsidian-spotlight-canvas text-white"
     >
-      {/* Full-Viewport Cinematic Architectural Backdrop */}
+      {/* Full-Viewport Obsidian Black & Gold Architectural Backdrop */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-        {/* Luxury Obsidian + Gold + Electric Cyan Atmospheric Lighting */}
         <div
           className="absolute inset-0"
           style={{
             backgroundImage: countdown.isUnlocked
-              ? 'radial-gradient(ellipse 80% 55% at 50% -5%, rgba(16, 185, 129, 0.28), transparent 65%), radial-gradient(ellipse 65% 45% at 85% 95%, rgba(34, 211, 238, 0.2), transparent 62%), radial-gradient(ellipse 55% 40% at 12% 88%, rgba(245, 158, 11, 0.16), transparent 60%)'
-              : 'radial-gradient(ellipse 78% 54% at 50% -6%, rgba(34, 211, 238, 0.24), transparent 64%), radial-gradient(ellipse 68% 48% at 82% 96%, rgba(245, 158, 11, 0.22), transparent 62%), radial-gradient(ellipse 52% 40% at 14% 82%, rgba(56, 189, 248, 0.16), transparent 62%)',
+              ? 'radial-gradient(ellipse 80% 55% at 50% -5%, rgba(16, 185, 129, 0.22), transparent 65%), radial-gradient(ellipse 65% 45% at 85% 95%, rgba(245, 158, 11, 0.22), transparent 62%), radial-gradient(ellipse 55% 40% at 12% 88%, rgba(251, 191, 36, 0.14), transparent 60%)'
+              : 'radial-gradient(ellipse 78% 54% at 50% -6%, rgba(251, 191, 36, 0.2), transparent 64%), radial-gradient(ellipse 68% 48% at 82% 96%, rgba(217, 119, 6, 0.18), transparent 62%), radial-gradient(ellipse 52% 40% at 14% 82%, rgba(254, 243, 199, 0.08), transparent 62%)',
           }}
         />
 
-        {/* Monumental Perspective Horizon Grid Floor */}
+        {/* Monumental Perspective Gold Horizon Grid Floor */}
         <div
-          className="absolute inset-x-[-25%] bottom-[-24%] h-[58%] opacity-35"
+          className="absolute inset-x-[-25%] bottom-[-24%] h-[58%] opacity-30"
           style={{
             backgroundImage:
-              'linear-gradient(rgba(34,211,238,0.42) 1px, transparent 1px), linear-gradient(90deg, rgba(245,158,11,0.34) 1px, transparent 1px)',
+              'linear-gradient(rgba(251,191,36,0.38) 1px, transparent 1px), linear-gradient(90deg, rgba(245,158,11,0.28) 1px, transparent 1px)',
             backgroundSize: '56px 56px',
             transform: 'perspective(720px) rotateX(68deg)',
             transformOrigin: 'center top',
@@ -318,33 +315,33 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
           }}
         />
 
-        {/* Large Celestial Precision Astrolabe SVG */}
+        {/* Large Celestial Brushed-Gold Precision Astrolabe SVG */}
         <svg
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[920px] h-[920px] max-w-none opacity-[0.14]"
           viewBox="0 0 800 800"
           fill="none"
         >
-          <circle cx="400" cy="400" r="360" stroke="#38BDF8" strokeWidth="0.9" strokeDasharray="4 12" />
+          <circle cx="400" cy="400" r="360" stroke="#FBBF24" strokeWidth="0.9" strokeDasharray="4 12" />
           <circle cx="400" cy="400" r="286" stroke="#F59E0B" strokeWidth="1" strokeDasharray="2 10" />
-          <circle cx="400" cy="400" r="210" stroke="#22D3EE" strokeWidth="0.75" opacity="0.7" />
-          <line x1="40" y1="400" x2="760" y2="400" stroke="#38BDF8" strokeWidth="0.6" opacity="0.4" />
+          <circle cx="400" cy="400" r="210" stroke="#FDE68A" strokeWidth="0.75" opacity="0.65" />
+          <line x1="40" y1="400" x2="760" y2="400" stroke="#FBBF24" strokeWidth="0.6" opacity="0.4" />
           <line x1="400" y1="40" x2="400" y2="760" stroke="#F59E0B" strokeWidth="0.6" opacity="0.35" />
         </svg>
       </div>
 
       {/* Full-Screen Scrollable Content Stage */}
       <div className="relative z-10 min-h-screen flex flex-col justify-between max-w-[1380px] mx-auto px-4 sm:px-8 lg:px-12 py-5 sm:py-8">
-        {/* Top Minimalist Launch Header Bar */}
-        <header className="flex items-center justify-between gap-4 pb-5 border-b border-white/10">
+        {/* Top Minimalist Glassy Launch Header Bar */}
+        <header className="glass-obsidian-gold rounded-2xl px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-            <span className="font-display font-extrabold text-sm sm:text-base tracking-wide text-white">
+            <span className="font-display font-extrabold text-sm sm:text-base tracking-wide text-gold-gradient">
               ALPHATRDX
             </span>
-            <span className="text-slate-600" aria-hidden="true">·</span>
-            <span className="text-xs sm:text-sm font-medium text-cyan-300">
+            <span className="text-amber-500/40" aria-hidden="true">·</span>
+            <span className="text-xs sm:text-sm font-medium text-amber-200">
               {countdown.isUnlocked ? 'Official Launch Active' : 'Global Midnight Launch'}
             </span>
-            <span className="hidden sm:inline text-slate-600" aria-hidden="true">·</span>
+            <span className="hidden sm:inline text-amber-500/40" aria-hidden="true">·</span>
             <span className="hidden sm:inline font-mono text-xs text-amber-300/90 tabular-nums">
               {countdown.formattedTarget}
             </span>
@@ -354,7 +351,7 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
             type="button"
             onClick={onClose}
             aria-label="Close full-screen countdown"
-            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] hover:border-cyan-400/50 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold transition-all shrink-0"
+            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full neu-obsidian-button text-amber-50 hover:text-amber-300 text-xs sm:text-sm font-semibold shrink-0 cursor-pointer"
           >
             <span>Return to Platform</span>
             <X className="w-4 h-4" />
@@ -401,75 +398,63 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
             >
               {units.map((unit, idx) => {
                 const frameAccent = countdown.isUnlocked
-                  ? 'border-emerald-400/50 shadow-[0_24px_70px_rgba(16,185,129,0.24)]'
-                  : unit.accent === 'cyan'
-                  ? 'border-cyan-400/45 shadow-[0_24px_70px_rgba(34,211,238,0.2)]'
-                  : unit.accent === 'sky'
-                  ? 'border-sky-400/40 shadow-[0_24px_70px_rgba(56,189,248,0.18)]'
-                  : unit.accent === 'gold'
-                  ? 'border-amber-400/50 shadow-[0_24px_70px_rgba(245,158,11,0.22)]'
-                  : 'border-emerald-400/45 shadow-[0_24px_70px_rgba(16,185,129,0.2)]';
+                  ? 'border-emerald-400/45 shadow-[0_24px_60px_rgba(16,185,129,0.22),-6px_-6px_16px_rgba(255,255,255,0.04),12px_14px_30px_rgba(0,0,0,0.85)]'
+                  : 'border-amber-400/28 shadow-[0_24px_60px_rgba(245,158,11,0.14),-6px_-6px_16px_rgba(255,255,255,0.04),12px_14px_30px_rgba(0,0,0,0.88)]';
 
                 const digitTone = countdown.isUnlocked
                   ? 'text-emerald-300'
-                  : unit.accent === 'gold'
-                  ? 'text-amber-300'
-                  : unit.accent === 'emerald'
-                  ? 'text-cyan-200'
-                  : 'text-white';
+                  : unit.accent === 'gold' || unit.accent === 'emerald'
+                  ? 'text-gold-gradient'
+                  : 'text-amber-50';
 
                 const barTone = countdown.isUnlocked
-                  ? 'from-emerald-400 to-cyan-400'
-                  : unit.accent === 'gold'
-                  ? 'from-amber-400 to-orange-400'
-                  : unit.accent === 'emerald'
-                  ? 'from-cyan-400 to-emerald-400'
-                  : 'from-cyan-400 to-sky-400';
+                  ? 'from-emerald-400 to-amber-300'
+                  : 'from-amber-500 via-amber-300 to-yellow-200';
 
                 return (
                   <div
                     key={unit.label}
-                    className={`relative rounded-3xl border bg-gradient-to-b from-[#101D38]/90 via-[#081124]/92 to-[#040914]/96 backdrop-blur-2xl px-5 py-7 sm:px-7 sm:py-10 lg:py-12 text-center overflow-hidden ${frameAccent}`}
+                    className={`relative rounded-3xl glass-obsidian-gold px-5 py-7 sm:px-7 sm:py-10 lg:py-12 text-center overflow-hidden ${frameAccent}`}
                     style={{
                       transform: `translateZ(${22 + idx * 5}px)`,
                     }}
                   >
                     {/* Top Glass Specular Sheen */}
                     <div
-                      className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.11] via-white/[0.03] to-transparent"
+                      className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-amber-200/[0.09] via-white/[0.025] to-transparent"
                       aria-hidden="true"
                     />
                     {/* Fine Outer Top Edge Reflection */}
                     <div
-                      className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                      className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/55 to-transparent"
                       aria-hidden="true"
                     />
                     {/* Precision Split-Flap Center Seam */}
                     <div
-                      className="pointer-events-none absolute inset-x-4 top-1/2 h-px bg-gradient-to-r from-transparent via-cyan-300/35 to-transparent"
+                      className="pointer-events-none absolute inset-x-4 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-400/35 to-transparent"
                       aria-hidden="true"
                     />
-                    {/* Mechanical Side Hinge Pins */}
+                    {/* Brushed Gold Mechanical Side Hinge Pins */}
                     <span
-                      className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300/70 to-cyan-400/70"
+                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-200/80 via-amber-500/80 to-amber-900/80"
                       aria-hidden="true"
                     />
                     <span
-                      className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300/70 to-cyan-400/70"
+                      className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-200/80 via-amber-500/80 to-amber-900/80"
                       aria-hidden="true"
                     />
 
                     {/* Monumental Tabular Numeral */}
                     <div
                       key={`${unit.label}-${unit.value}`}
-                      className={`relative z-10 font-mono font-extrabold text-5xl sm:text-7xl lg:text-[5.5rem] xl:text-[6.5rem] tracking-tight tabular-nums leading-none py-2 drop-shadow-[0_6px_28px_rgba(34,211,238,0.22)] ${digitTone}`}
+                      className={`relative z-10 font-mono font-extrabold text-5xl sm:text-7xl lg:text-[5.5rem] xl:text-[6.5rem] tracking-tight tabular-nums leading-none py-2 drop-shadow-[0_6px_24px_rgba(245,158,11,0.22)] ${digitTone}`}
                     >
                       {unit.value}
                     </div>
 
                     {/* Clean Unboxed Unit Label & Sub-caption */}
                     <div className="relative z-10 mt-4 sm:mt-5 space-y-1">
-                      <div className="text-xs sm:text-sm font-display font-bold tracking-[0.2em] uppercase text-slate-200">
+                      <div className="text-xs sm:text-sm font-display font-bold tracking-[0.2em] uppercase text-amber-100">
                         {unit.label}
                       </div>
                       <div className="text-[11px] text-slate-400 font-medium">
@@ -477,8 +462,8 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
                       </div>
                     </div>
 
-                    {/* Live Precision Kinetic Progress Hairline */}
-                    <div className="relative z-10 mt-5 h-1 rounded-full bg-white/10 overflow-hidden">
+                    {/* Recessed Neumorphic Precision Progress Hairline */}
+                    <div className="relative z-10 mt-5 h-1.5 rounded-full neu-obsidian-inset overflow-hidden">
                       <div
                         className={`h-full rounded-full bg-gradient-to-r transition-all duration-700 ease-out ${barTone}`}
                         style={{ width: `${unit.progress}%` }}
@@ -490,10 +475,10 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
             </div>
           </div>
 
-          {/* 4-Pillar Midnight Unlock Horizon (Clean Hairline Grid, No Nested Card Clutter) */}
-          <div className="max-w-[1220px] mx-auto w-full pt-6 border-t border-white/10">
+          {/* 4-Pillar Midnight Unlock Horizon */}
+          <div className="max-w-[1220px] mx-auto w-full pt-6 border-t border-amber-400/15">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-              <div className="text-xs sm:text-sm font-semibold text-slate-200">
+              <div className="text-xs sm:text-sm font-semibold text-amber-100">
                 {countdown.isUnlocked
                   ? 'Midnight Ecosystem Modules — Live Now'
                   : 'Ecosystem Modules Unlocking at Midnight'}
@@ -503,14 +488,14 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-7">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
               {launchPillars.map((pillar) => (
-                <div key={pillar.index} className="space-y-2.5">
+                <div key={pillar.index} className="neu-obsidian-card rounded-2xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono text-amber-300/90 font-semibold">
+                    <span className="font-mono text-amber-400 font-semibold">
                       {pillar.index}.
                     </span>
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-amber-100/90">
                       {countdown.isUnlocked ? (
                         <>
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -518,7 +503,7 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
                         </>
                       ) : (
                         <>
-                          <Lock className="w-3 h-3 text-cyan-400" />
+                          <Lock className="w-3 h-3 text-amber-400" />
                           <span>{pillar.readiness}% Ready</span>
                         </>
                       )}
@@ -530,12 +515,12 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
                   <p className="text-xs text-slate-400 leading-relaxed">
                     {pillar.detail}
                   </p>
-                  <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-1.5 rounded-full neu-obsidian-inset overflow-hidden">
                     <div
                       className={`h-full rounded-full ${
                         countdown.isUnlocked
-                          ? 'bg-gradient-to-r from-emerald-400 to-cyan-400'
-                          : 'bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400'
+                          ? 'bg-gradient-to-r from-emerald-400 to-amber-300'
+                          : 'bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-200'
                       }`}
                       style={{ width: `${pillar.readiness}%` }}
                     />
@@ -546,14 +531,14 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
           </div>
         </main>
 
-        {/* Bottom Executive Action Dock */}
-        <footer className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+        {/* Bottom Executive Glassy Action Dock */}
+        <footer className="glass-obsidian-gold rounded-2xl px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-300">
             <span className="inline-flex items-center gap-1.5">
               <Cpu className="w-4 h-4 text-amber-400 shrink-0" />
               <span>3 Hardware Nodes Unlocked Now</span>
             </span>
-            <span className="hidden sm:inline text-slate-600" aria-hidden="true">·</span>
+            <span className="hidden sm:inline text-amber-500/40" aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>Pre-booked nodes qualify for Genesis Airdrop</span>
@@ -564,7 +549,7 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+              className="min-h-[46px] px-5 py-2.5 rounded-full neu-obsidian-button text-slate-200 hover:text-amber-300 text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer"
             >
               Back to Landing Page
             </button>
@@ -574,7 +559,7 @@ export const HolographicCountdownModal: React.FC<HolographicCountdownModalProps>
                 onClose();
                 onReserveNode();
               }}
-              className="min-h-[46px] inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-cyan-400 hover:from-amber-300 hover:to-cyan-300 text-slate-950 text-sm font-extrabold shadow-[0_0_32px_rgba(245,158,11,0.38)] transition-all whitespace-nowrap"
+              className="min-h-[46px] inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-full neu-gold-button text-slate-950 text-sm font-extrabold whitespace-nowrap cursor-pointer"
             >
               <span>Reserve Node Before Launch</span>
               <ArrowRight className="w-4 h-4" />

@@ -76,22 +76,71 @@ export interface MarketNewsFeedResponse {
   publishCount: number;
 }
 
+const MARKET_NEWS_STORAGE_KEY = 'atx_market_news_cache_v1';
+export const FRIENDLY_MARKET_NEWS_NOTICE =
+  'Live market feed is syncing. Showing latest market snapshot.';
+
 let clientCache: MarketNewsFeedResponse | null = null;
 let clientInFlight: Promise<MarketNewsFeedResponse> | null = null;
 
+function readStoredMarketNews(): MarketNewsFeedResponse | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(MARKET_NEWS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    return normalizeMarketNewsFeed(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredMarketNews(feed: MarketNewsFeedResponse): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MARKET_NEWS_STORAGE_KEY, JSON.stringify(feed));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+export function sanitizeMarketNewsError(raw: unknown): string {
+  const text = (
+    raw instanceof Error ? raw.message : typeof raw === 'string' ? raw : ''
+  ).trim();
+  if (!text) return FRIENDLY_MARKET_NEWS_NOTICE;
+
+  const isRawJson =
+    text.startsWith('{') ||
+    text.startsWith('[') ||
+    text.includes('{"error"') ||
+    text.includes('"status":') ||
+    text.includes('"code":');
+  const isTransientOrTechnical =
+    /503|429|502|504|500|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|Failed to fetch|NetworkError|AbortError|request failed|temporarily unavailable|upstream/i.test(
+      text
+    );
+
+  if (isRawJson || isTransientOrTechnical) {
+    return FRIENDLY_MARKET_NEWS_NOTICE;
+  }
+  return text.slice(0, 160);
+}
+
 export function getCachedMarketNews(): MarketNewsFeedResponse | null {
+  if (!clientCache) {
+    clientCache = readStoredMarketNews();
+  }
   return clientCache;
 }
 
 function normalizeMarketNewsFeed(raw: unknown): MarketNewsFeedResponse {
   if (!raw || typeof raw !== 'object') {
-    throw new Error('Market news service returned an invalid response.');
+    throw new Error(FRIENDLY_MARKET_NEWS_NOTICE);
   }
   const data = raw as Partial<MarketNewsFeedResponse> & { error?: string };
   if (!data.dailyBriefing || typeof data.dailyBriefing !== 'object') {
-    throw new Error(
-      data.error || 'Live market briefing is still warming up. Please retry in a moment.'
-    );
+    throw new Error(sanitizeMarketNewsError(data.error));
   }
   const nowIso = new Date().toISOString();
   const briefing = data.dailyBriefing;
@@ -127,10 +176,12 @@ function normalizeMarketNewsFeed(raw: unknown): MarketNewsFeedResponse {
 }
 
 export async function fetchMarketNews(forceRefresh = false): Promise<MarketNewsFeedResponse> {
-  if (!forceRefresh && clientCache) {
-    const nextMs = Date.parse(clientCache.nextAutoPostAtIso || '');
+  const cachedFallback = getCachedMarketNews();
+
+  if (!forceRefresh && cachedFallback) {
+    const nextMs = Date.parse(cachedFallback.nextAutoPostAtIso || '');
     if (Number.isFinite(nextMs) && Date.now() < nextMs) {
-      return clientCache;
+      return cachedFallback;
     }
   }
 
@@ -139,29 +190,38 @@ export async function fetchMarketNews(forceRefresh = false): Promise<MarketNewsF
   }
 
   const req = (async () => {
-    let res = await fetch(forceRefresh ? '/api/market-news/refresh' : '/api/market-news', {
-      method: forceRefresh ? 'POST' : 'GET',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    if (forceRefresh && (res.status === 404 || res.status === 405)) {
-      res = await fetch(`/api/market-news?refresh=${Date.now()}`, {
-        method: 'GET',
+    try {
+      let res = await fetch(forceRefresh ? '/api/market-news/refresh' : '/api/market-news', {
+        method: forceRefresh ? 'POST' : 'GET',
         headers: { 'Content-Type': 'application/json' },
       });
+      if (forceRefresh && (res.status === 404 || res.status === 405)) {
+        res = await fetch(`/api/market-news?refresh=${Date.now()}`, {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(FRIENDLY_MARKET_NEWS_NOTICE);
+      }
+      const payload = (await res.json().catch(() => null)) as
+        | (MarketNewsFeedResponse & { error?: string })
+        | null;
+      if (!res.ok) {
+        throw new Error(sanitizeMarketNewsError(payload?.error));
+      }
+      const normalized = normalizeMarketNewsFeed(payload);
+      clientCache = normalized;
+      writeStoredMarketNews(normalized);
+      return normalized;
+    } catch (err) {
+      const latestCached = getCachedMarketNews();
+      if (latestCached) {
+        return latestCached;
+      }
+      throw new Error(sanitizeMarketNewsError(err));
     }
-    const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      throw new Error(`Market news service temporarily unavailable (${res.status}).`);
-    }
-    const payload = (await res.json().catch(() => null)) as
-      | (MarketNewsFeedResponse & { error?: string })
-      | null;
-    if (!res.ok) {
-      throw new Error(payload?.error || `Market news request failed (${res.status}).`);
-    }
-    const normalized = normalizeMarketNewsFeed(payload);
-    clientCache = normalized;
-    return normalized;
   })();
 
   clientInFlight = req.finally(() => {

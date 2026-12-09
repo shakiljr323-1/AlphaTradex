@@ -840,7 +840,7 @@ export const ClientLanyardIdCard: React.FC<ClientLanyardIdCardProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Official Support</span>
                     <span className="font-mono text-slate-300 truncate max-w-[165px]">
-                      {platformConfig.supportLinks?.supportEmail || 'support@alphatrdx.com'}
+                      {platformConfig.supportLinks?.supportEmail || 'alphatrdx@gmail.com'}
                     </span>
                   </div>
                 </div>

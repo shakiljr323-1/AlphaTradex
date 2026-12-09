@@ -509,13 +509,22 @@ export const AiRobotBackdrop: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#050812]"
+      className="fixed inset-0 pointer-events-none z-0 overflow-hidden obsidian-spotlight-canvas"
       aria-hidden="true"
     >
-      <canvas ref={canvasRef} className="block w-full h-full" />
+      <canvas ref={canvasRef} className="block w-full h-full opacity-80" />
+
+      {/* Subtle gold atmospheric horizon vignette */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 75% 45% at 50% 0%, rgba(245, 158, 11, 0.1) 0%, transparent 65%), radial-gradient(ellipse 60% 40% at 88% 92%, rgba(217, 119, 6, 0.08) 0%, transparent 62%)',
+        }}
+      />
 
       {/* Subtle corner horizon label */}
-      <div className="hidden lg:flex items-center justify-between absolute bottom-4 left-6 right-6 text-[10px] font-mono tracking-widest uppercase text-slate-500/65 select-none">
+      <div className="hidden lg:flex items-center justify-between absolute bottom-4 left-6 right-6 text-[10px] font-mono tracking-widest uppercase text-amber-200/40 select-none">
         <span>ALPHATRDX.COM QUANT EXECUTION DESK</span>
         <span>MON–FRI ALGORITHMIC ROUTING · USDT / SOL SETTLEMENT</span>
       </div>

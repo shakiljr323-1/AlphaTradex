@@ -20,6 +20,7 @@ import {
   getCachedMarketNews,
   MarketNewsFeedResponse,
   MarketSentimentBias,
+  sanitizeMarketNewsError,
 } from '../lib/marketNewsApi';
 
 interface HomepageMarketNewsModuleProps {
@@ -65,7 +66,13 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
       const data = await fetchMarketNews(force);
       setFeed(data);
     } catch (err: unknown) {
-      setErrorMsg((err as Error)?.message || 'Unable to load live market intelligence feed.');
+      const cached = getCachedMarketNews();
+      if (cached) {
+        setFeed(cached);
+        setErrorMsg('');
+      } else {
+        setErrorMsg(sanitizeMarketNewsError(err));
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -100,13 +107,13 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
       aria-label="Daily Crypto, AI Trading & Forex Market Trends"
       className="space-y-4"
     >
-      {/* 1. Live Scrolling Breaking News Ticker */}
-      <div className="rounded-xl bg-[#080D19]/92 backdrop-blur-md border border-slate-700/80 overflow-hidden shadow-lg">
+      {/* 1. Live Scrolling Breaking News Ticker (Glassy Black & Gold) */}
+      <div className="rounded-2xl glass-obsidian-bar border overflow-hidden">
         <div className="flex items-stretch">
           <button
             type="button"
             onClick={onOpenForexNews}
-            className="px-3.5 py-2.5 bg-gradient-to-r from-amber-600/90 to-orange-600/90 hover:from-amber-500 hover:to-orange-500 text-white text-[11px] font-mono font-bold uppercase tracking-wider flex items-center gap-2 shrink-0 transition-colors"
+            className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:brightness-105 text-slate-950 text-[11px] font-mono font-extrabold uppercase tracking-wider flex items-center gap-2 shrink-0 transition-all cursor-pointer"
           >
             <Newspaper className="w-3.5 h-3.5" />
             <span>Market Wire</span>
@@ -118,9 +125,9 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
                 Synthesizing live Forex, Crypto &amp; AI Trading market trends...
               </div>
             ) : errorMsg && !feed ? (
-              <div className="px-4 text-xs text-rose-300 flex items-center gap-2 truncate">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{errorMsg}</span>
+              <div className="px-4 text-xs text-amber-200 flex items-center gap-2 truncate">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate">{sanitizeMarketNewsError(errorMsg)}</span>
               </div>
             ) : tickerItems.length > 0 ? (
               <div className="animate-ticker-scroll flex items-center">
@@ -172,9 +179,9 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
         </div>
       </div>
 
-      {/* 2. Daily Crypto, AI Trading & Forex Market Trends Briefing Module */}
-      <div className="bg-[#0B111E]/82 backdrop-blur-md border border-slate-700/75 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800/90">
+      {/* 2. Daily Crypto, AI Trading & Forex Market Trends Briefing Module (3D Neumorphism Obsidian-Gold) */}
+      <div className="neu-obsidian-panel rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-amber-400/15">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-wider text-amber-400">
               <Activity className="w-3.5 h-3.5" />
@@ -196,7 +203,7 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {feed && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-[11px] font-mono text-slate-300 tabular-nums">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full neu-obsidian-inset text-[11px] font-mono text-amber-100/90 tabular-nums">
                 <Clock className="w-3.5 h-3.5 text-amber-400" />
                 <span>Next auto-post: {formatCountdown(feed.nextAutoPostAtIso, nowMs)}</span>
               </div>
@@ -205,7 +212,7 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
               type="button"
               disabled={refreshing || loading}
               onClick={() => void loadFeed(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/85 hover:border-amber-500/60 hover:text-white text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full neu-obsidian-button text-slate-200 hover:text-amber-200 text-xs font-semibold disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${refreshing ? 'animate-spin' : ''}`} />
               <span>{refreshing ? 'Updating...' : 'Refresh'}</span>
@@ -213,7 +220,7 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
             <button
               type="button"
               onClick={onOpenForexNews}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full neu-gold-button text-slate-950 text-xs font-extrabold cursor-pointer"
             >
               <span>Full Forex News Desk</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -237,22 +244,23 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
           </div>
         )}
 
-        {/* Honest Error State (no fake fallback) */}
+        {/* Clean Sync Notice when no cached news is available */}
         {errorMsg && !feed && !loading && (
-          <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-500/40 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-200">
+          <div className="p-4 rounded-xl bg-amber-950/35 border border-amber-500/35 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <div className="font-semibold text-white">Live Market Feed Unavailable</div>
-                <p className="text-rose-200/90">{errorMsg}</p>
+                <div className="font-semibold text-white">Market News Sync Notice</div>
+                <p className="text-amber-100/90">{sanitizeMarketNewsError(errorMsg)}</p>
               </div>
             </div>
             <button
               type="button"
+              disabled={refreshing || loading}
               onClick={() => void loadFeed(true)}
-              className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white font-semibold transition-colors"
             >
-              Retry Live Sync
+              {refreshing ? 'Syncing...' : 'Retry Now'}
             </button>
           </div>
         )}
@@ -260,20 +268,14 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
         {/* Live Data View */}
         {feed && (
           <div className="space-y-5">
-            {errorMsg && (
-              <div className="p-3 rounded-lg bg-amber-950/50 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
 
             <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
               {feed.dailyBriefing?.summary}
             </p>
 
-            {/* 3-Column Daily Trends Cards: Crypto / AI Trading / Forex */}
+            {/* 3-Column Daily Trends Cards: Recessed Obsidian-Gold Neumorphic Pods */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
+              <div className="p-4 rounded-2xl neu-obsidian-inset space-y-2">
                 <div className="flex items-center justify-between text-xs font-mono font-semibold text-amber-400">
                   <span className="inline-flex items-center gap-1.5">
                     <Coins className="w-4 h-4" />
@@ -286,8 +288,8 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between text-xs font-mono font-semibold text-sky-400">
+              <div className="p-4 rounded-2xl neu-obsidian-inset space-y-2">
+                <div className="flex items-center justify-between text-xs font-mono font-semibold text-amber-300">
                   <span className="inline-flex items-center gap-1.5">
                     <Bot className="w-4 h-4" />
                     AI TRADING OUTLOOK
@@ -301,7 +303,7 @@ export const HomepageMarketNewsModule: React.FC<HomepageMarketNewsModuleProps> =
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
+              <div className="p-4 rounded-2xl neu-obsidian-inset space-y-2">
                 <div className="flex items-center justify-between text-xs font-mono font-semibold text-emerald-400">
                   <span className="inline-flex items-center gap-1.5">
                     <Globe className="w-4 h-4" />

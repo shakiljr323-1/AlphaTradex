@@ -50,9 +50,11 @@ export function getEffectiveReferralCode(
 
 export function buildReferralLink(code: string): string {
   const cleanCode = code.trim().toUpperCase();
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin.replace(/\/+$/, '')
+  const configuredOrigin =
+    typeof import.meta !== 'undefined' &&
+    typeof import.meta.env?.VITE_APP_URL === 'string' &&
+    import.meta.env.VITE_APP_URL.trim().startsWith('http')
+      ? import.meta.env.VITE_APP_URL.trim().replace(/\/+$/, '')
       : 'https://alphatrdx.com';
-  return `${origin}/?ref=${encodeURIComponent(cleanCode)}`;
+  return `${configuredOrigin}/?ref=${encodeURIComponent(cleanCode)}`;
 }

@@ -83,32 +83,32 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
   const accentStyles =
     spec.accent === 'amber'
       ? {
-          ring: 'border-amber-400/50 hover:border-amber-300/80',
-          beam: 'from-amber-400 via-yellow-300 to-cyan-400',
-          handle: 'border-amber-300 bg-[#0A1324] text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.65)]',
-          cta: 'bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950',
+          ring: 'border-amber-400/40 hover:border-amber-300/75',
+          beam: 'from-amber-300 via-yellow-200 to-amber-500',
+          handle: 'border-amber-300 bg-[#12151E] text-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.55)]',
+          cta: 'neu-gold-button text-slate-950',
           tag: 'text-amber-300',
         }
       : spec.accent === 'emerald'
       ? {
-          ring: 'border-emerald-400/45 hover:border-emerald-300/75',
-          beam: 'from-emerald-400 via-cyan-300 to-teal-400',
-          handle: 'border-emerald-300 bg-[#0A1324] text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.65)]',
-          cta: 'bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950',
+          ring: 'border-amber-400/28 hover:border-emerald-400/60',
+          beam: 'from-emerald-400 via-amber-300 to-amber-500',
+          handle: 'border-emerald-300 bg-[#12151E] text-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.5)]',
+          cta: 'neu-gold-button text-slate-950',
           tag: 'text-emerald-300',
         }
       : {
-          ring: 'border-cyan-400/45 hover:border-cyan-300/75',
-          beam: 'from-cyan-400 via-sky-300 to-indigo-400',
-          handle: 'border-cyan-300 bg-[#0A1324] text-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.65)]',
-          cta: 'bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-400 hover:to-sky-400 text-slate-950',
-          tag: 'text-cyan-300',
+          ring: 'border-amber-400/25 hover:border-amber-300/60',
+          beam: 'from-amber-300 via-amber-400 to-amber-600',
+          handle: 'border-amber-300 bg-[#12151E] text-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.5)]',
+          cta: 'neu-obsidian-button text-amber-200 hover:text-amber-100',
+          tag: 'text-amber-200/90',
         };
 
   return (
     <article
       style={{ touchAction: 'pan-y' }}
-      className={`touch-pan-y relative rounded-2xl border bg-[#0B111E]/86 backdrop-blur-xl p-5 flex flex-col justify-between gap-4 transition-colors shadow-xl ${accentStyles.ring}`}
+      className={`touch-pan-y relative rounded-3xl neu-obsidian-panel p-5 flex flex-col justify-between gap-4 transition-colors ${accentStyles.ring}`}
     >
       {/* Top Card Header (Clean unboxed metadata + title) */}
       <div className="space-y-2">
@@ -139,13 +139,13 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
       <div className="space-y-2">
         <div className="flex items-center justify-between text-[11px] font-mono">
           <span className="text-slate-300 flex items-center gap-1.5">
-            <Scan className="w-3.5 h-3.5 text-cyan-400" />
+            <Scan className="w-3.5 h-3.5 text-amber-400" />
             <span>X-Ray Hardware &amp; Yield Lens</span>
           </span>
           <button
             type="button"
             onClick={() => setLensPct((prev) => (prev > 60 ? 22 : 82))}
-            className="text-cyan-300 hover:text-cyan-200 underline underline-offset-4 font-semibold"
+            className="text-amber-300 hover:text-amber-200 underline underline-offset-4 font-semibold cursor-pointer"
           >
             {lensPct > 60 ? 'Exterior View' : 'Full X-Ray'}
           </button>
@@ -154,10 +154,10 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
         <div
           ref={viewportRef}
           style={{ touchAction: 'pan-y' }}
-          className="touch-pan-y relative h-44 rounded-xl overflow-hidden border border-slate-700/80 bg-[#050A15] select-none"
+          className="touch-pan-y relative h-44 rounded-2xl overflow-hidden neu-obsidian-inset select-none"
         >
-          {/* LAYER A: Exterior Carbon/Titanium Hardware Chassis */}
-          <div className="absolute inset-0 p-3.5 flex flex-col justify-between bg-gradient-to-br from-[#0F182D] via-[#091121] to-[#050A14]">
+          {/* LAYER A: Exterior Obsidian & Brushed-Gold Hardware Chassis */}
+          <div className="absolute inset-0 p-3.5 flex flex-col justify-between bg-gradient-to-br from-[#151822] via-[#0F1118] to-[#090B10]">
             <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
               <span>CHASSIS EXTERIOR</span>
               <span className="text-amber-300 font-bold">{spec.hashPower}</span>
@@ -172,61 +172,61 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
                   width="200"
                   height="62"
                   rx="10"
-                  fill="#0B1325"
-                  stroke="rgba(148,163,184,0.42)"
+                  fill="#10131C"
+                  stroke="rgba(251,191,36,0.34)"
                   strokeWidth="1.5"
                 />
-                <rect x="22" y="20" width="52" height="42" rx="6" fill="#060B17" stroke="rgba(251,191,36,0.45)" strokeWidth="1.2" />
-                <circle cx="48" cy="41" r="14" stroke="rgba(251,191,36,0.75)" strokeWidth="1.5" />
+                <rect x="22" y="20" width="52" height="42" rx="6" fill="#090B10" stroke="rgba(251,191,36,0.5)" strokeWidth="1.2" />
+                <circle cx="48" cy="41" r="14" stroke="rgba(251,191,36,0.8)" strokeWidth="1.5" />
                 <circle cx="48" cy="41" r="6" fill="rgba(251,191,36,0.28)" stroke="#FBBF24" strokeWidth="1.2" />
-                <rect x="84" y="22" width="112" height="14" rx="4" fill="#0F1C36" stroke="rgba(148,163,184,0.28)" />
-                <rect x="92" y="27" width="64" height="4" rx="2" fill="rgba(34,211,238,0.6)" />
-                <rect x="84" y="42" width="52" height="20" rx="4" fill="#0A152B" stroke="rgba(148,163,184,0.25)" />
-                <rect x="142" y="42" width="54" height="20" rx="4" fill="#0A152B" stroke="rgba(148,163,184,0.25)" />
-                <line x1="94" y1="52" x2="126" y2="52" stroke="rgba(16,185,129,0.7)" strokeWidth="2" strokeLinecap="round" />
-                <line x1="152" y1="52" x2="186" y2="52" stroke="rgba(251,191,36,0.7)" strokeWidth="2" strokeLinecap="round" />
+                <rect x="84" y="22" width="112" height="14" rx="4" fill="#151822" stroke="rgba(251,191,36,0.22)" />
+                <rect x="92" y="27" width="64" height="4" rx="2" fill="rgba(251,191,36,0.75)" />
+                <rect x="84" y="42" width="52" height="20" rx="4" fill="#0D1017" stroke="rgba(251,191,36,0.2)" />
+                <rect x="142" y="42" width="54" height="20" rx="4" fill="#0D1017" stroke="rgba(251,191,36,0.2)" />
+                <line x1="94" y1="52" x2="126" y2="52" stroke="rgba(16,185,129,0.75)" strokeWidth="2" strokeLinecap="round" />
+                <line x1="152" y1="52" x2="186" y2="52" stroke="rgba(251,191,36,0.75)" strokeWidth="2" strokeLinecap="round" />
               </svg>
             </div>
 
             <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
               <span>{spec.coolingSpec}</span>
-              <span className="text-slate-200">{spec.efficiency}</span>
+              <span className="text-amber-100/90">{spec.efficiency}</span>
             </div>
           </div>
 
-          {/* LAYER B: X-Ray Internal Hardware Schematic & Live Yield Breakdown (clipped to left of lens) */}
+          {/* LAYER B: X-Ray Internal Gold/Obsidian Blueprint Schematic & Live Yield Breakdown */}
           <div
-            className="absolute inset-0 p-3.5 flex flex-col justify-between bg-gradient-to-br from-[#041D29] via-[#061829] to-[#0B1228]"
+            className="absolute inset-0 p-3.5 flex flex-col justify-between bg-gradient-to-br from-[#1C160A] via-[#120F0A] to-[#0A0C12]"
             style={{
               clipPath: `inset(0 ${100 - lensPct}% 0 0)`,
             }}
           >
-            {/* Subtle X-Ray PCB blueprint lines */}
+            {/* Subtle Gold PCB blueprint lines */}
             <div
-              className="pointer-events-none absolute inset-0 opacity-25"
+              className="pointer-events-none absolute inset-0 opacity-22"
               style={{
                 backgroundImage:
-                  'linear-gradient(rgba(34,211,238,0.45) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,0.45) 1px, transparent 1px)',
+                  'linear-gradient(rgba(251,191,36,0.45) 1px, transparent 1px), linear-gradient(90deg, rgba(251,191,36,0.45) 1px, transparent 1px)',
                 backgroundSize: '18px 18px',
               }}
               aria-hidden="true"
             />
 
             <div className="relative z-10 flex items-center justify-between text-[10px] font-mono">
-              <span className="text-cyan-300 font-bold tracking-wider">X-RAY TELEMETRY</span>
+              <span className="text-amber-300 font-bold tracking-wider">X-RAY TELEMETRY</span>
               <span className="text-emerald-300 font-bold tabular-nums">
                 +${dailyUsd.toFixed(2)} / day
               </span>
             </div>
 
             <div className="relative z-10 grid grid-cols-2 gap-2 my-1">
-              <div className="rounded-lg border border-cyan-400/35 bg-cyan-950/55 px-2.5 py-2">
-                <div className="text-[9px] font-mono text-cyan-200/80 uppercase">Core Silicon</div>
+              <div className="rounded-lg border border-amber-400/35 bg-black/55 px-2.5 py-2">
+                <div className="text-[9px] font-mono text-amber-200/80 uppercase">Core Silicon</div>
                 <div className="text-[11px] font-mono font-bold text-white truncate mt-0.5">
                   {spec.architecture}
                 </div>
               </div>
-              <div className="rounded-lg border border-emerald-400/35 bg-emerald-950/50 px-2.5 py-2">
+              <div className="rounded-lg border border-emerald-400/35 bg-emerald-950/45 px-2.5 py-2">
                 <div className="text-[9px] font-mono text-emerald-200/80 uppercase">200-Day Yield</div>
                 <div className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums mt-0.5">
                   ${totalProjectedUsd.toLocaleString()}
@@ -234,7 +234,7 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
               </div>
             </div>
 
-            <div className="relative z-10 flex items-center justify-between text-[10px] font-mono text-cyan-200/90">
+            <div className="relative z-10 flex items-center justify-between text-[10px] font-mono text-amber-100/85">
               <span>Rail: {spec.settlementRail}</span>
               <span className="text-amber-300 font-bold tabular-nums">
                 {spec.dailyPercent}% Mon–Fri
@@ -302,7 +302,7 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
       <button
         type="button"
         onClick={() => onReserve(spec.packageMatchId, spec.title)}
-        className={`w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all shadow-md whitespace-nowrap ${accentStyles.cta}`}
+        className={`w-full py-3 px-4 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer ${accentStyles.cta}`}
       >
         <Zap className="w-4 h-4 shrink-0" />
         <span>Early Reserve / Pre-Book</span>
@@ -519,10 +519,10 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
               </span>
             ) : (
               <span className="text-amber-300 inline-flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-cyan-400" />
+                <Lock className="w-3.5 h-3.5 text-amber-400" />
                 <span>UPCOMING FUTURES &amp; ECOSYSTEM BOARD</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-cyan-300">LOCKED UNTIL DEC 31, 12:00 AM</span>
+                <span className="text-amber-200/80">LOCKED UNTIL DEC 31, 12:00 AM</span>
               </span>
             )}
           </div>
@@ -539,9 +539,9 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
         <button
           type="button"
           onClick={onOpenCountdownModal}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 text-xs font-mono font-bold transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full neu-obsidian-button text-amber-200 hover:text-amber-100 text-xs font-mono font-bold whitespace-nowrap cursor-pointer"
         >
-          <Gauge className="w-3.5 h-3.5 text-amber-300" />
+          <Gauge className="w-3.5 h-3.5 text-amber-400" />
           <span>
             {countdown.isUnlocked
               ? '00d : 00h : 00m : 00s · LIVE'
@@ -551,27 +551,22 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {modules.map(({ id, title, readinessPct, targetSection, accent, Icon, highlights }) => {
+        {modules.map(({ id, title, readinessPct, targetSection, Icon, highlights }) => {
           const displayedPct = countdown.isUnlocked ? 100 : readinessPct;
-          const barGradient =
-            countdown.isUnlocked
-              ? 'from-emerald-400 via-cyan-400 to-emerald-300'
-              : accent === 'amber'
-              ? 'from-amber-500 via-yellow-400 to-cyan-400'
-              : accent === 'emerald'
-              ? 'from-emerald-500 via-teal-400 to-cyan-400'
-              : 'from-cyan-500 via-sky-400 to-amber-400';
+          const barGradient = countdown.isUnlocked
+            ? 'from-emerald-400 via-teal-300 to-amber-300'
+            : 'from-amber-600 via-amber-400 to-yellow-200';
 
           return (
             <div
               key={id}
-              className={`relative rounded-2xl border backdrop-blur-xl p-5 flex flex-col justify-between gap-4 overflow-hidden transition-all shadow-xl ${
+              className={`relative rounded-3xl glass-obsidian-gold p-5 flex flex-col justify-between gap-4 overflow-hidden transition-all ${
                 countdown.isUnlocked
-                  ? 'bg-[#081A1A]/85 border-emerald-400/45 hover:border-emerald-300/80'
-                  : 'bg-[#0B111E]/82 border-slate-700/80 hover:border-cyan-400/45'
+                  ? 'border-emerald-400/40 hover:border-emerald-300/75'
+                  : 'border-amber-400/20 hover:border-amber-400/45'
               }`}
             >
-              {/* Subtle top ambient accent line */}
+              {/* Subtle top brushed-gold glass specular rim */}
               <div
                 className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r ${barGradient}`}
                 aria-hidden="true"
@@ -581,16 +576,16 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
                 {/* Lock / Unlock Status Header */}
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] font-mono font-bold tracking-wider ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg neu-obsidian-inset text-[10px] font-mono font-bold tracking-wider ${
                       countdown.isUnlocked
-                        ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
-                        : 'bg-gradient-to-r from-amber-500/15 to-cyan-500/15 border-amber-400/45 text-amber-200'
+                        ? 'border-emerald-400/45 text-emerald-300'
+                        : 'border-amber-400/35 text-amber-200'
                     }`}
                   >
                     {countdown.isUnlocked ? (
                       <Unlock className="w-3 h-3 text-emerald-300 shrink-0" />
                     ) : (
-                      <Lock className="w-3 h-3 text-cyan-300 shrink-0" />
+                      <Lock className="w-3 h-3 text-amber-400 shrink-0" />
                     )}
                     <span className="truncate">
                       {countdown.isUnlocked
@@ -600,7 +595,7 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
                   </span>
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      countdown.isUnlocked ? 'text-emerald-300' : 'text-cyan-300'
+                      countdown.isUnlocked ? 'text-emerald-300' : 'text-amber-300'
                     }`}
                   />
                 </div>
@@ -610,22 +605,22 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
                   {title}
                 </h3>
 
-                {/* Animated Readiness Progress Bar */}
+                {/* Recessed Neumorphic Readiness Progress Bar */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] font-mono">
                     <span className="text-slate-400 flex items-center gap-1">
-                      <Activity className="w-3 h-3 text-cyan-400" />
+                      <Activity className="w-3 h-3 text-amber-400" />
                       <span>{countdown.isUnlocked ? 'Deployment' : 'Launch Readiness'}</span>
                     </span>
                     <span
                       className={`font-bold tabular-nums ${
-                        countdown.isUnlocked ? 'text-emerald-300' : 'text-cyan-200'
+                        countdown.isUnlocked ? 'text-emerald-300' : 'text-amber-300'
                       }`}
                     >
                       {displayedPct}% Ready
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-900/90 border border-slate-800 overflow-hidden">
+                  <div className="h-2 rounded-full neu-obsidian-inset overflow-hidden">
                     <div
                       className={`h-full rounded-full bg-gradient-to-r ${barGradient} transition-all duration-700`}
                       style={{ width: `${displayedPct}%` }}
@@ -645,12 +640,12 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
               </div>
 
               {/* Action Footer: Locked preview vs Live Unlocked */}
-              <div className="pt-3 border-t border-slate-800/85">
+              <div className="pt-3 border-t border-amber-400/15">
                 {countdown.isUnlocked ? (
                   <button
                     type="button"
                     onClick={() => onSelectSection(targetSection)}
-                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
+                    className="w-full py-2.5 px-3 rounded-full neu-gold-button text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <span>Open Live Module</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -659,7 +654,7 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
                   <button
                     type="button"
                     onClick={onOpenCountdownModal}
-                    className="w-full py-2.5 px-3 rounded-xl border border-slate-700/90 bg-slate-900/80 hover:border-cyan-400/50 text-slate-300 hover:text-cyan-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="w-full py-2.5 px-3 rounded-full neu-obsidian-button text-amber-100/90 hover:text-amber-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span>Locked · View 3D Countdown</span>
@@ -674,7 +669,7 @@ export const UpcomingFuturesBoard: React.FC<UpcomingFuturesBoardProps> = ({
       {/* Bottom Security Note */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
         <span className="inline-flex items-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+          <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
           <span>
             {countdown.isUnlocked
               ? 'Midnight smart-contract gate opened — trading and staking rails are live.'

@@ -2,12 +2,12 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
   sendEmailVerification,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updateEmail,
   User,
@@ -46,11 +46,13 @@ import {
 } from '../constants/defaults';
 import {
   auth,
+  AUTH_ACTION_CODE_SETTINGS,
   db,
   googleProvider,
   handleFirestoreError,
   isFirestoreOfflineError,
   OperationType,
+  signInWithGoogleSmart,
 } from '../lib/firebase';
 import { clearGoogleChatToken } from '../lib/googleChat';
 import { isSuperAdminRouteUrl } from '../utils/adminRoute';
@@ -1589,6 +1591,33 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
+  // Resolve any pending mobile/popup-blocked Google redirect sign-in on startup
+  useEffect(() => {
+    let active = true;
+    void getRedirectResult(auth)
+      .then(async (result) => {
+        if (!active || !result?.user) return;
+        let draft: KycDraft | null = null;
+        try {
+          const rawDraft =
+            localStorage.getItem(`vtv_kyc_draft_${result.user.uid}`) ||
+            localStorage.getItem('vtv_pending_kyc_draft');
+          if (rawDraft) {
+            draft = JSON.parse(rawDraft) as KycDraft;
+          }
+        } catch {
+          draft = null;
+        }
+        await ensureUserProvisioned(result.user, draft);
+      })
+      .catch(() => {
+        // Non-blocking: standard onAuthStateChanged listener handles active sessions
+      });
+    return () => {
+      active = false;
+    };
+  }, [ensureUserProvisioned]);
+
   // Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -2243,7 +2272,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
 
-    const res = await signInWithPopup(auth, googleProvider);
+    const res = await signInWithGoogleSmart();
+    if (!res) {
+      // Redirect flow initiated on mobile/popup-blocked browser
+      return;
+    }
     if (normalizedDraft) {
       try {
         localStorage.setItem(`vtv_kyc_draft_${res.user.uid}`, JSON.stringify(normalizedDraft));
@@ -2297,7 +2330,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Ignore storage error
     }
     if (!cred.user.emailVerified) {
-      await sendEmailVerification(cred.user);
+      await sendEmailVerification(cred.user, AUTH_ACTION_CODE_SETTINGS);
       return { needsEmailVerification: true };
     }
     await ensureUserProvisioned(cred.user, draft);
@@ -2668,7 +2701,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
       }
       if (code === 'auth/operation-not-allowed') {
-        await verifyBeforeUpdateEmail(current, cleanEmail);
+        await verifyBeforeUpdateEmail(current, cleanEmail, AUTH_ACTION_CODE_SETTINGS);
         return { status: 'verification_sent', email: cleanEmail };
       }
       if (code === 'auth/email-already-in-use') {
@@ -2680,7 +2713,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const resendVerificationEmail = async () => {
     if (!auth.currentUser) throw new Error('No active session.');
-    await sendEmailVerification(auth.currentUser);
+    await sendEmailVerification(auth.currentUser, AUTH_ACTION_CODE_SETTINGS);
   };
 
   const refreshAuthVerification = async () => {

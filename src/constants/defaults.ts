@@ -227,7 +227,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   supportLinks: {
     telegramUrl: '',
     whatsappUrl: '',
-    supportEmail: '',
+    supportEmail: 'alphatrdx@gmail.com',
   },
   supportAutoResponder: DEFAULT_SUPPORT_AUTO_RESPONDER,
   kycSettings: DEFAULT_GLOBAL_KYC_SETTINGS,
