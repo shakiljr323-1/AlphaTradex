@@ -1,3 +1,5 @@
+import { fetchClientFallbackMarketNews } from './clientMarketNewsFallback';
+
 export type MarketCategory = 'FOREX' | 'CRYPTO' | 'AI_TRADING' | 'MACRO';
 export type MarketSentimentBias = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 export type MarketImpactLevel = 'HIGH' | 'MEDIUM' | 'LOW';
@@ -161,10 +163,22 @@ function normalizeMarketNewsFeed(raw: unknown): MarketNewsFeedResponse {
         typeof briefing.publishedAtIso === 'string' ? briefing.publishedAtIso : nowIso,
     },
     tickerHeadlines: Array.isArray(data.tickerHeadlines) ? data.tickerHeadlines : [],
-    articles: Array.isArray(data.articles) ? data.articles : [],
+    articles: Array.isArray(data.articles)
+      ? data.articles.map((art) => ({
+          ...art,
+          sourceUrl:
+            typeof art?.sourceUrl === 'string' && /^https?:\/\//i.test(art.sourceUrl.trim())
+              ? art.sourceUrl.trim()
+              : '',
+        }))
+      : [],
     sentimentPairs: Array.isArray(data.sentimentPairs) ? data.sentimentPairs : [],
     economicEvents: Array.isArray(data.economicEvents) ? data.economicEvents : [],
-    groundingSources: Array.isArray(data.groundingSources) ? data.groundingSources : [],
+    groundingSources: Array.isArray(data.groundingSources)
+      ? data.groundingSources.filter(
+          (src) => typeof src?.uri === 'string' && /^https?:\/\//i.test(src.uri.trim())
+        )
+      : [],
     lastAutoPostAtIso:
       typeof data.lastAutoPostAtIso === 'string' ? data.lastAutoPostAtIso : nowIso,
     nextAutoPostAtIso:
@@ -193,12 +207,12 @@ export async function fetchMarketNews(forceRefresh = false): Promise<MarketNewsF
     try {
       let res = await fetch(forceRefresh ? '/api/market-news/refresh' : '/api/market-news', {
         method: forceRefresh ? 'POST' : 'GET',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { Accept: 'application/json' },
       });
       if (forceRefresh && (res.status === 404 || res.status === 405)) {
         res = await fetch(`/api/market-news?refresh=${Date.now()}`, {
           method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { Accept: 'application/json' },
         });
       }
       const contentType = res.headers.get('content-type') || '';
@@ -215,12 +229,21 @@ export async function fetchMarketNews(forceRefresh = false): Promise<MarketNewsF
       clientCache = normalized;
       writeStoredMarketNews(normalized);
       return normalized;
-    } catch (err) {
-      const latestCached = getCachedMarketNews();
-      if (latestCached) {
-        return latestCached;
+    } catch {
+      // Automatic browser-side fallback when /api/market-news returns 404, 5xx, or non-JSON
+      try {
+        const directFallback = await fetchClientFallbackMarketNews();
+        const normalizedFallback = normalizeMarketNewsFeed(directFallback);
+        clientCache = normalizedFallback;
+        writeStoredMarketNews(normalizedFallback);
+        return normalizedFallback;
+      } catch (fallbackErr) {
+        const latestCached = getCachedMarketNews();
+        if (latestCached) {
+          return latestCached;
+        }
+        throw new Error(sanitizeMarketNewsError(fallbackErr));
       }
-      throw new Error(sanitizeMarketNewsError(err));
     }
   })();
 

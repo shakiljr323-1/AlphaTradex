@@ -1,1 +1,2 @@
-export { onRequest } from '../market-news.js';
+export { onRequestGet, onRequestPost, onRequestOptions } from '../market-news.js';
+

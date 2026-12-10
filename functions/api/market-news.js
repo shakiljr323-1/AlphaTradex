@@ -14,13 +14,12 @@ const REQUEST_HEADERS = {
   'Accept-Language': 'en-US,en;q=0.9',
 };
 
-function getCorsHeaders(request) {
-  const origin = request.headers.get('Origin') || '*';
+function getCorsHeaders(bypassCache = false) {
   return {
-    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Cache-Control': 'public, max-age=180, s-maxage=300',
+    'Cache-Control': bypassCache ? 'no-store' : 'public, max-age=180, s-maxage=300',
     'Content-Type': 'application/json; charset=utf-8',
   };
 }
@@ -60,9 +59,15 @@ function parseRssItems(xml) {
 function normalizeUrl(rawLink, baseOrigin) {
   const trimmed = String(rawLink || '').trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
-  if (trimmed.startsWith('/')) return `${baseOrigin}${trimmed}`;
-  return `${baseOrigin}/${trimmed}`;
+  try {
+    const resolved = new URL(trimmed, baseOrigin);
+    if (resolved.protocol === 'https:' || resolved.protocol === 'http:') {
+      return resolved.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
 }
 
 function parsePublishedTimestamp(raw, fallbackMs) {
@@ -585,25 +590,12 @@ async function buildLiveMarketNewsPayload() {
   };
 }
 
-export async function onRequest(context) {
-  const { request } = context;
-  const headers = getCorsHeaders(request);
-
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers });
-  }
-
-  if (request.method !== 'GET' && request.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-      status: 405,
-      headers,
-    });
-  }
-
+async function handleMarketNewsRequest(request, bypassCache = false) {
+  const headers = getCorsHeaders(bypassCache);
   try {
     const payload = await buildLiveMarketNewsPayload();
     return new Response(JSON.stringify(payload), { status: 200, headers });
-  } catch (_err) {
+  } catch {
     return new Response(
       JSON.stringify({
         error: 'Live market feed is syncing. Showing latest market snapshot.',
@@ -612,3 +604,17 @@ export async function onRequest(context) {
     );
   }
 }
+
+export const onRequestOptions = async () => {
+  return new Response(null, { status: 204, headers: getCorsHeaders(true) });
+};
+
+export const onRequestGet = async (context) => {
+  const url = new URL(context.request.url);
+  const bypassCache = url.searchParams.has('refresh');
+  return handleMarketNewsRequest(context.request, bypassCache);
+};
+
+export const onRequestPost = async (context) => {
+  return handleMarketNewsRequest(context.request, true);
+};
