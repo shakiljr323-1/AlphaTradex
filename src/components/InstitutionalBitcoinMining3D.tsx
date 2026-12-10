@@ -2,6 +2,11 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  createSafeWebGLRenderer,
+  markWebGLContextLost,
+  observeStageVisibility,
+} from '../utils/webglSupport';
 import { ArrowRight, Box, Cpu, Flame, Gauge, Image as ImageIcon, Layers, Move3d, ShieldCheck, Zap } from 'lucide-react';
 
 const MINING_RIG_FALLBACK_IMG = new URL(
@@ -553,36 +558,13 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Detect Software WebGL from GPU renderer string (never user-agent)
-    let isSoftwareGl = false;
-    try {
-      const probeCanvas = document.createElement('canvas');
-      const probeGl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
-      if (!probeGl) {
-        setWebglUnavailable(true);
-        return;
-      }
-      const ext = probeGl.getExtension('WEBGL_debug_renderer_info');
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probeGl.RENDERER;
-      const gpu = String(probeGl.getParameter(param) || '');
-      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
-      isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    } catch {
+    const safeGl = createSafeWebGLRenderer({ alpha: true, powerPreference: 'default' });
+    if (!safeGl) {
       setWebglUnavailable(true);
       return;
     }
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        alpha: true,
-        powerPreference: 'high-performance',
-      });
-    } catch {
-      setWebglUnavailable(true);
-      return;
-    }
+    const { renderer, isSoftwareGl, release: releaseRenderer } = safeGl;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1127,11 +1109,16 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
     resizeObserver.observe(container);
 
     // WebGL Context Loss Safety
+    let contextLost = false;
+    let isStageVisible = true;
     const handleContextLost = (e: Event) => {
       e.preventDefault();
+      contextLost = true;
+      markWebGLContextLost();
       setWebglUnavailable(true);
     };
     const handleContextRestored = () => {
+      contextLost = false;
       setWebglUnavailable(false);
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
@@ -1147,16 +1134,16 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
     FRAME_CURRENT_COLOR.copy(TIER_FRAME_COLORS[getMiningTier(intensityTargetRef.current).id]);
 
     const afterDraw = (cb: () => void) => {
-      if (disposed) return;
+      if (disposed || contextLost || !isStageVisible) return;
       const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (typeof gl.fenceSync !== 'function') {
+      if (gl.isContextLost() || typeof gl.fenceSync !== 'function') {
         frameId = window.setTimeout(cb, 80);
         return;
       }
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const poll = () => {
-        if (disposed) {
+        if (disposed || contextLost) {
           if (sync) gl.deleteSync(sync);
           return;
         }
@@ -1172,7 +1159,13 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
     };
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || contextLost || !isStageVisible) return;
+      if (renderer.getContext().isContextLost()) {
+        contextLost = true;
+        markWebGLContextLost();
+        setWebglUnavailable(true);
+        return;
+      }
       const now = performance.now();
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
@@ -1267,10 +1260,25 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
       }
     };
 
+    const stopVisibility = observeStageVisibility(container, (visible) => {
+      const wasHidden = !isStageVisible;
+      isStageVisible = visible;
+      if (visible && wasHidden && !disposed && !contextLost) {
+        lastNow = performance.now();
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        frameId = requestAnimationFrame(tick);
+      } else if (!visible) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+      }
+    });
+
     tick();
 
     return () => {
       disposed = true;
+      stopVisibility();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       resizeObserver.disconnect();
@@ -1297,7 +1305,7 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
       particleTex.dispose();
       shadowTex.dispose();
       envTarget.dispose();
-      renderer.dispose();
+      releaseRenderer();
     };
   }, [useStaticFallback]);
 

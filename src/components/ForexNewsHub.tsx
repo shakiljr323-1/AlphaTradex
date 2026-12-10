@@ -153,13 +153,13 @@ export const ForexNewsHub: React.FC = () => {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-amber-400 uppercase tracking-wider">
               <Newspaper className="w-4 h-4" />
-              <span>Myfxbook-Style Market Wire · Auto-Publishing Engine</span>
+              <span>ForexFactory · ForexLive · Investing.com Auto-Publishing Wire</span>
             </div>
             <h1 className="font-display font-extrabold text-white text-2xl sm:text-3xl tracking-tight">
               Forex, Crypto &amp; AI Market News Desk
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-              Live auto-posted Forex pairs news, Crypto &amp; AI trading desk trends, Long/Short community sentiment bars, and high-impact economic calendar events.
+              Live auto-posted Forex pairs, Gold &amp; Crude Oil news from ForexLive, Investing.com &amp; CNBC, real-time ForexFactory economic calendar events, and Crypto/AI trading trends.
             </p>
           </div>
 
@@ -549,7 +549,7 @@ export const ForexNewsHub: React.FC = () => {
                     Market Sentiment Outlook
                   </h2>
                   <p className="text-[11px] text-slate-400">
-                    Myfxbook-style Long vs Short positioning
+                    ForexFactory-style Long vs Short positioning
                   </p>
                 </div>
                 <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono">
@@ -637,7 +637,7 @@ export const ForexNewsHub: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-amber-400" />
                   <h2 className="font-display font-bold text-white text-base">
-                    Economic Calendar
+                    ForexFactory Economic Calendar
                   </h2>
                 </div>
                 <span className="text-[11px] font-mono text-slate-400">UTC Watchlist</span>

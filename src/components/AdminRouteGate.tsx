@@ -54,13 +54,7 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
   };
 
   if (!authReady) {
-    return (
-      <div className="relative z-10 min-h-screen flex items-center justify-center p-6">
-        <div className="glass-obsidian-gold rounded-2xl px-6 py-4 text-amber-100 font-mono text-sm">
-          Initializing Admin Security Gate...
-        </div>
-      </div>
-    );
+    return <div className="min-h-screen bg-[#050811]" aria-busy="true" />;
   }
 
   if (authUser && authUser.emailVerified && isAdminUser) {

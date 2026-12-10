@@ -148,6 +148,12 @@ const AppRouter: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (authReady) {
+      window.hideAlphatrdxSplash?.();
+    }
+  }, [authReady]);
+
   if (isAdminRoute) {
     return (
       <>
@@ -159,16 +165,7 @@ const AppRouter: React.FC = () => {
   }
 
   if (!authReady) {
-    return (
-      <>
-        <AiRobotBackdrop />
-        <div className="relative z-10 min-h-screen flex items-center justify-center p-6">
-          <div className="glass-obsidian-gold rounded-2xl px-6 py-4 text-sm font-mono text-amber-100">
-            Loading {platformConfig.companyName}...
-          </div>
-        </div>
-      </>
-    );
+    return <div className="min-h-screen bg-[#050811]" aria-busy="true" />;
   }
 
   if (authUser && !showHomeView) {

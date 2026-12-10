@@ -76,7 +76,7 @@ export interface MarketNewsFeedResponse {
   publishCount: number;
 }
 
-const MARKET_NEWS_STORAGE_KEY = 'atx_market_news_cache_v1';
+const MARKET_NEWS_STORAGE_KEY = 'atx_market_news_cache_v2';
 export const FRIENDLY_MARKET_NEWS_NOTICE =
   'Live market feed is syncing. Showing latest market snapshot.';
 

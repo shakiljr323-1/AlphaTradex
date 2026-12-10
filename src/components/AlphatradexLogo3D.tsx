@@ -13,6 +13,11 @@ import {
 } from 'lucide-react';
 import { NavSection } from '../types/platform';
 import { usePlatform } from '../context/PlatformContext';
+import {
+  createSafeWebGLRenderer,
+  markWebGLContextLost,
+  observeStageVisibility,
+} from '../utils/webglSupport';
 
 export interface AlphatradexLogo3DProps {
   variant?: 'mark' | 'badge' | 'hero';
@@ -418,31 +423,13 @@ const HeroLogoWebGLStage: React.FC<{
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    const isSoftwareGl = (() => {
-      try {
-        const probe = document.createElement('canvas').getContext('webgl2');
-        if (!probe) return true;
-        const ext = probe.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
-        const gpu = String(probe.getParameter(param) || '');
-        probe.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-      } catch {
-        return true;
-      }
-    })();
-
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        alpha: true,
-        powerPreference: 'high-performance',
-      });
-    } catch {
+    const safeGl = createSafeWebGLRenderer({ alpha: true, powerPreference: 'default' });
+    if (!safeGl) {
       setWebglFailed(true);
       return;
     }
+
+    const { renderer, isSoftwareGl, release: releaseRenderer } = safeGl;
 
     const width = Math.max(container.clientWidth, 260);
     const height = Math.max(container.clientHeight, 240);
@@ -459,8 +446,12 @@ const HeroLogoWebGLStage: React.FC<{
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    let contextLost = false;
+    let isStageVisible = true;
     const onContextLost = (e: Event) => {
       e.preventDefault();
+      contextLost = true;
+      markWebGLContextLost();
       setWebglFailed(true);
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
@@ -1233,9 +1224,15 @@ const HeroLogoWebGLStage: React.FC<{
     const clock = new THREE.Clock();
 
     function afterDraw(cb: () => void) {
-      if (disposed) return;
+      if (disposed || contextLost || !isStageVisible) return;
       try {
         const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (gl.isContextLost()) {
+          contextLost = true;
+          markWebGLContextLost();
+          setWebglFailed(true);
+          return;
+        }
         const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         if (!sync) {
@@ -1262,7 +1259,13 @@ const HeroLogoWebGLStage: React.FC<{
     }
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || contextLost || !isStageVisible) return;
+      if (renderer.getContext().isContextLost()) {
+        contextLost = true;
+        markWebGLContextLost();
+        setWebglFailed(true);
+        return;
+      }
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
       const domain = focusedDomainRef.current;
@@ -1452,10 +1455,25 @@ const HeroLogoWebGLStage: React.FC<{
       else frameId = requestAnimationFrame(tick);
     };
 
+    const stopVisibility = observeStageVisibility(container, (visible) => {
+      const wasHidden = !isStageVisible;
+      isStageVisible = visible;
+      if (visible && wasHidden && !disposed && !contextLost && !prefersReducedMotion) {
+        clock.getDelta();
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        frameId = requestAnimationFrame(tick);
+      } else if (!visible) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+      }
+    });
+
     tick();
 
     return () => {
       disposed = true;
+      stopVisibility();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       ro.disconnect();
@@ -1480,7 +1498,7 @@ const HeroLogoWebGLStage: React.FC<{
       pGeo.dispose();
       pMat.dispose();
       envTarget.dispose();
-      renderer.dispose();
+      releaseRenderer();
     };
   }, []);
 

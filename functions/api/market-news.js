@@ -1,14 +1,17 @@
 /**
  * Cloudflare Pages Function: /api/market-news
- * Fetches real-time official Myfxbook Forex News RSS, Myfxbook Economic Calendar RSS,
- * Cointelegraph & CoinDesk Crypto RSS, Binance 24h crypto prices, and live FX spot rates.
+ * Fetches real-time official ForexFactory Economic Calendar (JSON + XML fallback),
+ * ForexLive Breaking FX News, Investing.com Forex/Gold/Crypto RSS, CNBC Macro RSS,
+ * Cointelegraph RSS, Binance 24h crypto spot prices, and live FX spot rates.
  */
 
 const AUTO_POST_INTERVAL_MS = 20 * 60 * 1000;
 
 const REQUEST_HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (compatible; ALPHATRDX-MarketDesk/1.0; +https://alphatrdx.com)',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
   Accept: 'application/rss+xml, application/xml, text/xml, application/json, */*',
+  'Accept-Language': 'en-US,en;q=0.9',
 };
 
 function getCorsHeaders(request) {
@@ -45,7 +48,7 @@ function stripHtmlTags(input) {
 }
 
 function extractTag(block, tag) {
-  const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i');
   const m = block.match(re);
   return m ? decodeXmlEntities(m[1]).trim() : '';
 }
@@ -62,17 +65,31 @@ function normalizeUrl(rawLink, baseOrigin) {
   return `${baseOrigin}/${trimmed}`;
 }
 
+function parsePublishedTimestamp(raw, fallbackMs) {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned) return fallbackMs;
+  const direct = Date.parse(cleaned);
+  if (Number.isFinite(direct)) return direct;
+  if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?$/.test(cleaned)) {
+    const isoParsed = Date.parse(`${cleaned.replace(' ', 'T')}Z`);
+    if (Number.isFinite(isoParsed)) return isoParsed;
+  }
+  return fallbackMs;
+}
+
 function detectSentiment(text) {
   const lower = text.toLowerCase();
   const bullWords = [
     'rise', 'rises', 'rising', 'higher', 'gain', 'gains', 'rally', 'rallies', 'surge',
     'surges', 'bullish', 'rebound', 'climb', 'climbs', 'upward', 'advance', 'record high',
-    'breakout', 'boost', 'stronger', 'recovery', 'inflow', 'inflows', 'outperform',
+    'breakout', 'boost', 'stronger', 'recovery', 'inflow', 'inflows', 'outperform', 'solid',
+    'jump', 'jumps', 'tops', 'beats',
   ];
   const bearWords = [
     'fall', 'falls', 'falling', 'lower', 'drop', 'drops', 'slump', 'plunge', 'bearish',
     'decline', 'declines', 'retreat', 'selloff', 'sell-off', 'weaker', 'weakens', 'slide',
     'tumble', 'sink', 'outflow', 'outflows', 'pressure', 'loss', 'losses', 'downside',
+    'misses', 'cut', 'cuts', 'fear', 'fears',
   ];
   let score = 0;
   for (const w of bullWords) if (lower.includes(w)) score += 1;
@@ -85,13 +102,13 @@ function detectSentiment(text) {
 function detectImpact(text) {
   const lower = text.toLowerCase();
   if (
-    /\b(fed|fomc|cpi|inflation|nfp|payroll|ecb|boe|boj|rate hike|rate cut|central bank|gdp|trump|tariff|sec|etf|bitcoin|gold|oil|recession)\b/i.test(
+    /\b(fed|fomc|cpi|inflation|nfp|payroll|jobless|ecb|boe|boj|rate hike|rate cut|central bank|gdp|trump|tariff|sec|etf|bitcoin|gold|xau|oil|wti|recession|powell)\b/i.test(
       lower
     )
   ) {
     return 'HIGH';
   }
-  if (/\b(pmi|retail|yield|treasury|dollar|euro|yen|pound|solana|ethereum|ai|quant)\b/i.test(lower)) {
+  if (/\b(pmi|retail|yield|treasury|dollar|euro|yen|pound|solana|ethereum|ai|quant|crude|silver)\b/i.test(lower)) {
     return 'MEDIUM';
   }
   return 'LOW';
@@ -99,16 +116,16 @@ function detectImpact(text) {
 
 function detectCategory(text, defaultCategory) {
   const lower = text.toLowerCase();
-  if (/\b(ai trading|algorithmic|quant|artificial intelligence|machine learning|bot)\b/i.test(lower)) {
+  if (/\b(ai trading|algorithmic|quant|artificial intelligence|machine learning|neural|bot)\b/i.test(lower)) {
     return 'AI_TRADING';
   }
-  if (/\b(bitcoin|btc|ethereum|eth|solana|sol|crypto|blockchain|stablecoin|usdt|defi|token|binance|coinbase)\b/i.test(lower)) {
+  if (/\b(bitcoin|btc|ethereum|eth|solana|sol|crypto|blockchain|stablecoin|usdt|defi|token|binance|coinbase|xrp)\b/i.test(lower)) {
     return 'CRYPTO';
   }
-  if (/\b(eur\/usd|gbp\/usd|usd\/jpy|aud\/usd|forex|fx|dollar|euro|yen|sterling|pound|gold|xau|crude)\b/i.test(lower)) {
+  if (/\b(eur\/usd|gbp\/usd|usd\/jpy|aud\/usd|usd\/cad|forex|fx|dollar|euro|yen|sterling|pound|gold|xau|crude|wti|brent)\b/i.test(lower)) {
     return 'FOREX';
   }
-  if (/\b(fed|fomc|ecb|boj|boe|gdp|cpi|inflation|bonds|yields|stocks|shares|wall street|treasury)\b/i.test(lower)) {
+  if (/\b(fed|fomc|ecb|boj|boe|gdp|cpi|inflation|jobless|payroll|bonds|yields|stocks|shares|wall street|treasury)\b/i.test(lower)) {
     return defaultCategory === 'FOREX' ? 'MACRO' : defaultCategory;
   }
   return defaultCategory;
@@ -122,13 +139,14 @@ function detectSymbols(text, category) {
     [/\b(gbp\/usd|pound|sterling|uk|britain|boe)\b/i, 'GBP/USD'],
     [/\b(usd\/jpy|yen|japan|boj|nikkei)\b/i, 'USD/JPY'],
     [/\b(aud\/usd|aussie|australia|rba)\b/i, 'AUD/USD'],
+    [/\b(usd\/cad|loonie|canada|boc)\b/i, 'USD/CAD'],
     [/\b(gold|xau|bullion)\b/i, 'XAU/USD'],
-    [/\b(dollar|dxy|fed|fomc|u\.s\.|us treasury|cpi)\b/i, 'DXY'],
+    [/\b(oil|crude|wti|brent|opec)\b/i, 'WTI'],
+    [/\b(dollar|dxy|fed|fomc|u\.s\.|us treasury|cpi|jobless|payroll)\b/i, 'DXY'],
     [/\b(bitcoin|btc)\b/i, 'BTC/USDT'],
     [/\b(ethereum|eth)\b/i, 'ETH/USDT'],
     [/\b(solana|sol)\b/i, 'SOL/USDT'],
     [/\b(ai|artificial intelligence|quant|algorithmic)\b/i, 'AI-QUANT'],
-    [/\b(oil|crude|wti|brent)\b/i, 'WTI'],
   ];
   for (const [re, sym] of rules) {
     if (re.test(lower) && !found.includes(sym)) {
@@ -142,20 +160,6 @@ function detectSymbols(text, category) {
     return ['EUR/USD', 'DXY'];
   }
   return found;
-}
-
-function mapCountrySlugToCurrency(slugOrTitle) {
-  const s = slugOrTitle.toLowerCase();
-  if (s.includes('united-states') || s.includes('us ') || s.includes('u.s.')) return 'USD';
-  if (s.includes('euro-area') || s.includes('germany') || s.includes('france') || s.includes('italy') || s.includes('spain')) return 'EUR';
-  if (s.includes('united-kingdom') || s.includes('britain')) return 'GBP';
-  if (s.includes('japan')) return 'JPY';
-  if (s.includes('australia')) return 'AUD';
-  if (s.includes('canada')) return 'CAD';
-  if (s.includes('switzerland')) return 'CHF';
-  if (s.includes('new-zealand')) return 'NZD';
-  if (s.includes('china')) return 'CNY';
-  return 'USD';
 }
 
 function clampPct(n) {
@@ -176,7 +180,7 @@ async function fetchTextSafe(url) {
 
 async function fetchJsonSafe(url) {
   const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), 5500);
+  const id = setTimeout(() => controller.abort(), 6000);
   try {
     const res = await fetch(url, {
       headers: { Accept: 'application/json', 'User-Agent': REQUEST_HEADERS['User-Agent'] },
@@ -189,67 +193,39 @@ async function fetchJsonSafe(url) {
   }
 }
 
-function parseMyfxbookNewsXml(xml, nowMs) {
+function parseGenericRssXml(xml, sourceName, baseOrigin, defaultCategory, nowMs, limit) {
   const items = parseRssItems(xml);
   const articles = [];
-  for (let i = 0; i < Math.min(items.length, 10); i++) {
-    const block = items[i];
-    const title = stripHtmlTags(extractTag(block, 'title')).slice(0, 180);
-    if (!title) continue;
-    const sourceUrl = normalizeUrl(extractTag(block, 'link'), 'https://www.myfxbook.com');
-    const parsedPub = Date.parse(extractTag(block, 'pubDate'));
-    const publishedAtIso = Number.isFinite(parsedPub)
-      ? new Date(parsedPub).toISOString()
-      : new Date(nowMs - i * 4 * 60 * 1000).toISOString();
-    const descPlain = stripHtmlTags(extractTag(block, 'description'));
-    const summary = (descPlain || `${title} — Live Forex and macro session report published via Myfxbook News Wire.`).slice(0, 440);
-    const combined = `${title} ${summary}`;
-    const category = detectCategory(combined, 'FOREX');
-    const sentiment = detectSentiment(combined);
-    const impact = detectImpact(combined);
-    const symbols = detectSymbols(combined, category);
-    articles.push({
-      id: `mfb_${nowMs}_${i}`,
-      title,
-      summary,
-      analysis: `Desk takeaway for ${symbols.join(', ')}: Myfxbook live coverage indicates ${sentiment.toLowerCase()} directional sensitivity with ${impact.toLowerCase()} session impact. Watch intraday liquidity sweeps around London/New York pivots.`,
-      category,
-      symbols,
-      impact,
-      sentiment,
-      publishedAtIso,
-      sourceName: 'Myfxbook News',
-      sourceUrl,
-      autoPosted: true,
-    });
-  }
-  return articles;
-}
+  const slug = sourceName.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-function parseCryptoRssXml(xml, sourceName, baseOrigin, nowMs, limit) {
-  const items = parseRssItems(xml);
-  const articles = [];
   for (let i = 0; i < Math.min(items.length, limit); i++) {
     const block = items[i];
     const title = stripHtmlTags(extractTag(block, 'title')).slice(0, 180);
     if (!title) continue;
-    const sourceUrl = normalizeUrl(extractTag(block, 'link'), baseOrigin);
-    const parsedPub = Date.parse(extractTag(block, 'pubDate'));
-    const publishedAtIso = Number.isFinite(parsedPub)
-      ? new Date(parsedPub).toISOString()
-      : new Date(nowMs - (i + 1) * 6 * 60 * 1000).toISOString();
+    const rawLink = extractTag(block, 'link') || extractTag(block, 'guid');
+    const sourceUrl = normalizeUrl(rawLink, baseOrigin);
+    const parsedMs = parsePublishedTimestamp(
+      extractTag(block, 'pubDate'),
+      nowMs - (i + 1) * 4 * 60 * 1000
+    );
+    const publishedAtIso = new Date(parsedMs).toISOString();
     const descPlain = stripHtmlTags(extractTag(block, 'description'));
-    const summary = (descPlain || `${title} — Live digital asset update from ${sourceName}.`).slice(0, 440);
+    const summary = (
+      descPlain || `${title} — Live session coverage published via ${sourceName}.`
+    ).slice(0, 440);
     const combined = `${title} ${summary}`;
-    const category = detectCategory(combined, 'CRYPTO');
+    const category = detectCategory(combined, defaultCategory);
     const sentiment = detectSentiment(combined);
     const impact = detectImpact(combined);
     const symbols = detectSymbols(combined, category);
     articles.push({
-      id: `cry_${sourceName.toLowerCase().replace(/\W+/g, '')}_${nowMs}_${i}`,
+      id: `${slug}_${nowMs}_${i}`,
       title,
       summary,
-      analysis: `Crypto & AI quant watch on ${symbols.join(', ')}: Orderflow bias reads ${sentiment.toLowerCase()} following live ${sourceName} headlines. Track perp funding rates and spot depth for confirmation.`,
+      analysis:
+        category === 'CRYPTO' || category === 'AI_TRADING'
+          ? `Crypto & AI quant watch on ${symbols.join(', ')}: Orderflow bias reads ${sentiment.toLowerCase()} following live ${sourceName} headlines. Track perp funding rates and spot depth for confirmation.`
+          : `Desk takeaway for ${symbols.join(', ')}: ${sourceName} live coverage indicates ${sentiment.toLowerCase()} directional sensitivity with ${impact.toLowerCase()} session impact. Watch London/New York pivots and ForexFactory macro prints.`,
       category,
       symbols,
       impact,
@@ -263,53 +239,169 @@ function parseCryptoRssXml(xml, sourceName, baseOrigin, nowMs, limit) {
   return articles;
 }
 
-function parseMyfxbookCalendarXml(xml, nowMs) {
-  const items = parseRssItems(xml);
-  const highAndMed = [];
-  const lowFallback = [];
-  for (let i = 0; i < items.length; i++) {
-    const block = items[i];
-    const title = stripHtmlTags(extractTag(block, 'title')).slice(0, 140);
-    if (!title) continue;
-    const link = extractTag(block, 'link');
-    const pubRaw = extractTag(block, 'pubDate');
-    const descDecoded = extractTag(block, 'description');
-    const impact = descDecoded.includes('high-impact')
-      ? 'HIGH'
-      : descDecoded.includes('medium-impact')
-      ? 'MEDIUM'
-      : 'LOW';
-    const tdMatches = [...descDecoded.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
-      stripHtmlTags(m[1])
-    );
-    const previous = (tdMatches[2] || '—').slice(0, 28) || '—';
-    const forecast = (tdMatches[3] || '—').slice(0, 28) || '—';
-    const actual = (tdMatches[4] || '').slice(0, 28);
-    const parsedDate = Date.parse(pubRaw);
-    const timeUtc = Number.isFinite(parsedDate)
-      ? `${new Date(parsedDate).toISOString().slice(11, 16)} UTC`
-      : 'Scheduled UTC';
-    const currency = mapCountrySlugToCurrency(`${link} ${title}`);
-    const ev = {
-      id: `mfb_ev_${nowMs}_${i}`,
-      timeUtc,
-      currency,
-      event: title,
-      impact,
-      forecast: forecast || '—',
-      previous: previous || '—',
-      marketNote: actual
-        ? `Actual printed ${actual} vs ${forecast} consensus (Prev: ${previous}).`
-        : `Myfxbook ${impact.toLowerCase()}-impact ${currency} macro release watching ${forecast} consensus.`,
-    };
-    if (impact === 'HIGH' || impact === 'MEDIUM') {
-      highAndMed.push(ev);
-    } else if (!descDecoded.includes('no-impact')) {
-      lowFallback.push(ev);
-    }
-    if (highAndMed.length >= 8) break;
+function normalizeImpact(raw) {
+  const lower = String(raw || '').toLowerCase();
+  if (lower.includes('high') || lower.includes('red')) return 'HIGH';
+  if (lower.includes('med') || lower.includes('orange')) return 'MEDIUM';
+  return 'LOW';
+}
+
+function formatCalendarTimeUtc(tsMs) {
+  if (!Number.isFinite(tsMs)) return 'Scheduled UTC';
+  const d = new Date(tsMs);
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const hhmm = d.toISOString().slice(11, 16);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const evIso = d.toISOString().slice(0, 10);
+  return evIso === todayIso ? `${hhmm} UTC` : `${dayNames[d.getUTCDay()]} ${hhmm} UTC`;
+}
+
+function parseForexFactoryDateTime(rawDate, rawTime = '') {
+  const direct = Date.parse(String(rawDate || '').trim());
+  if (Number.isFinite(direct)) return direct;
+  const dm = String(rawDate || '').trim().match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  if (!dm) return NaN;
+  const month = Number(dm[1]) - 1;
+  const day = Number(dm[2]);
+  const year = Number(dm[3]);
+  let hour = 12;
+  let minute = 0;
+  const tm = String(rawTime || '').trim().toLowerCase().match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/);
+  if (tm) {
+    hour = Number(tm[1]);
+    minute = Number(tm[2]);
+    if (tm[3] === 'pm' && hour < 12) hour += 12;
+    if (tm[3] === 'am' && hour === 12) hour = 0;
   }
-  return [...highAndMed, ...lowFallback].slice(0, 8);
+  return Date.UTC(year, month, day, hour, minute, 0);
+}
+
+function parseForexFactoryCalendarJson(items, nowMs) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const parsed = items
+    .filter((item) => item && item.title && String(item.impact || '').toLowerCase() !== 'holiday')
+    .map((item, idx) => {
+      const tsMs = parseForexFactoryDateTime(item.date);
+      const impact = normalizeImpact(item.impact);
+      const currency = String(item.country || 'USD').trim().toUpperCase().slice(0, 6) || 'USD';
+      const title = stripHtmlTags(String(item.title || '')).slice(0, 140);
+      const forecast = String(item.forecast || '').trim().slice(0, 28) || '—';
+      const previous = String(item.previous || '').trim().slice(0, 28) || '—';
+      const deltaHours = Number.isFinite(tsMs) ? (tsMs - nowMs) / (60 * 60 * 1000) : 999;
+
+      return {
+        deltaHours,
+        ev: {
+          id: `ff_ev_${nowMs}_${idx}`,
+          timeUtc: formatCalendarTimeUtc(tsMs),
+          currency,
+          event: title,
+          impact,
+          forecast,
+          previous,
+          marketNote:
+            forecast !== '—'
+              ? `ForexFactory ${impact.toLowerCase()}-impact ${currency} print watching ${forecast} forecast (Prev: ${previous}).`
+              : `ForexFactory ${impact.toLowerCase()}-impact ${currency} macro event (Prev: ${previous}).`,
+        },
+      };
+    });
+
+  const impactScore = (imp) => (imp === 'HIGH' ? 0 : imp === 'MEDIUM' ? 1 : 2);
+  const windowBonus = (h) => (h >= -14 && h <= 96 ? 0 : h > 96 ? 1 : 2);
+
+  parsed.sort((a, b) => {
+    const wa = windowBonus(a.deltaHours);
+    const wb = windowBonus(b.deltaHours);
+    if (wa !== wb) return wa - wb;
+    const ia = impactScore(a.ev.impact);
+    const ib = impactScore(b.ev.impact);
+    if (ia !== ib) return ia - ib;
+    return Math.abs(a.deltaHours) - Math.abs(b.deltaHours);
+  });
+
+  return parsed.slice(0, 10).map((row) => row.ev);
+}
+
+function parseForexFactoryCalendarXml(xml, nowMs) {
+  const blocks = String(xml || '').match(/<event[\s>][\s\S]*?<\/event>/gi) || [];
+  const items = blocks.map((block) => {
+    const title = extractTag(block, 'title');
+    const country = extractTag(block, 'country');
+    const dateRaw = extractTag(block, 'date');
+    const timeRaw = extractTag(block, 'time');
+    const impact = extractTag(block, 'impact');
+    const forecast = extractTag(block, 'forecast');
+    const previous = extractTag(block, 'previous');
+    const tsMs = parseForexFactoryDateTime(dateRaw, timeRaw);
+    const isoDate = Number.isFinite(tsMs) ? new Date(tsMs).toISOString() : dateRaw;
+    return { title, country, date: isoDate, impact, forecast, previous };
+  });
+  return parseForexFactoryCalendarJson(items, nowMs);
+}
+
+let ffCalendarCache = null;
+const FF_CALENDAR_CACHE_MS = 15 * 60 * 1000;
+
+async function fetchForexFactoryCalendarSafe(nowMs) {
+  if (ffCalendarCache && nowMs - ffCalendarCache.fetchedAtMs < FF_CALENDAR_CACHE_MS && ffCalendarCache.events.length > 0) {
+    return ffCalendarCache.events;
+  }
+
+  try {
+    const jsonData = await fetchJsonSafe('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+    const events = parseForexFactoryCalendarJson(jsonData, nowMs);
+    if (events.length > 0) {
+      ffCalendarCache = { events, fetchedAtMs: nowMs };
+      return events;
+    }
+  } catch {
+    // Fallback to XML endpoint below
+  }
+
+  try {
+    const xmlData = await fetchTextSafe('https://nfs.faireconomy.media/ff_calendar_thisweek.xml');
+    const events = parseForexFactoryCalendarXml(xmlData, nowMs);
+    if (events.length > 0) {
+      ffCalendarCache = { events, fetchedAtMs: nowMs };
+      return events;
+    }
+  } catch {
+    // Return stale cached calendar if available
+  }
+
+  return ffCalendarCache?.events || [];
+}
+
+function deriveCalendarEventsFromHeadlines(fxArticles, nowMs) {
+  const inferCurrency = (text) => {
+    const t = String(text || '').toLowerCase();
+    if (/\b(eur|ecb|euro|germany|eurozone)\b/.test(t)) return 'EUR';
+    if (/\b(gbp|boe|uk|britain|sterling|pound)\b/.test(t)) return 'GBP';
+    if (/\b(jpy|boj|japan|yen)\b/.test(t)) return 'JPY';
+    if (/\b(aud|rba|australia|aussie)\b/.test(t)) return 'AUD';
+    if (/\b(cad|boc|canada|loonie)\b/.test(t)) return 'CAD';
+    if (/\b(chf|snb|swiss)\b/.test(t)) return 'CHF';
+    if (/\b(gold|xau|oil|wti|crude)\b/.test(t)) return 'XAU';
+    return 'USD';
+  };
+
+  return fxArticles.slice(0, 6).map((art, idx) => {
+    const tsMs = Date.parse(art.publishedAtIso);
+    const timeUtc = Number.isFinite(tsMs)
+      ? `${new Date(tsMs).toISOString().slice(11, 16)} UTC`
+      : 'Live UTC';
+    return {
+      id: `macro_ev_${nowMs}_${idx}`,
+      timeUtc,
+      currency: inferCurrency(`${art.title} ${(art.symbols || []).join(' ')}`),
+      event: art.title.slice(0, 110),
+      impact: art.impact,
+      forecast: art.sentiment,
+      previous: art.sourceName,
+      marketNote: `Live ${art.sourceName} macro trigger impacting ${(art.symbols || []).join(', ')}.`,
+    };
+  });
 }
 
 async function buildLiveMarketNewsPayload() {
@@ -317,35 +409,68 @@ async function buildLiveMarketNewsPayload() {
   const nowMs = now.getTime();
   const nowIso = now.toISOString();
 
-  const [mfbNewsRes, mfbCalRes, cointelegraphRes, coindeskRes, binanceRes, fxRatesRes] =
-    await Promise.allSettled([
-      fetchTextSafe('https://www.myfxbook.com/rss/latest-forex-news'),
-      fetchTextSafe('https://www.myfxbook.com/rss/forex-economic-calendar-events'),
-      fetchTextSafe('https://cointelegraph.com/rss'),
-      fetchTextSafe('https://feeds.feedburner.com/CoinDesk'),
-      fetchJsonSafe(
-        'https://api.binance.com/api/v3/ticker/24hr?symbols=%5B%22BTCUSDT%22,%22ETHUSDT%22,%22SOLUSDT%22%5D'
-      ),
-      fetchJsonSafe('https://open.er-api.com/v6/latest/USD'),
-    ]);
+  const [
+    ffCalRes,
+    forexLiveRes,
+    investingFxRes,
+    investingCmdRes,
+    cnbcMacroRes,
+    cointelegraphRes,
+    investingCryptoRes,
+    binanceRes,
+    fxRatesRes,
+  ] = await Promise.allSettled([
+    fetchForexFactoryCalendarSafe(nowMs),
+    fetchTextSafe('https://www.forexlive.com/feed/news'),
+    fetchTextSafe('https://www.investing.com/rss/news_1.rss'),
+    fetchTextSafe('https://www.investing.com/rss/news_11.rss'),
+    fetchTextSafe('https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664'),
+    fetchTextSafe('https://cointelegraph.com/rss'),
+    fetchTextSafe('https://www.investing.com/rss/news_301.rss'),
+    fetchJsonSafe(
+      'https://api.binance.com/api/v3/ticker/24hr?symbols=%5B%22BTCUSDT%22,%22ETHUSDT%22,%22SOLUSDT%22%5D'
+    ),
+    fetchJsonSafe('https://open.er-api.com/v6/latest/USD'),
+  ]);
 
-  const mfbArticles =
-    mfbNewsRes.status === 'fulfilled' ? parseMyfxbookNewsXml(mfbNewsRes.value, nowMs) : [];
+  const forexLiveArticles =
+    forexLiveRes.status === 'fulfilled'
+      ? parseGenericRssXml(forexLiveRes.value, 'ForexLive', 'https://www.forexlive.com', 'FOREX', nowMs, 6)
+      : [];
+  const investingFxArticles =
+    investingFxRes.status === 'fulfilled'
+      ? parseGenericRssXml(investingFxRes.value, 'Investing.com FX', 'https://www.investing.com', 'FOREX', nowMs, 5)
+      : [];
+  const investingCmdArticles =
+    investingCmdRes.status === 'fulfilled'
+      ? parseGenericRssXml(investingCmdRes.value, 'Investing.com Gold & Oil', 'https://www.investing.com', 'FOREX', nowMs, 3)
+      : [];
+  const cnbcArticles =
+    cnbcMacroRes.status === 'fulfilled'
+      ? parseGenericRssXml(cnbcMacroRes.value, 'CNBC Finance', 'https://www.cnbc.com', 'MACRO', nowMs, 3)
+      : [];
   const ctArticles =
     cointelegraphRes.status === 'fulfilled'
-      ? parseCryptoRssXml(cointelegraphRes.value, 'Cointelegraph', 'https://cointelegraph.com', nowMs, 4)
+      ? parseGenericRssXml(cointelegraphRes.value, 'Cointelegraph', 'https://cointelegraph.com', 'CRYPTO', nowMs, 4)
       : [];
-  const cdArticles =
-    coindeskRes.status === 'fulfilled'
-      ? parseCryptoRssXml(coindeskRes.value, 'CoinDesk', 'https://www.coindesk.com', nowMs, 3)
+  const invCryptoArticles =
+    investingCryptoRes.status === 'fulfilled'
+      ? parseGenericRssXml(investingCryptoRes.value, 'Investing.com Crypto', 'https://www.investing.com', 'CRYPTO', nowMs, 3)
       : [];
+
+  const fxCombined = [
+    ...forexLiveArticles,
+    ...investingFxArticles,
+    ...investingCmdArticles,
+    ...cnbcArticles,
+  ];
+  const cryptoCombined = [...ctArticles, ...invCryptoArticles];
 
   const articles = [];
   const seenTitles = new Set();
-  const cryptoCombined = [...ctArticles, ...cdArticles];
-  const maxLen = Math.max(mfbArticles.length, cryptoCombined.length);
+  const maxLen = Math.max(fxCombined.length, cryptoCombined.length);
   for (let i = 0; i < maxLen; i++) {
-    for (const candidate of [mfbArticles[i], cryptoCombined[i]]) {
+    for (const candidate of [fxCombined[i], cryptoCombined[i]]) {
       if (!candidate) continue;
       const key = candidate.title.toLowerCase();
       if (!seenTitles.has(key)) {
@@ -356,11 +481,12 @@ async function buildLiveMarketNewsPayload() {
   }
 
   if (articles.length === 0) {
-    throw new Error('Upstream Myfxbook and Crypto RSS feeds are temporarily unreachable.');
+    throw new Error('Upstream ForexFactory partner and Crypto RSS feeds are temporarily unreachable.');
   }
 
+  const ffEvents = ffCalRes.status === 'fulfilled' ? ffCalRes.value : [];
   const economicEvents =
-    mfbCalRes.status === 'fulfilled' ? parseMyfxbookCalendarXml(mfbCalRes.value, nowMs) : [];
+    ffEvents.length > 0 ? ffEvents : deriveCalendarEventsFromHeadlines(fxCombined, nowMs);
 
   const binanceMap = new Map();
   if (binanceRes.status === 'fulfilled' && Array.isArray(binanceRes.value)) {
@@ -382,9 +508,9 @@ async function buildLiveMarketNewsPayload() {
   const eth = binanceMap.get('ETHUSDT') || { price: 3650, pct: 0.9 };
   const sol = binanceMap.get('SOLUSDT') || { price: 235, pct: 2.1 };
 
-  const fxBullCount = mfbArticles.filter((a) => a.sentiment === 'BULLISH').length;
-  const fxBearCount = mfbArticles.filter((a) => a.sentiment === 'BEARISH').length;
-  const fxTilt = (fxBullCount - fxBearCount) * 3;
+  const fxBullCount = fxCombined.filter((a) => a.sentiment === 'BULLISH').length;
+  const fxBearCount = fxCombined.filter((a) => a.sentiment === 'BEARISH').length;
+  const fxTilt = Math.max(-12, Math.min(12, (fxBullCount - fxBearCount) * 2));
 
   const buildPair = (symbol, market, longRaw, keyLevel, momentumNote) => {
     const longPercent = clampPct(longRaw);
@@ -394,11 +520,11 @@ async function buildLiveMarketNewsPayload() {
   };
 
   const sentimentPairs = [
-    buildPair('EUR/USD', 'FOREX', 54 + fxTilt, eurUsd, 'Live ECB/Fed rate-spread positioning on Myfxbook wire'),
-    buildPair('GBP/USD', 'FOREX', 52 + fxTilt, gbpUsd, 'UK retail & BoE guidance guiding London FX orderflow'),
+    buildPair('EUR/USD', 'FOREX', 54 + fxTilt, eurUsd, 'ECB/Fed rate-spread positioning across ForexFactory & ForexLive wire'),
+    buildPair('GBP/USD', 'FOREX', 52 + fxTilt, gbpUsd, 'UK macro & BoE rate expectations guiding London FX orderflow'),
     buildPair('USD/JPY', 'FOREX', 47 - fxTilt, usdJpy, 'US Treasury yield momentum vs BoJ intervention watch'),
-    buildPair('XAU/USD', 'COMMODITY', 63, 'Spot Gold', 'Safe-haven bullion bids tracking real-yield drift'),
-    buildPair('AUD/USD', 'FOREX', 51 + fxTilt, audUsd, 'Asia-Pacific equity tone driving AUD risk sentiment'),
+    buildPair('XAU/USD', 'COMMODITY', 63, 'Spot Gold', 'Safe-haven bullion bids tracking real-yield & CPI catalysts'),
+    buildPair('AUD/USD', 'FOREX', 51 + fxTilt, audUsd, 'Asia-Pacific risk tone & commodities flow driving AUD bias'),
     buildPair('BTC/USDT', 'CRYPTO', 55 + btc.pct * 3.5, `$${btc.price.toLocaleString('en-US', { maximumFractionDigits: 0 })}`, `24h spot move ${btc.pct >= 0 ? '+' : ''}${btc.pct.toFixed(2)}% on live orderbooks`),
     buildPair('ETH/USDT', 'CRYPTO', 53 + eth.pct * 3.2, `$${eth.price.toLocaleString('en-US', { maximumFractionDigits: 0 })}`, `24h spot move ${eth.pct >= 0 ? '+' : ''}${eth.pct.toFixed(2)}% with institutional L2 flow`),
     buildPair('SOL/USDT', 'CRYPTO', 56 + sol.pct * 3.0, `$${sol.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}`, `24h spot move ${sol.pct >= 0 ? '+' : ''}${sol.pct.toFixed(2)}% across Solana DEX liquidity`),
@@ -413,7 +539,7 @@ async function buildLiveMarketNewsPayload() {
     impact: art.impact,
   }));
 
-  const leadMfb = mfbArticles[0];
+  const leadFx = fxCombined[0];
   const leadCrypto = cryptoCombined[0];
   const highImpactCount =
     articles.filter((a) => a.impact === 'HIGH').length +
@@ -421,15 +547,15 @@ async function buildLiveMarketNewsPayload() {
 
   return {
     dailyBriefing: {
-      headline: leadMfb?.title || 'Live Myfxbook Forex, Crypto & Institutional Market Wire',
+      headline: leadFx?.title || 'Live ForexFactory Calendar, ForexLive & Institutional Market Wire',
       summary:
-        leadMfb?.summary ||
-        'Live multi-asset news desk synchronized directly with Myfxbook Forex News, Myfxbook Economic Calendar, and real-time Crypto spot feeds.',
-      forexTrend: `EUR/USD trading near ${eurUsd}, GBP/USD near ${gbpUsd}, and USD/JPY around ${usdJpy} as traders digest live Myfxbook session headlines.`,
+        leadFx?.summary ||
+        'Live multi-asset news desk synchronized directly with ForexFactory Economic Calendar, ForexLive, Investing.com FX & Commodities, CNBC Macro, and Cointelegraph.',
+      forexTrend: `EUR/USD trading near ${eurUsd}, GBP/USD near ${gbpUsd}, and USD/JPY around ${usdJpy} alongside ${economicEvents.length} ForexFactory economic triggers.`,
       cryptoTrend: `BTC/USDT at $${btc.price.toLocaleString('en-US', { maximumFractionDigits: 0 })} (${btc.pct >= 0 ? '+' : ''}${btc.pct.toFixed(2)}%), ETH/USDT at $${eth.price.toLocaleString('en-US', { maximumFractionDigits: 0 })}, and SOL/USDT at $${sol.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}.`,
       aiTradingOutlook: leadCrypto
-        ? `Algorithmic liquidity desks monitoring "${leadCrypto.title.slice(0, 95)}" alongside ${economicEvents.length} live Myfxbook calendar triggers.`
-        : 'Quantitative execution desks tracking cross-session volatility across major FX and perpetual crypto pairs.',
+        ? `Algorithmic liquidity desks monitoring "${leadCrypto.title.slice(0, 95)}" alongside live ForexFactory high-impact calendar releases.`
+        : 'Quantitative execution desks tracking cross-session volatility across major FX, Gold, Oil, and perpetual crypto pairs.',
       volatilityLevel: highImpactCount >= 6 ? 'HIGH' : highImpactCount >= 3 ? 'ELEVATED' : 'MODERATE',
       keyDrivers: [
         ...new Set([
@@ -440,14 +566,17 @@ async function buildLiveMarketNewsPayload() {
       publishedAtIso: nowIso,
     },
     tickerHeadlines,
-    articles: articles.slice(0, 14),
+    articles: articles.slice(0, 16),
     sentimentPairs,
     economicEvents,
     groundingSources: [
-      { title: 'Myfxbook Latest Forex News RSS', uri: 'https://www.myfxbook.com/news' },
-      { title: 'Myfxbook Economic Calendar', uri: 'https://www.myfxbook.com/forex-economic-calendar' },
+      { title: 'ForexFactory Economic Calendar', uri: 'https://www.forexfactory.com/calendar' },
+      ...(forexLiveArticles.length > 0 ? [{ title: 'ForexLive Breaking FX Wire', uri: 'https://www.forexlive.com' }] : []),
+      ...(investingFxArticles.length > 0 || investingCmdArticles.length > 0
+        ? [{ title: 'Investing.com Forex & Gold News', uri: 'https://www.investing.com/news/forex-news' }]
+        : []),
+      ...(cnbcArticles.length > 0 ? [{ title: 'CNBC Global Finance & Macro', uri: 'https://www.cnbc.com/finance/' }] : []),
       ...(ctArticles.length > 0 ? [{ title: 'Cointelegraph Live Crypto Wire', uri: 'https://cointelegraph.com' }] : []),
-      ...(cdArticles.length > 0 ? [{ title: 'CoinDesk Markets Feed', uri: 'https://www.coindesk.com' }] : []),
     ],
     lastAutoPostAtIso: nowIso,
     nextAutoPostAtIso: new Date(nowMs + AUTO_POST_INTERVAL_MS).toISOString(),

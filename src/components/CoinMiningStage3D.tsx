@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  createSafeWebGLRenderer,
+  markWebGLContextLost,
+  observeStageVisibility,
+} from '../utils/webglSupport';
 import { Bot, Cpu, Flame, Pickaxe, Server, ShieldCheck, Usb, Zap } from 'lucide-react';
 
 interface CoinMiningStage3DProps {
@@ -84,33 +89,13 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Detect software WebGL cleanly without touching user agent
-    const isSoftwareGl = (() => {
-      try {
-        const probeCanvas = document.createElement('canvas');
-        const gl = probeCanvas.getContext('webgl2');
-        if (!gl) return true;
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-        const gpu = String(gl.getParameter(param));
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-      } catch {
-        return true;
-      }
-    })();
-
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        alpha: true,
-        powerPreference: 'high-performance',
-      });
-    } catch {
+    const safeGl = createSafeWebGLRenderer({ alpha: true, powerPreference: 'default' });
+    if (!safeGl) {
       setWebglFailed(true);
       return;
     }
+
+    const { renderer, isSoftwareGl, release: releaseRenderer } = safeGl;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -128,8 +113,13 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    let contextLost = false;
+    let isStageVisible = true;
     const onContextLost = (e: Event) => {
       e.preventDefault();
+      contextLost = true;
+      markWebGLContextLost();
+      setWebglFailed(true);
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
@@ -363,9 +353,15 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
     const clock = new THREE.Clock();
 
     function afterDraw(cb: () => void) {
-      if (disposed) return;
+      if (disposed || contextLost || !isStageVisible) return;
       try {
         const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (gl.isContextLost()) {
+          contextLost = true;
+          markWebGLContextLost();
+          setWebglFailed(true);
+          return;
+        }
         const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         if (!sync) {
@@ -392,7 +388,13 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
     }
 
     const animate = () => {
-      if (disposed) return;
+      if (disposed || contextLost || !isStageVisible) return;
+      if (renderer.getContext().isContextLost()) {
+        contextLost = true;
+        markWebGLContextLost();
+        setWebglFailed(true);
+        return;
+      }
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
 
@@ -436,10 +438,25 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
       }
     };
 
+    const stopVisibility = observeStageVisibility(container, (visible) => {
+      const wasHidden = !isStageVisible;
+      isStageVisible = visible;
+      if (visible && wasHidden && !disposed && !contextLost && !prefersReducedMotion) {
+        clock.getDelta();
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        frameId = requestAnimationFrame(animate);
+      } else if (!visible) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+      }
+    });
+
     animate();
 
     return () => {
       disposed = true;
+      stopVisibility();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       resizeObs.disconnect();
@@ -458,7 +475,7 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
       particleGeo.dispose();
       particleMat.dispose();
       envTarget.dispose();
-      renderer.dispose();
+      releaseRenderer();
     };
   }, []);
 
