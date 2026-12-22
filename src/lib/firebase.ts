@@ -464,26 +464,47 @@ function waitForInitialAuthHydration(timeoutMs = 2000): Promise<void> {
   });
 }
 
+let pendingOnlineRetry = false;
+
 export async function testConnection(): Promise<void> {
   const isBrowserOfflineOrHidden = () =>
     (typeof navigator !== 'undefined' && navigator.onLine === false) ||
     (typeof document !== 'undefined' && document.visibilityState === 'hidden');
 
+  const scheduleOnlineRetry = () => {
+    if (pendingOnlineRetry || typeof window === 'undefined') return;
+    pendingOnlineRetry = true;
+    window.addEventListener(
+      'online',
+      () => {
+        pendingOnlineRetry = false;
+        void testConnection();
+      },
+      { once: true }
+    );
+  };
+
   if (isBrowserOfflineOrHidden()) {
-    return;
-  }
-  // Wait for Firebase Auth persistence to hydrate before opening the first Watch stream
-  // so CredentialChange does not tear down and restart the stream mid-handshake.
-  await waitForInitialAuthHydration();
-  if (isBrowserOfflineOrHidden()) {
+    scheduleOnlineRetry();
     return;
   }
 
-  const retryDelaysMs = [2000, 4500];
+  // Wait for Firebase Auth persistence to hydrate and give the initial Watch stream
+  // a brief head start so the probe does not compete with or interrupt the handshake.
+  await waitForInitialAuthHydration(3000);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+
+  if (isBrowserOfflineOrHidden()) {
+    scheduleOnlineRetry();
+    return;
+  }
+
+  const retryDelaysMs = [2500, 5000];
   const probe = () => getDocFromServer(doc(db, 'test', 'connection'));
 
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
     if (isBrowserOfflineOrHidden()) {
+      scheduleOnlineRetry();
       return;
     }
     try {
@@ -495,8 +516,13 @@ export async function testConnection(): Promise<void> {
       }
       if (attempt < retryDelaysMs.length) {
         await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
-      } else if (!isBrowserOfflineOrHidden()) {
-        console.error('Please check your Firebase configuration.');
+      } else {
+        scheduleOnlineRetry();
+        if (!isBrowserOfflineOrHidden()) {
+          console.warn(
+            'Cloud Firestore backend is temporarily unreachable; operating in offline mode until reconnected.'
+          );
+        }
       }
     }
   }

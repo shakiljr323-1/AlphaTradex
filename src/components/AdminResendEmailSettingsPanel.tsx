@@ -849,12 +849,98 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         message?: string;
         error?: string;
       };
+
+      // Static-only host fallback (e.g. GitHub Pages / Workers Static Assets / dist-only upload):
+      // when the /api/admin/telegram-config/test edge function is unavailable (404/405),
+      // let the authenticated Super Admin verify their own saved Firestore bot config directly.
+      if (res.status === 404 || res.status === 405) {
+        const currentUser = auth.currentUser;
+        if (!currentUser?.uid) {
+          throw new Error('Super Admin Firebase session not active. Please sign in again.');
+        }
+        const tgSnap = await getDoc(doc(db, 'adminSecrets', 'telegramConfig'));
+        const tgDoc = tgSnap.exists() ? (tgSnap.data() as Record<string, unknown>) : {};
+        const botToken = String(tgDoc.botToken || '').trim();
+        const adminChatId = String(tgDoc.adminChatId || '').trim();
+
+        if (!botToken || !adminChatId) {
+          throw new Error(
+            'Save a valid Telegram Bot Token and Admin Chat ID first, then click Send Test Alert.'
+          );
+        }
+        if (!/^[0-9]{5,15}:[A-Za-z0-9_-]{20,100}$/.test(botToken)) {
+          throw new Error('Saved Telegram Bot Token format is invalid. Please update it from @BotFather.');
+        }
+        if (!/^-?[0-9]{4,24}$/.test(adminChatId)) {
+          throw new Error('Saved Telegram Admin Chat ID must be numeric (e.g. 123456789 or -1001234567890).');
+        }
+
+        const escapeHtml = (raw: string) =>
+          raw
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        const actorEmail = (currentUser.email || authUserEmail || 'alphatrdx@gmail.com').trim();
+        const nowUtc = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+        const messageText =
+          `✅ <b>ALPHATRDX Admin Bot Connected!</b>\n` +
+          `Triggered by: <b>${escapeHtml(actorEmail)}</b>\n` +
+          `Time: ${escapeHtml(nowUtc)}\n` +
+          `You will now receive instant alerts for deposits, KYC submissions, and withdrawal requests.`;
+
+        const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: adminChatId,
+            text: messageText,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+        });
+        const tgData = (await tgRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          description?: string;
+          result?: { message_id?: number | string };
+        };
+        if (!tgRes.ok || tgData.ok !== true) {
+          const safeDesc = String(tgData.description || `Telegram API error (HTTP ${tgRes.status}).`)
+            .replaceAll(botToken, '[REDACTED]')
+            .slice(0, 220);
+          throw new Error(safeDesc);
+        }
+
+        const messageId =
+          tgData.result?.message_id !== undefined ? String(tgData.result.message_id) : '';
+        try {
+          await setDoc(doc(db, 'auditLogs', makeClientDocId('aud')), {
+            actorUid: currentUser.uid,
+            actorEmail,
+            actorRole: 'admin',
+            eventType: 'TELEGRAM_TEST_SENT',
+            targetUid: currentUser.uid,
+            network: 'TELEGRAM_BOT',
+            txHash: messageId.slice(0, 120),
+            amountUsd: 0,
+            details: `Sent Telegram Admin Bot test alert to Chat ID ${maskShortValue(adminChatId)} (direct fallback).`,
+            createdAt: serverTimestamp(),
+          });
+        } catch {
+          // Non-blocking audit log write
+        }
+
+        const okMsg = `Telegram test alert delivered successfully${
+          messageId ? ` (Message #${messageId})` : ''
+        }.`;
+        setTgFeedback({ type: 'ok', text: okMsg });
+        onNotify('ok', okMsg);
+        return;
+      }
+
       if (!res.ok || !data.ok) {
-        const errMsg =
-          data.error ||
-          (res.status === 404 || res.status === 405
-            ? 'Telegram function (/api/admin/telegram-config/test) is not active on this deployment. Deploy via Cloudflare Pages from the repo root so /functions/api/admin/telegram-config/test.js is bundled.'
-            : `Telegram test alert failed (HTTP ${res.status}).`);
+        const errMsg = data.error || `Telegram test alert failed (HTTP ${res.status}).`;
         throw new Error(errMsg);
       }
       const okMsg = data.message || 'Telegram test alert sent!';
