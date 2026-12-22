@@ -5464,7 +5464,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                           },
                         })
                       }
-                      placeholder="support@alphatrdx.com"
+                      placeholder="alphatrdx@gmail.com"
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono"
                     />
                   </div>

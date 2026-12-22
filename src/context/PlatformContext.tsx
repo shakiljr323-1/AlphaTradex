@@ -891,25 +891,29 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const normalizeLegacyString = (val: unknown): unknown => {
         if (typeof val === 'string') {
+          let next = val;
+          if (/shakiljr323@gmail\.com/i.test(next)) {
+            next = next.replace(/shakiljr323@gmail\.com/gi, 'alphatrdx@gmail.com');
+          }
           if (
-            val.trim() ===
+            next.trim() ===
             'Institutional Multi-Asset Crypto Vault, AI Quantitative Execution & Solana Launchpad'
           ) {
             return DEFAULT_PLATFORM_CONFIG.companyTagline;
           }
-          if (/^alphatradex$/i.test(val.trim())) {
+          if (/^alphatradex$/i.test(next.trim())) {
             return 'Alphatrdx.com';
           }
-          if (/alphatradex/i.test(val)) {
-            return val
+          if (/alphatradex/i.test(next)) {
+            next = next
               .replace(/https?:\/\/alphatradex\.pro/gi, 'https://alphatrdx.com')
-              .replace(/support@alphatradex\.pro/gi, 'support@alphatrdx.com')
+              .replace(/support@alphatradex\.pro/gi, 'alphatrdx@gmail.com')
               .replace(/alphatradex\.pro/gi, 'Alphatrdx.com')
               .replace(/alphatradexpro/gi, 'alphatrdx')
               .replace(/ALPHATRADEX/g, 'ALPHATRDX')
               .replace(/AlphaTradex|Alphatradex|alphatradex/gi, 'Alphatrdx.com');
           }
-          return val;
+          return next;
         }
         if (Array.isArray(val)) {
           return val.map(normalizeLegacyString);

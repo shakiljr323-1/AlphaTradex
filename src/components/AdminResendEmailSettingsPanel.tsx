@@ -604,7 +604,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         const errMsg =
           data.error ||
           (res.status === 404 || res.status === 405
-            ? 'Email function (/api/send-email) is not deployed yet. Redeploy Cloudflare Pages with /functions/api/send-email.js.'
+            ? 'Email function (/api/send-email) is not active on this deployment. Deploy via Cloudflare Pages from the repo root so /functions/api/send-email.js is bundled (not static-only dist upload).'
             : `Test email failed (HTTP ${res.status}).`);
         setTestResult({ ok: false, message: errMsg, providerUsed: data.providerUsed });
         onNotify('err', errMsg);
@@ -850,7 +850,12 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || `Telegram test alert failed (HTTP ${res.status}).`);
+        const errMsg =
+          data.error ||
+          (res.status === 404 || res.status === 405
+            ? 'Telegram function (/api/admin/telegram-config/test) is not active on this deployment. Deploy via Cloudflare Pages from the repo root so /functions/api/admin/telegram-config/test.js is bundled.'
+            : `Telegram test alert failed (HTTP ${res.status}).`);
+        throw new Error(errMsg);
       }
       const okMsg = data.message || 'Telegram test alert sent!';
       setTgFeedback({ type: 'ok', text: okMsg });
