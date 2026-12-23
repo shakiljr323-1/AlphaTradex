@@ -58,6 +58,8 @@ import { clearGoogleChatToken } from '../lib/googleChat';
 import { isSuperAdminRouteUrl } from '../utils/adminRoute';
 import {
   getEffectiveReferralCode,
+  getScopedCommissionsForUser,
+  getScopedDownlineForUser,
   REFERRAL_CODE_REGEX,
   REFERRAL_CODE_TAKEN_ERROR,
   validateCustomReferralCode,
@@ -159,6 +161,8 @@ import {
   evaluateProfitClaimEligibility,
   formatTimestamp,
   generateHandleFromUid,
+  isMentorVolumeUnlockedForProfile,
+  MENTOR_MIN_WITHDRAWAL_USD,
   resolveMinClaimDays,
   sha256Hex,
 } from '../utils/investmentMath';
@@ -391,7 +395,17 @@ interface PlatformContextValue {
     settlementMode?: 'pending' | 'completed';
     otpVerificationToken?: string;
     promoCode?: string;
-  }) => Promise<void>;
+  }) => Promise<{
+    withdrawalId: string;
+    status: string;
+    amountUsd: number;
+    feePercent: number;
+    feeUsd: number;
+    feeDiscountUsd: number;
+    promoCode: string;
+    netPayoutUsd: number;
+    isMentorFee: boolean;
+  }>;
   requestManualCapitalWithdrawal: (params: {
     investment: Investment;
     network: CryptoNetwork;
@@ -1837,9 +1851,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsubMlm = onSnapshot(
       query(collection(db, 'mlmCommissions'), where('beneficiaryUid', '==', uid)),
       (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<MlmCommission, 'id'>) }))
-          .filter((c) => c.beneficiaryUid === uid);
+        const raw = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MlmCommission, 'id'>) }));
+        const list = getScopedCommissionsForUser(raw, uid);
         list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
         setMlmCommissions(list);
       },
@@ -1880,17 +1893,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const unsubRefs = onSnapshot(
       query(collection(db, 'referrals'), where('referrerUid', '==', uid)),
-      (snap) =>
-        setDownlineReferrals(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<ReferralLinkRecord, 'id'>) }))
-            .filter(
-              (r) =>
-                r.referrerUid === uid &&
-                r.refereeUid !== uid &&
-                (Number(r.level) === 1 || Number(r.level) === 2 || Number(r.level) === 3)
-            )
-        ),
+      (snap) => {
+        const raw = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ReferralLinkRecord, 'id'>) }));
+        setDownlineReferrals(getScopedDownlineForUser(raw, uid));
+      },
       (err) => handleFirestoreError(err, OperationType.LIST, 'referrals')
     );
 
@@ -3686,10 +3692,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const hasPurchasedPackage =
       investments.some((i) => !i.isMentorGifted) || boosterNodes.length > 0;
+    const mentorVolumeMult = platformConfig.mentorConfig?.volumeMultiplier || 4;
+    const preMentorVol = isMentorVolumeUnlockedForProfile(userProfile, mentorVolumeMult);
     const preCheck = evaluateProfitClaimEligibility({
       investment,
       globalPaused: platformConfig.globalPaused,
       hasPurchasedPackage,
+      mentorVolumeUnlocked: preMentorVol.unlocked,
+      mentorRequiredVolume: preMentorVol.requiredVolume,
+      mentorBroughtVolume: preMentorVol.broughtVolume,
       packages: platformConfig.packages,
       boosterTiers: platformConfig.boosterConfig?.tiers,
     });
@@ -3708,11 +3719,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         const curInv = { id: investment.id, ...(invSnap.data() as Omit<Investment, 'id'>) } as Investment;
         const curUser = userSnap.data() as UserProfile;
+        const txMentorVol = isMentorVolumeUnlockedForProfile(curUser, mentorVolumeMult);
 
         const txCheck = evaluateProfitClaimEligibility({
           investment: curInv,
           globalPaused: platformConfig.globalPaused,
           hasPurchasedPackage,
+          mentorVolumeUnlocked: txMentorVol.unlocked,
+          mentorRequiredVolume: txMentorVol.requiredVolume,
+          mentorBroughtVolume: txMentorVol.broughtVolume,
           packages: platformConfig.packages,
           boosterTiers: platformConfig.boosterConfig?.tiers,
         });
@@ -3772,15 +3787,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       throw new Error(`Withdrawals are currently disabled for ${activeMethod.name}.`);
     }
     const web3Cfg = platformConfig.web3PaymentConfig || DEFAULT_WEB3_PAYMENT_CONFIG;
+    const isMentorWd = Boolean(userProfile.isMentor || params.source === 'mentor_profit');
     const effectiveMinWd = Math.max(
       platformConfig.minWithdrawalUsd,
       web3Cfg.minWithdrawalUsd || 10,
-      activeMethod?.minWithdrawalUsd || 0
+      activeMethod?.minWithdrawalUsd || 0,
+      isMentorWd ? MENTOR_MIN_WITHDRAWAL_USD : 0
     );
     const effectiveMaxWd = Math.max(effectiveMinWd, web3Cfg.maxWithdrawalUsd || 25000);
     if (amount < effectiveMinWd) {
       throw new Error(
-        `Minimum withdrawal${activeMethod ? ` for ${activeMethod.name}` : ''} is $${effectiveMinWd.toFixed(2)}.`
+        isMentorWd && effectiveMinWd >= MENTOR_MIN_WITHDRAWAL_USD
+          ? `Minimum withdrawal amount for Mentor accounts is $${effectiveMinWd.toFixed(2)}.`
+          : `Minimum withdrawal${activeMethod ? ` for ${activeMethod.name}` : ''} is $${effectiveMinWd.toFixed(2)}.`
       );
     }
     if (amount > effectiveMaxWd) {
@@ -3810,10 +3829,39 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...(params.promoCode?.trim() ? { promoCode: params.promoCode.trim().toUpperCase().slice(0, 24) } : {}),
       }),
     });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      withdrawalId?: string;
+      status?: string;
+      amountUsd?: number;
+      feePercent?: number;
+      feeUsd?: number;
+      feeDiscountUsd?: number;
+      promoCode?: string;
+      netPayoutUsd?: number;
+      isMentorFee?: boolean;
+    };
     if (!res.ok || !data.ok) {
       throw new Error(data.error || 'Failed to submit withdrawal request.');
     }
+    const isMentorFee = Boolean(
+      data.isMentorFee ?? (userProfile.isMentor || params.source === 'mentor_profit')
+    );
+    const feeUsd = Number(data.feeUsd ?? 0);
+    const grossUsd = Number(data.amountUsd ?? Number(amount.toFixed(2)));
+    const netPayoutUsd = Number(data.netPayoutUsd ?? Math.max(0, grossUsd - feeUsd));
+    return {
+      withdrawalId: String(data.withdrawalId || ''),
+      status: String(data.status || 'pending'),
+      amountUsd: grossUsd,
+      feePercent: Number(data.feePercent ?? (isMentorFee ? 15 : web3Cfg.withdrawalFeePercent || 0)),
+      feeUsd,
+      feeDiscountUsd: Number(data.feeDiscountUsd ?? 0),
+      promoCode: String(data.promoCode || ''),
+      netPayoutUsd,
+      isMentorFee,
+    };
   };
 
   const requestManualCapitalWithdrawal = async (params: {

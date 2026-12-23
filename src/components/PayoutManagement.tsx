@@ -5,19 +5,29 @@ import {
   Award,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Lock,
+  Receipt,
   Search,
   ShieldCheck,
   Tag,
   Unlock,
   Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { CryptoNetwork } from '../types/platform';
-import { formatTimestamp } from '../utils/investmentMath';
+import {
+  computeWithdrawalFeeBreakdown,
+  formatTimestamp,
+  isMentorVolumeUnlockedForProfile,
+  MENTOR_MIN_WITHDRAWAL_USD,
+  MENTOR_WITHDRAWAL_FEE_PERCENT,
+} from '../utils/investmentMath';
 
 interface PayoutManagementProps {
   onSwitchToClientVault: () => void;
@@ -60,12 +70,26 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
   const [wdNetwork, setWdNetwork] = useState<CryptoNetwork>(
     () => enabledWithdrawMethods[0]?.id || 'USDT_TRC20'
   );
-  const [wdAmount, setWdAmount] = useState('25');
+  const [wdAmount, setWdAmount] = useState(String(MENTOR_MIN_WITHDRAWAL_USD));
   const [wdAddress, setWdAddress] = useState('');
   const [promoCode, setPromoCode] = useState('');
   const [saveMethodAfter, setSaveMethodAfter] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [localBanner, setLocalBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<{
+    withdrawalId: string;
+    sourceLabel: string;
+    channelLabel: string;
+    destinationAddress: string;
+    amountUsd: number;
+    feePercent: number;
+    feeUsd: number;
+    feeDiscountUsd: number;
+    promoCode: string;
+    netPayoutUsd: number;
+    submittedAt: string;
+  } | null>(null);
+  const [expandedReceiptId, setExpandedReceiptId] = useState<string | null>(null);
 
   // Commission tracker filters
   const [commFilter, setCommFilter] = useState<CommissionFilter>('all');
@@ -85,24 +109,29 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
 
   const minWithdrawUsd = Math.max(
     Number(platformConfig.minWithdrawalUsd || 10),
-    Number(selectedMethod?.minWithdrawalUsd || 0)
+    Number(selectedMethod?.minWithdrawalUsd || 0),
+    MENTOR_MIN_WITHDRAWAL_USD
   );
 
-  const feePercent = Math.max(
+  const flatFeeUsd = Math.max(
     0,
-    Math.min(15, Number(platformConfig.web3PaymentConfig?.withdrawalFeePercent || 0))
+    Math.min(50, Number(platformConfig.web3PaymentConfig?.withdrawalFlatFeeUsd || 0))
   );
+  const feePercent = MENTOR_WITHDRAWAL_FEE_PERCENT;
 
   // Live Mentor earnings, commissions, volume unlock, and settlement totals
   const summary = useMemo(() => {
     const availableBalance = Number(userProfile?.profitBalance || 0);
-    const mentorGifted = Number(userProfile?.mentorGiftedCapital || 0);
-    const mentorRequired = Number(userProfile?.mentorRequiredVolume || 0);
-    const mentorBrought = Number(userProfile?.mentorBroughtVolume || 0);
-    const mentorRemaining = Math.max(0, mentorRequired - mentorBrought);
-    const isVolumeUnlocked = mentorGifted <= 0 || mentorBrought >= mentorRequired;
-    const volumeProgressPct =
-      mentorRequired > 0 ? Math.min(100, (mentorBrought / mentorRequired) * 100) : 100;
+    const volStatus = isMentorVolumeUnlockedForProfile(
+      userProfile,
+      platformConfig.mentorConfig?.volumeMultiplier || 4
+    );
+    const mentorGifted = volStatus.giftedCapital;
+    const mentorRequired = volStatus.requiredVolume;
+    const mentorBrought = volStatus.broughtVolume;
+    const mentorRemaining = volStatus.remainingVolume;
+    const isVolumeUnlocked = volStatus.unlocked;
+    const volumeProgressPct = volStatus.progressPct;
 
     let mentorOverrideUsd = 0;
     let level1Usd = 0;
@@ -150,9 +179,19 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
     };
   }, [userProfile, mlmCommissions, withdrawals]);
 
-  const parsedAmount = Math.max(0, Number(wdAmount) || 0);
-  const estimatedFeeUsd = Number(((parsedAmount * feePercent) / 100).toFixed(2));
-  const estimatedNetUsd = Math.max(0, Number((parsedAmount - estimatedFeeUsd).toFixed(2)));
+  const feeBreakdown = useMemo(
+    () =>
+      computeWithdrawalFeeBreakdown({
+        amountUsd: Number(wdAmount) || 0,
+        configuredFeePercent: platformConfig.web3PaymentConfig?.withdrawalFeePercent,
+        flatFeeUsd,
+        isMentorWithdrawal: true,
+      }),
+    [wdAmount, platformConfig.web3PaymentConfig?.withdrawalFeePercent, flatFeeUsd]
+  );
+  const parsedAmount = feeBreakdown.grossUsd;
+  const estimatedFeeUsd = feeBreakdown.totalFeeUsd;
+  const estimatedNetUsd = feeBreakdown.netPayoutUsd;
 
   const kycBlocked =
     Boolean(platformConfig.kycSettings?.enabled) &&
@@ -223,7 +262,10 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
       return;
     }
     if (amt < minWithdrawUsd) {
-      emitFeedback('err', `Minimum withdrawal for this channel is ${formatUsd(minWithdrawUsd)}.`);
+      emitFeedback(
+        'err',
+        `Minimum withdrawal for Mentor accounts is ${formatUsd(minWithdrawUsd)}.`
+      );
       return;
     }
     if (amt > summary.availableBalance) {
@@ -242,7 +284,7 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
     setSubmitting(true);
     setLocalBanner(null);
     try {
-      await withdrawInstantProfit({
+      const submission = await withdrawInstantProfit({
         amountUsd: amt,
         network: activeNetworkId,
         destinationAddress: cleanAddr,
@@ -251,13 +293,16 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
         promoCode: promoCode.trim() ? promoCode.trim().toUpperCase() : undefined,
       });
 
+      const methodName = selectedMethod?.name || activeNetworkId.replace(/_/g, ' ');
+      const sourceLabel =
+        payoutSource === 'mlm_commission' ? 'Commission Payout' : 'Mentor Profit';
+
       if (
         saveMethodAfter &&
         !savedPaymentMethods.some(
           (pm) => pm.methodId === activeNetworkId && pm.accountAddress === cleanAddr
         )
       ) {
-        const methodName = selectedMethod?.name || activeNetworkId;
         await addUserPaymentMethod({
           label: `${methodName} Mentor Payout`,
           methodId: activeNetworkId,
@@ -268,14 +313,30 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
         });
       }
 
+      setLastReceipt({
+        withdrawalId: submission.withdrawalId,
+        sourceLabel,
+        channelLabel: methodName,
+        destinationAddress: cleanAddr,
+        amountUsd: submission.amountUsd,
+        feePercent: submission.feePercent || feePercent,
+        feeUsd: submission.feeUsd,
+        feeDiscountUsd: submission.feeDiscountUsd,
+        promoCode: submission.promoCode,
+        netPayoutUsd: submission.netPayoutUsd,
+        submittedAt: formatTimestamp(null, Date.now()),
+      });
+
       setWdAddress('');
       setPromoCode('');
       setSaveMethodAfter(false);
       emitFeedback(
         'ok',
-        `Withdrawal request of ${formatUsd(amt)} (${
-          payoutSource === 'mlm_commission' ? 'Referral Commission' : 'Mentor Profit'
-        }) submitted to the Vault Settlement Queue.`
+        `Withdrawal request submitted: ${formatUsd(submission.amountUsd)} gross − ${formatUsd(
+          submission.feeUsd
+        )} fee (${submission.feePercent || feePercent}%) = ${formatUsd(
+          submission.netPayoutUsd
+        )} net payout.`
       );
     } catch (err) {
       emitFeedback(
@@ -340,6 +401,96 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
         </div>
       )}
 
+      {lastReceipt && (
+        <div
+          role="region"
+          aria-label="Submitted Mentor Withdrawal Fee Receipt"
+          className="rounded-xl border border-emerald-500/40 bg-[#0A131F] p-5 space-y-4 shadow-lg"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-slate-700/80">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 flex items-center justify-center shrink-0">
+                <Receipt className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-display font-semibold text-sm text-white">
+                  Official Mentor Withdrawal Receipt
+                </h3>
+                <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                  Ref: {lastReceipt.withdrawalId || 'PENDING'} · {lastReceipt.submittedAt}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {lastReceipt.withdrawalId && (
+                <button
+                  type="button"
+                  onClick={() => copyValue('last-receipt-id', lastReceipt.withdrawalId)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] font-medium text-slate-200 transition-colors"
+                >
+                  {copiedKey === 'last-receipt-id' ? (
+                    <Check className="w-3 h-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>{copiedKey === 'last-receipt-id' ? 'Copied ID' : 'Copy ID'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setLastReceipt(null)}
+                aria-label="Close receipt"
+                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="space-y-1.5 text-slate-300">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Source</span>
+                <span className="font-medium text-white">{lastReceipt.sourceLabel}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Channel</span>
+                <span className="font-mono text-white">{lastReceipt.channelLabel}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Destination</span>
+                <span className="font-mono text-slate-200 truncate max-w-[200px]">
+                  {lastReceipt.destinationAddress}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3 space-y-1.5 font-mono tabular-nums">
+              <div className="flex items-center justify-between text-slate-300">
+                <span className="font-sans text-slate-400">Gross Requested</span>
+                <span className="text-white">{formatUsd(lastReceipt.amountUsd)}</span>
+              </div>
+              <div className="flex items-center justify-between text-amber-300">
+                <span className="font-sans">
+                  Mentor Fee Deduction ({lastReceipt.feePercent}%)
+                </span>
+                <span>-{formatUsd(lastReceipt.feeUsd + lastReceipt.feeDiscountUsd)}</span>
+              </div>
+              {lastReceipt.feeDiscountUsd > 0 && lastReceipt.promoCode && (
+                <div className="flex items-center justify-between text-emerald-400">
+                  <span className="font-sans">Voucher ({lastReceipt.promoCode})</span>
+                  <span>+{formatUsd(lastReceipt.feeDiscountUsd)}</span>
+                </div>
+              )}
+              <div className="pt-1.5 border-t border-dashed border-slate-700 flex items-center justify-between font-bold text-sm">
+                <span className="font-sans text-white text-xs">Net Payout Queued</span>
+                <span className="text-emerald-400">{formatUsd(lastReceipt.netPayoutUsd)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 4-Column Financial KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
@@ -392,8 +543,8 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
             <h3 className="font-display font-semibold text-base text-white">
               Trigger Vault Withdrawal
             </h3>
-            <span className="text-[11px] font-mono text-slate-400">
-              Fee: {feePercent.toFixed(1)}%
+            <span className="text-[11px] font-mono text-amber-300 font-semibold">
+              Min: {formatUsd(minWithdrawUsd)} · Fee: {feePercent}%
             </span>
           </div>
 
@@ -520,7 +671,11 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
                 {enabledWithdrawMethods.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} (Min $
-                    {Math.max(platformConfig.minWithdrawalUsd, m.minWithdrawalUsd || 0)})
+                    {Math.max(
+                      platformConfig.minWithdrawalUsd,
+                      m.minWithdrawalUsd || 0,
+                      MENTOR_MIN_WITHDRAWAL_USD
+                    )})
                   </option>
                 ))}
               </select>
@@ -595,19 +750,84 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
               />
             </div>
 
-            {/* Live Settlement Preview Box */}
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 space-y-1.5 text-xs font-mono tabular-nums">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="font-sans">Gross Withdrawal</span>
-                <span className="text-white">{formatUsd(parsedAmount)}</span>
+            {/* Live Mentor Fee Calculation Receipt */}
+            <div
+              role="region"
+              aria-label="Live Mentor Withdrawal Fee Calculation Receipt"
+              className="rounded-xl border border-amber-500/35 bg-slate-950/90 overflow-hidden text-xs"
+            >
+              <div className="px-3.5 py-2.5 bg-amber-500/10 border-b border-dashed border-amber-500/30 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
+                  <Receipt className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Fee Calculation Receipt</span>
+                </span>
+                <span className="font-mono text-[11px] font-bold text-amber-300">
+                  {feePercent}% Deduction
+                </span>
               </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="font-sans">Est. Settlement Fee ({feePercent.toFixed(1)}%)</span>
-                <span>{promoCode.trim() ? 'Voucher applied at submit' : `-${formatUsd(estimatedFeeUsd)}`}</span>
+
+              <div className="p-3.5 space-y-2 font-mono tabular-nums">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="font-sans">Earnings Source</span>
+                  <span className="font-sans font-medium text-slate-200">
+                    {payoutSource === 'mlm_commission' ? 'Commission Payout' : 'Mentor Profit'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="font-sans">Settlement Channel</span>
+                  <span className="text-slate-200">
+                    {selectedMethod?.name || activeNetworkId.replace(/_/g, ' ')}
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between text-slate-300">
+                  <span className="font-sans text-slate-400">Gross Withdrawal Amount</span>
+                  <span className="font-semibold text-white">{formatUsd(parsedAmount)}</span>
+                </div>
+
+                <div className="flex items-center justify-between text-amber-300">
+                  <span className="font-sans">
+                    Mentor Fee ({feePercent}% × {formatUsd(parsedAmount)})
+                  </span>
+                  <span className="font-semibold">
+                    {promoCode.trim()
+                      ? `-${formatUsd(feeBreakdown.percentFeeUsd)}*`
+                      : `-${formatUsd(feeBreakdown.percentFeeUsd)}`}
+                  </span>
+                </div>
+
+                {feeBreakdown.flatFeeUsd > 0 && (
+                  <div className="flex items-center justify-between text-amber-300/90">
+                    <span className="font-sans">Flat Network Fee</span>
+                    <span>-{formatUsd(feeBreakdown.flatFeeUsd)}</span>
+                  </div>
+                )}
+
+                {promoCode.trim() && (
+                  <div className="flex items-center justify-between text-sky-300 text-[11px]">
+                    <span className="font-sans">
+                      Voucher ({promoCode.trim().toUpperCase()})
+                    </span>
+                    <span className="font-sans">Discount applied at submit</span>
+                  </div>
+                )}
+
+                <div className="pt-2.5 border-t border-dashed border-slate-700 flex items-baseline justify-between gap-2">
+                  <div>
+                    <div className="font-sans font-semibold text-white">Net Payout You Receive</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      {formatUsd(parsedAmount)} − {formatUsd(estimatedFeeUsd)}
+                    </div>
+                  </div>
+                  <span className="text-base font-bold text-emerald-400">
+                    {formatUsd(estimatedNetUsd)}
+                  </span>
+                </div>
               </div>
-              <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between font-semibold">
-                <span className="font-sans text-slate-200">Est. Net Settlement</span>
-                <span className="text-emerald-400">{formatUsd(estimatedNetUsd)}</span>
+
+              <div className="px-3.5 py-2 bg-slate-900/70 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+                A mandatory <strong className="text-amber-300">{feePercent}% mentor deduction</strong>{' '}
+                is calculated automatically and recorded on your settlement receipt.
               </div>
             </div>
 
@@ -704,12 +924,22 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
                     : w.source === 'elite_capital'
                     ? 'Package Capital'
                     : 'Trading Profit';
+                const grossUsd = Number(w.amountUsd || 0);
+                const feeUsd = Number(w.feeUsd || 0);
+                const discountUsd = Number(w.feeDiscountUsd || 0);
+                const netUsd =
+                  typeof w.netPayoutUsd === 'number'
+                    ? Number(w.netPayoutUsd)
+                    : Math.max(0, grossUsd - feeUsd);
+                const appliedPct =
+                  grossUsd > 0 ? Math.round(((feeUsd + discountUsd) / grossUsd) * 1000) / 10 : 0;
+                const isExpanded = expandedReceiptId === w.id;
                 return (
                   <div key={w.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="font-mono font-semibold text-white tabular-nums text-sm">
-                          {formatUsd(w.amountUsd)}
+                          {formatUsd(grossUsd)}
                         </span>
                         <span className="text-slate-500">·</span>
                         <span className="text-slate-300">{sourceLabel}</span>
@@ -743,6 +973,79 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
                         </span>
                       </span>
                     </div>
+
+                    {/* Inline Fee Receipt Breakdown Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800/90 text-[11px] font-mono tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="text-slate-400">
+                          Gross <strong className="text-white">{formatUsd(grossUsd)}</strong>
+                        </span>
+                        <span className="text-amber-300">
+                          Fee ({appliedPct > 0 ? `${appliedPct}%` : '0%'}): -{formatUsd(feeUsd)}
+                        </span>
+                        {discountUsd > 0 && (
+                          <span className="text-sky-300">
+                            Saved: +{formatUsd(discountUsd)}
+                          </span>
+                        )}
+                        <span className="text-emerald-400 font-semibold">
+                          Net: {formatUsd(netUsd)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedReceiptId(isExpanded ? null : w.id)}
+                        className="inline-flex items-center gap-1 font-sans font-medium text-amber-400 hover:text-amber-300 shrink-0"
+                      >
+                        <Receipt className="w-3 h-3" />
+                        <span>{isExpanded ? 'Hide Receipt' : 'Receipt'}</span>
+                        {isExpanded ? (
+                          <ChevronUp className="w-3 h-3" />
+                        ) : (
+                          <ChevronDown className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="rounded-lg border border-dashed border-amber-500/35 bg-slate-950/95 p-3.5 space-y-1.5 text-[11px] font-mono tabular-nums">
+                        <div className="flex items-center justify-between text-slate-400 pb-1.5 border-b border-slate-800">
+                          <span className="font-sans font-semibold text-amber-200">
+                            Settlement Fee Receipt
+                          </span>
+                          <span>ID: {w.id}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-400">
+                          <span className="font-sans">Requested Source</span>
+                          <span className="font-sans text-slate-200">{sourceLabel}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-400">
+                          <span className="font-sans">Gross Amount</span>
+                          <span className="text-white">{formatUsd(grossUsd)}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-amber-300">
+                          <span className="font-sans">
+                            Fee Deduction ({appliedPct}%{discountUsd > 0 ? ' pre-voucher' : ''})
+                          </span>
+                          <span>-{formatUsd(feeUsd + discountUsd)}</span>
+                        </div>
+                        {discountUsd > 0 && (
+                          <div className="flex items-center justify-between text-sky-300">
+                            <span className="font-sans">
+                              Voucher Credit {w.promoCode ? `(${w.promoCode})` : ''}
+                            </span>
+                            <span>+{formatUsd(discountUsd)}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between pt-1.5 border-t border-dashed border-slate-700 font-bold text-xs">
+                          <span className="font-sans text-white">Final Net Payout</span>
+                          <span className="text-emerald-400">{formatUsd(netUsd)}</span>
+                        </div>
+                        <div className="pt-1 text-slate-400 break-all">
+                          Destination: {w.destinationAddress}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono">
                       <span className="truncate max-w-xs">To: {w.destinationAddress}</span>

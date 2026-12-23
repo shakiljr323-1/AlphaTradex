@@ -1672,25 +1672,13 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         return;
       }
 
-      const minWd = Math.max(
+      const baseMinWd = Math.max(
         Number(platformCfg.minWithdrawalUsd ?? 10) || 10,
         Number(web3Cfg.minWithdrawalUsd ?? 10) || 10,
         Number(activeMethod?.minWithdrawalUsd ?? 0) || 0
       );
-      const maxWd = Math.max(minWd, Number(web3Cfg.maxWithdrawalUsd ?? 25000) || 25000);
 
-      if (amountUsd < minWd) {
-        res.status(400).json({ error: `Minimum withdrawal amount is $${minWd.toFixed(2)} USD.` });
-        return;
-      }
-      if (amountUsd > maxWd) {
-        res.status(400).json({
-          error: `Maximum single withdrawal request is $${maxWd.toFixed(2)} USD.`,
-        });
-        return;
-      }
-
-      // Atomic Firestore Commit: Load User Profile First to Enforce Authenticator 2FA + Balance + KYC + Mentor Rule
+      // Atomic Firestore Commit: Load User Profile First to Enforce Min Withdrawal + Authenticator 2FA + Balance + KYC + Mentor Rule
       const userMeta = await fsGetDocWithMeta(caller.idToken, `users/${caller.uid}`);
       const userDoc = userMeta?.data || null;
       if (!userDoc) {
@@ -1700,6 +1688,25 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       if (userDoc.suspended === true) {
         res.status(403).json({
           error: `Account suspended: ${String(userDoc.suspensionReason || 'Contact compliance support.')}`,
+        });
+        return;
+      }
+
+      const isMentorWithdrawal = userDoc.isMentor === true || source === 'mentor_profit';
+      const minWd = isMentorWithdrawal ? Math.max(baseMinWd, 50) : baseMinWd;
+      const maxWd = Math.max(minWd, Number(web3Cfg.maxWithdrawalUsd ?? 25000) || 25000);
+
+      if (amountUsd < minWd) {
+        res.status(400).json({
+          error: isMentorWithdrawal && minWd >= 50
+            ? `Minimum withdrawal amount for Mentor accounts is $${minWd.toFixed(2)} USD.`
+            : `Minimum withdrawal amount is $${minWd.toFixed(2)} USD.`,
+        });
+        return;
+      }
+      if (amountUsd > maxWd) {
+        res.status(400).json({
+          error: `Maximum single withdrawal request is $${maxWd.toFixed(2)} USD.`,
         });
         return;
       }
@@ -1734,7 +1741,11 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         twoFactorVerified = true;
       }
 
-      const feePercent = Math.max(0, Math.min(15, Number(web3Cfg.withdrawalFeePercent ?? 0) || 0));
+      const configuredFeePercent = Math.max(
+        0,
+        Math.min(15, Number(web3Cfg.withdrawalFeePercent ?? 0) || 0)
+      );
+      const feePercent = isMentorWithdrawal ? 15 : configuredFeePercent;
       const flatFeeUsd = Math.max(0, Math.min(50, Number(web3Cfg.withdrawalFlatFeeUsd ?? 0) || 0));
       const rawFeeUsd = Number(((amountUsd * feePercent) / 100 + flatFeeUsd).toFixed(2));
       const requestedPromoCode = normalizePromoCode(body.promoCode);
@@ -1764,7 +1775,10 @@ export function registerWeb3PaymentRoutes(app: Express): void {
 
       const isMentor = userDoc.isMentor === true;
       const mentorGifted = Number(userDoc.mentorGiftedCapital || 0);
-      const mentorReq = Number(userDoc.mentorRequiredVolume || 0);
+      const mentorCfgObj = (platformCfg.mentorConfig || {}) as Record<string, unknown>;
+      const mentorVolMult = Number(mentorCfgObj.volumeMultiplier ?? 4) || 4;
+      const rawMentorReq = Number(userDoc.mentorRequiredVolume || 0);
+      const mentorReq = rawMentorReq > 0 ? rawMentorReq : mentorGifted > 0 ? Number((mentorGifted * mentorVolMult).toFixed(2)) : 0;
       const mentorBrought = Number(userDoc.mentorBroughtVolume || 0);
       if (isMentor && mentorGifted > 0 && mentorBrought < mentorReq) {
         res.status(403).json({
@@ -1965,6 +1979,8 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         withdrawalId: wdId,
         status: 'pending',
         amountUsd,
+        feePercent,
+        isMentorFee: isMentorWithdrawal,
         feeUsd,
         feeDiscountUsd,
         promoCode: appliedPromo?.code || '',
@@ -1973,7 +1989,7 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         newProfitBalance: nextProfitBalance,
         message: `Withdrawal request #${wdId} ($${netPayoutUsd.toFixed(
           2
-        )} net after $${feeUsd.toFixed(2)} fee${
+        )} net after $${feeUsd.toFixed(2)} ${isMentorWithdrawal ? 'mentor fee (15%)' : 'fee'}${
           appliedPromo ? `, promo ${appliedPromo.code} saved $${feeDiscountUsd.toFixed(2)}` : ''
         }) is locked and queued for Super Admin manual approval.`,
       });
@@ -2540,8 +2556,15 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       });
 
       const cfgDoc = await loadMergedPlatformCfg(caller.idToken);
+      const userMeta = await fsGetDocWithMeta(caller.idToken, `users/${caller.uid}`).catch(() => null);
+      const isMentorWithdrawal =
+        userMeta?.data?.isMentor === true || body.source === 'mentor_profit';
       const web3Cfg = ((cfgDoc?.web3PaymentConfig as Record<string, unknown> | undefined) || {});
-      const feePercent = Math.max(0, Math.min(15, Number(web3Cfg.withdrawalFeePercent ?? 0) || 0));
+      const configuredFeePercent = Math.max(
+        0,
+        Math.min(15, Number(web3Cfg.withdrawalFeePercent ?? 0) || 0)
+      );
+      const feePercent = isMentorWithdrawal ? 15 : configuredFeePercent;
       const flatFeeUsd = Math.max(0, Math.min(50, Number(web3Cfg.withdrawalFlatFeeUsd ?? 0) || 0));
       const baseFeeUsd = Number(((Math.max(0, amountUsd) * feePercent) / 100 + flatFeeUsd).toFixed(2));
       const discountPct = promo.type === 'withdrawal_fee_waiver' ? 100 : promo.discountPercent;

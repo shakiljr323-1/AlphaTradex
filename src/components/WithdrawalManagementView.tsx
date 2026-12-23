@@ -14,6 +14,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  Receipt,
   Search,
   ShieldCheck,
   Star,
@@ -33,7 +34,12 @@ import {
   WhitelistedWallet,
   Withdrawal,
 } from '../types/platform';
-import { formatTimestamp } from '../utils/investmentMath';
+import {
+  computeWithdrawalFeeBreakdown,
+  formatTimestamp,
+  MENTOR_MIN_WITHDRAWAL_USD,
+  MENTOR_WITHDRAWAL_FEE_PERCENT,
+} from '../utils/investmentMath';
 
 interface WithdrawalManagementViewProps {
   userProfile: UserProfile;
@@ -188,12 +194,19 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
     [savedPaymentMethods]
   );
 
+  const isMentorWithdrawal = Boolean(userProfile.isMentor);
   const [payoutSource, setPayoutSource] = useState<'package_profit' | 'mlm_commission'>('package_profit');
   const [networkId, setNetworkId] = useState<string>(
     defaultPm?.methodId || enabledWithdrawMethods[0]?.id || 'USDT_TRC20'
   );
   const [amountInput, setAmountInput] = useState<string>(
-    String(Math.max(platformConfig.minWithdrawalUsd || 10, web3Config.minWithdrawalUsd || 10, 10))
+    String(
+      Math.max(
+        platformConfig.minWithdrawalUsd || 10,
+        web3Config.minWithdrawalUsd || 10,
+        isMentorWithdrawal ? MENTOR_MIN_WITHDRAWAL_USD : 10
+      )
+    )
   );
   const [destinationAddress, setDestinationAddress] = useState<string>(
     defaultPm?.accountAddress || ''
@@ -230,7 +243,8 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
   const effectiveMinUsd = Math.max(
     Number(platformConfig.minWithdrawalUsd) || 10,
     Number(web3Config.minWithdrawalUsd) || 10,
-    Number(selectedMethod?.minWithdrawalUsd) || 0
+    Number(selectedMethod?.minWithdrawalUsd) || 0,
+    isMentorWithdrawal ? MENTOR_MIN_WITHDRAWAL_USD : 0
   );
 
   const effectiveMaxUsd = Math.max(
@@ -246,22 +260,20 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
     title: string;
     discountPercent: number;
   } | null>(null);
-
-  const feePercent = Math.max(0, Number(web3Config.withdrawalFeePercent) || 0);
-  const flatFeeUsd = Math.max(0, Number(web3Config.withdrawalFlatFeeUsd) || 0);
-  const parsedAmount = Number(amountInput) || 0;
-  const baseFeeUsd =
-    parsedAmount > 0
-      ? Math.round(((parsedAmount * feePercent) / 100 + flatFeeUsd) * 100) / 100
-      : 0;
-  const promoFeeSavingsUsd = appliedPromo
-    ? Math.round(((baseFeeUsd * appliedPromo.discountPercent) / 100) * 100) / 100
-    : 0;
-  const computedFeeUsd = Math.max(0, Math.round((baseFeeUsd - promoFeeSavingsUsd) * 100) / 100);
-  const computedNetPayoutUsd = Math.max(
-    0,
-    Math.round((parsedAmount - computedFeeUsd) * 100) / 100
-  );
+  const feeBreakdown = computeWithdrawalFeeBreakdown({
+    amountUsd: Number(amountInput) || 0,
+    configuredFeePercent: web3Config.withdrawalFeePercent,
+    flatFeeUsd: web3Config.withdrawalFlatFeeUsd,
+    isMentorWithdrawal,
+    promoDiscountPercent: appliedPromo?.discountPercent || 0,
+  });
+  const feePercent = feeBreakdown.feePercent;
+  const flatFeeUsd = feeBreakdown.flatFeeUsd;
+  const parsedAmount = feeBreakdown.grossUsd;
+  const baseFeeUsd = feeBreakdown.rawFeeUsd;
+  const promoFeeSavingsUsd = feeBreakdown.discountUsd;
+  const computedFeeUsd = feeBreakdown.totalFeeUsd;
+  const computedNetPayoutUsd = feeBreakdown.netPayoutUsd;
 
   const handleApplyPromoCode = async () => {
     if (!onValidatePromoCode) return;
@@ -455,7 +467,12 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
   const handleSendOtp = async () => {
     const amt = Number(amountInput);
     if (!Number.isFinite(amt) || amt < effectiveMinUsd) {
-      onNotify('err', `Minimum withdrawal is $${effectiveMinUsd.toFixed(2)}.`);
+      onNotify(
+        'err',
+        isMentorWithdrawal && effectiveMinUsd >= MENTOR_MIN_WITHDRAWAL_USD
+          ? `Minimum withdrawal for Mentor accounts is $${effectiveMinUsd.toFixed(2)}.`
+          : `Minimum withdrawal is $${effectiveMinUsd.toFixed(2)}.`
+      );
       return;
     }
     if (amt > effectiveMaxUsd) {
@@ -578,7 +595,12 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
       return;
     }
     if (amt < effectiveMinUsd) {
-      onNotify('err', `Minimum withdrawal is $${effectiveMinUsd.toFixed(2)}.`);
+      onNotify(
+        'err',
+        isMentorWithdrawal && effectiveMinUsd >= MENTOR_MIN_WITHDRAWAL_USD
+          ? `Minimum withdrawal for Mentor accounts is $${effectiveMinUsd.toFixed(2)}.`
+          : `Minimum withdrawal is $${effectiveMinUsd.toFixed(2)}.`
+      );
       return;
     }
     if (amt > effectiveMaxUsd) {
@@ -1003,7 +1025,12 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
               >
                 {enabledWithdrawMethods.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} (Min ${Math.max(platformConfig.minWithdrawalUsd, m.minWithdrawalUsd || 0)})
+                    {m.name} (Min $
+                    {Math.max(
+                      platformConfig.minWithdrawalUsd,
+                      m.minWithdrawalUsd || 0,
+                      isMentorWithdrawal ? MENTOR_MIN_WITHDRAWAL_USD : 0
+                    )})
                   </option>
                 ))}
               </select>
@@ -1121,27 +1148,65 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
               </div>
             )}
 
-            {/* Fee & Net Payout Summary */}
-            <div className="p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 space-y-1.5 text-xs font-mono">
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Requested Amount (Locked Hold)</span>
-                <span className="text-slate-200 tabular-nums">${parsedAmount.toFixed(2)}</span>
-              </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span>
-                  Withdrawal Fee ({feePercent}%{flatFeeUsd > 0 ? ` + $${flatFeeUsd.toFixed(2)}` : ''})
-                </span>
-                <span className="text-amber-300 tabular-nums">-${baseFeeUsd.toFixed(2)}</span>
-              </div>
-              {promoFeeSavingsUsd > 0 && appliedPromo && (
-                <div className="flex items-center justify-between text-emerald-400">
-                  <span>Voucher Savings ({appliedPromo.code})</span>
-                  <span className="tabular-nums">+${promoFeeSavingsUsd.toFixed(2)}</span>
+            {/* Fee & Net Payout Calculation Receipt */}
+            <div
+              className={`rounded-xl overflow-hidden border text-xs ${
+                isMentorWithdrawal
+                  ? 'border-amber-500/40 bg-slate-950/90'
+                  : 'border-slate-800 bg-slate-950/85'
+              }`}
+            >
+              {isMentorWithdrawal && (
+                <div className="px-3.5 py-2 bg-amber-500/10 border-b border-dashed border-amber-500/30 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
+                    <Receipt className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Mentor Withdrawal Fee Receipt</span>
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-amber-300">
+                    {MENTOR_WITHDRAWAL_FEE_PERCENT}% Deduction
+                  </span>
                 </div>
               )}
-              <div className="flex items-center justify-between pt-1.5 border-t border-slate-800 font-bold text-sm">
-                <span className="text-slate-200 font-sans text-xs">Net Payout to Wallet</span>
-                <span className="text-emerald-400 tabular-nums">${computedNetPayoutUsd.toFixed(2)}</span>
+              <div className="p-3.5 space-y-1.5 font-mono">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="font-sans">Requested Amount (Locked Hold)</span>
+                  <span className="text-slate-200 tabular-nums">${parsedAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="font-sans">
+                    {isMentorWithdrawal
+                      ? `Mentor Fee (${feePercent}% × $${parsedAmount.toFixed(2)})`
+                      : `Withdrawal Fee (${feePercent}%${flatFeeUsd > 0 ? ` + $${flatFeeUsd.toFixed(2)}` : ''})`}
+                  </span>
+                  <span className="text-amber-300 tabular-nums">
+                    -${(isMentorWithdrawal ? feeBreakdown.percentFeeUsd : baseFeeUsd).toFixed(2)}
+                  </span>
+                </div>
+                {flatFeeUsd > 0 && isMentorWithdrawal && (
+                  <div className="flex items-center justify-between text-amber-300/90">
+                    <span className="font-sans">Flat Network Fee</span>
+                    <span className="tabular-nums">-${flatFeeUsd.toFixed(2)}</span>
+                  </div>
+                )}
+                {promoFeeSavingsUsd > 0 && appliedPromo && (
+                  <div className="flex items-center justify-between text-emerald-400">
+                    <span className="font-sans">Voucher Savings ({appliedPromo.code})</span>
+                    <span className="tabular-nums">+${promoFeeSavingsUsd.toFixed(2)}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-1.5 border-t border-dashed border-slate-700 font-bold text-sm">
+                  <span className="text-slate-200 font-sans text-xs">
+                    Net Payout to Wallet
+                    {isMentorWithdrawal && (
+                      <span className="block text-[10px] font-mono font-normal text-slate-400 mt-0.5">
+                        ${parsedAmount.toFixed(2)} − ${computedFeeUsd.toFixed(2)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-emerald-400 tabular-nums">
+                    ${computedNetPayoutUsd.toFixed(2)}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -1500,7 +1565,10 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
                         </div>
                         {typeof w.netPayoutUsd === 'number' && typeof w.feeUsd === 'number' && w.feeUsd > 0 && (
                           <div className="text-[10px] font-mono text-emerald-300 tabular-nums">
-                            Net ${w.netPayoutUsd.toFixed(2)} (Fee ${w.feeUsd.toFixed(2)})
+                            Net ${w.netPayoutUsd.toFixed(2)} · Fee ${w.feeUsd.toFixed(2)}
+                            {w.amountUsd > 0
+                              ? ` (${Math.round(((w.feeUsd + Number(w.feeDiscountUsd || 0)) / w.amountUsd) * 100)}%)`
+                              : ''}
                           </div>
                         )}
                         <div className="text-[11px] font-mono text-slate-400">

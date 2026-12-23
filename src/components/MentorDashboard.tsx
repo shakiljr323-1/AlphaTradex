@@ -29,6 +29,7 @@ import { Investment } from '../types/platform';
 import {
   computeInvestmentMetrics,
   formatTimestamp,
+  isMentorVolumeUnlockedForProfile,
   isWeekendDate,
   resolveMinClaimDays,
 } from '../utils/investmentMath';
@@ -143,15 +144,19 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
   }, [investments, platformConfig.globalPaused, platformConfig.packages]);
 
   const metricsSummary = useMemo(() => {
-    const mentorGifted = Number(userProfile?.mentorGiftedCapital || 0);
-    const mentorRequired = Number(userProfile?.mentorRequiredVolume || 0);
-    const mentorBrought = Number(userProfile?.mentorBroughtVolume || 0);
-    const mentorRemaining = Math.max(0, mentorRequired - mentorBrought);
-    const volumeProgressPct =
-      mentorRequired > 0 ? Math.min(100, (mentorBrought / mentorRequired) * 100) : 100;
-    const isVolumeUnlocked = mentorGifted <= 0 || mentorBrought >= mentorRequired;
+    const volStatus = isMentorVolumeUnlockedForProfile(
+      userProfile,
+      mentorCfg?.volumeMultiplier || 4
+    );
+    const mentorGifted = volStatus.giftedCapital;
+    const mentorRequired = volStatus.requiredVolume;
+    const mentorBrought = volStatus.broughtVolume;
+    const mentorRemaining = volStatus.remainingVolume;
+    const volumeProgressPct = volStatus.progressPct;
+    const isVolumeUnlocked = volStatus.unlocked;
+    const giftedProfitUnlocked = isVolumeUnlocked && hasPurchasedPackage;
 
-    const totalClaimableNow = hasPurchasedPackage
+    const totalClaimableNow = giftedProfitUnlocked
       ? giftedVaultRows.reduce(
           (sum, row) => sum + Number(row.metrics.claimableNowProfit || 0),
           0
@@ -161,13 +166,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
       (sum, row) => sum + Number(row.inv.claimedProfit || 0),
       0
     );
-    const totalAccruedGiftedProfit = hasPurchasedPackage
+    const totalAccruedGiftedProfit = giftedProfitUnlocked
       ? giftedVaultRows.reduce(
           (sum, row) => sum + Number(row.metrics.totalProfitGenerated || 0),
           0
         )
       : 0;
-    const dailyWeekdayYieldUsd = hasPurchasedPackage
+    const dailyWeekdayYieldUsd = giftedProfitUnlocked
       ? giftedVaultRows
           .filter((row) => row.inv.status === 'active')
           .reduce((sum, row) => sum + Number(row.metrics.dailyDollarTarget || 0), 0)
@@ -801,9 +806,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                   ) : (
                     <div className="divide-y divide-slate-800/80">
                       {giftedVaultRows.slice(0, 4).map(({ inv, metrics }) => {
-                        const claimLockedByDays = hasPurchasedPackage && !metrics.isProfitClaimDateEligible;
+                        const volumeLocked = !metricsSummary.isVolumeUnlocked;
+                        const unlockedForYield = !volumeLocked && hasPurchasedPackage;
+                        const claimLockedByDays = unlockedForYield && !metrics.isProfitClaimDateEligible;
                         const canClaim =
-                          hasPurchasedPackage &&
+                          unlockedForYield &&
                           !platformConfig.globalPaused &&
                           !isWeekend &&
                           metrics.isProfitClaimDateEligible &&
@@ -818,33 +825,44 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                 #{inv.packageNumber} · {inv.packageName}
                               </div>
                               <div className="text-slate-400 font-mono tabular-nums mt-0.5">
-                                ${inv.capital.toFixed(2)} · {inv.dailyPercent}%/day · Day{' '}
-                                {metrics.completedProfitDays}/{inv.totalProfitDays} ·{' '}
-                                {metrics.calendarDaysElapsed}/{metrics.minClaimDays}d min claim
+                                ${inv.capital.toFixed(2)} (Non-withdrawable gift) · {inv.dailyPercent}%/day ·{' '}
+                                {volumeLocked
+                                  ? `4× Vol: $${metricsSummary.mentorBrought.toFixed(0)}/$${metricsSummary.mentorRequired.toFixed(0)}`
+                                  : `Day ${metrics.completedProfitDays}/${inv.totalProfitDays} · ${metrics.calendarDaysElapsed}/${metrics.minClaimDays}d min claim`}
                               </div>
                             </div>
                             <div className="flex items-center gap-3 shrink-0">
                               <div className="text-right font-mono tabular-nums">
                                 <div
                                   className={
-                                    !hasPurchasedPackage
+                                    !unlockedForYield
                                       ? 'text-slate-400 font-semibold'
                                       : claimLockedByDays
                                       ? 'text-amber-300 font-semibold'
                                       : 'text-emerald-400 font-semibold'
                                   }
                                 >
-                                  +${(hasPurchasedPackage ? metrics.claimableNowProfit : 0).toFixed(2)}
+                                  +${(unlockedForYield ? metrics.claimableNowProfit : 0).toFixed(2)}
                                 </div>
                                 <div className="text-[11px] text-slate-500">
-                                  {!hasPurchasedPackage
+                                  {volumeLocked
+                                    ? '4× Vol Needed'
+                                    : !hasPurchasedPackage
                                     ? 'Buy Pkg First'
                                     : claimLockedByDays
                                     ? `Unlocks in ${metrics.daysRemainingForProfitClaim}d`
                                     : 'Claimable'}
                                 </div>
                               </div>
-                              {!hasPurchasedPackage ? (
+                              {volumeLocked ? (
+                                <button
+                                  type="button"
+                                  onClick={() => selectSection('team-volume')}
+                                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                >
+                                  Bring Volume
+                                </button>
+                              ) : !hasPurchasedPackage ? (
                                 <button
                                   type="button"
                                   onClick={onSwitchToClientVault}
@@ -974,6 +992,27 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 </div>
               </div>
 
+              {!metricsSummary.isVolumeUnlocked && (
+                <div className="p-4 rounded-xl border border-amber-600/60 bg-amber-950/40 text-xs text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>4× Volume Unlock Required:</strong> Gifted capital is non-withdrawable. Daily yield unlocks once your referred investment volume reaches{' '}
+                      <strong className="font-mono text-white">${metricsSummary.mentorRequired.toFixed(2)}</strong>{' '}
+                      (current: <strong className="font-mono text-amber-300">${metricsSummary.mentorBrought.toFixed(2)}</strong> — remaining{' '}
+                      <strong className="font-mono text-white">${metricsSummary.mentorRemaining.toFixed(2)}</strong>). Only daily earned profit/commission can be claimed and withdrawn (minimum $50.00).
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => selectSection('team-volume')}
+                    className="px-3.5 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-200 font-semibold whitespace-nowrap shrink-0"
+                  >
+                    Team &amp; Volume Tracker
+                  </button>
+                </div>
+              )}
+
               {(platformConfig.globalPaused || isWeekend) && (
                 <div className="p-4 rounded-xl border border-amber-700/60 bg-amber-950/40 text-xs text-amber-200 flex items-center gap-2.5">
                   <Clock className="w-4 h-4 text-amber-400 shrink-0" />
@@ -1012,10 +1051,12 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-800/80">
                         {giftedVaultRows.map(({ inv, metrics }) => {
+                          const volumeLocked = !metricsSummary.isVolumeUnlocked;
+                          const unlockedForYield = !volumeLocked && hasPurchasedPackage;
                           const claimLockedByDays =
-                            hasPurchasedPackage && !metrics.isProfitClaimDateEligible;
+                            unlockedForYield && !metrics.isProfitClaimDateEligible;
                           const canClaim =
-                            hasPurchasedPackage &&
+                            unlockedForYield &&
                             !platformConfig.globalPaused &&
                             !isWeekend &&
                             metrics.isProfitClaimDateEligible &&
@@ -1030,27 +1071,39 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   Package #{inv.packageNumber} · {inv.packageName}
                                 </div>
                                 <div className="text-slate-400 mt-0.5">
-                                  {inv.aiMode} · Started {formatTimestamp(inv.createdAt)} · Min Claim:{' '}
-                                  {metrics.calendarDaysElapsed}/{metrics.minClaimDays}d
+                                  {inv.aiMode} · Started {formatTimestamp(inv.createdAt)} · Non-withdrawable Gift ·{' '}
+                                  {volumeLocked
+                                    ? `4× Vol: $${metricsSummary.mentorBrought.toFixed(2)} / $${metricsSummary.mentorRequired.toFixed(2)}`
+                                    : `Min Claim: ${metrics.calendarDaysElapsed}/${metrics.minClaimDays}d`}
                                 </div>
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-semibold text-white tabular-nums">
                                 ${inv.capital.toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono text-amber-300 tabular-nums">
-                                {inv.dailyPercent}% (${metrics.dailyDollarTarget.toFixed(2)})
+                                {volumeLocked
+                                  ? 'Locked (4× Vol)'
+                                  : `${inv.dailyPercent}% ($${metrics.dailyDollarTarget.toFixed(2)})`}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono text-slate-300 tabular-nums">
-                                {metrics.completedProfitDays} / {inv.totalProfitDays}
+                                {volumeLocked ? 0 : metrics.completedProfitDays} / {inv.totalProfitDays}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono text-slate-300 tabular-nums">
                                 ${inv.claimedProfit.toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-400 tabular-nums">
-                                ${(hasPurchasedPackage ? metrics.claimableNowProfit : 0).toFixed(2)}
+                                ${(unlockedForYield ? metrics.claimableNowProfit : 0).toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 text-right">
-                                {!hasPurchasedPackage ? (
+                                {volumeLocked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => selectSection('team-volume')}
+                                    className="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                  >
+                                    4× Volume Required
+                                  </button>
+                                ) : !hasPurchasedPackage ? (
                                   <button
                                     type="button"
                                     onClick={onSwitchToClientVault}

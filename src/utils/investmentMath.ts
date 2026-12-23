@@ -259,6 +259,48 @@ export function computeInvestmentMetrics(
   };
 }
 
+export interface MentorVolumeUnlockStatus {
+  unlocked: boolean;
+  giftedCapital: number;
+  requiredVolume: number;
+  broughtVolume: number;
+  remainingVolume: number;
+  progressPct: number;
+}
+
+export function isMentorVolumeUnlockedForProfile(
+  profile?: {
+    mentorGiftedCapital?: number;
+    mentorRequiredVolume?: number;
+    mentorBroughtVolume?: number;
+  } | null,
+  volumeMultiplier = 4
+): MentorVolumeUnlockStatus {
+  const safeMult = Number.isFinite(volumeMultiplier) && volumeMultiplier > 0 ? volumeMultiplier : 4;
+  const giftedCapital = Math.max(0, Number(profile?.mentorGiftedCapital || 0));
+  const rawRequired = Math.max(0, Number(profile?.mentorRequiredVolume || 0));
+  const requiredVolume =
+    rawRequired > 0
+      ? rawRequired
+      : giftedCapital > 0
+      ? Number((giftedCapital * safeMult).toFixed(2))
+      : 0;
+  const broughtVolume = Math.max(0, Number(profile?.mentorBroughtVolume || 0));
+  const remainingVolume = Math.max(0, Number((requiredVolume - broughtVolume).toFixed(2)));
+  const unlocked = giftedCapital <= 0 || broughtVolume >= requiredVolume;
+  const progressPct =
+    requiredVolume > 0 ? Math.min(100, (broughtVolume / requiredVolume) * 100) : 100;
+
+  return {
+    unlocked,
+    giftedCapital,
+    requiredVolume,
+    broughtVolume,
+    remainingVolume,
+    progressPct,
+  };
+}
+
 /**
  * Centralized gatekeeper for package profit claims across AI Trading Packages,
  * Mentor Gifted Vaults, and ATX Booster Packages.
@@ -267,6 +309,9 @@ export function evaluateProfitClaimEligibility(params: {
   investment: Investment;
   globalPaused: boolean;
   hasPurchasedPackage?: boolean;
+  mentorVolumeUnlocked?: boolean;
+  mentorRequiredVolume?: number;
+  mentorBroughtVolume?: number;
   packages?: ReadonlyArray<Pick<InvestmentPackage, 'id' | 'minClaimDays'>>;
   boosterTiers?: ReadonlyArray<Pick<BoosterTierConfig, 'id' | 'minClaimDays'>>;
   nowMs?: number;
@@ -308,6 +353,22 @@ export function evaluateProfitClaimEligibility(params: {
         params.investment.status === 'capital_withdrawn'
           ? 'Capital has already been withdrawn for this package.'
           : 'Profit claiming is paused while your Capital Withdraw Request is pending admin review.',
+      claimableAmount: 0,
+      minClaimDays: metrics.minClaimDays,
+      calendarDaysElapsed: metrics.calendarDaysElapsed,
+      daysRemainingForProfitClaim: metrics.daysRemainingForProfitClaim,
+      profitClaimUnlockDateLabel: metrics.profitClaimUnlockDateLabel,
+      metrics,
+    };
+  }
+
+  if (params.investment.isMentorGifted && params.mentorVolumeUnlocked === false) {
+    const reqVol = Math.max(0, Number(params.mentorRequiredVolume || 0));
+    const broughtVol = Math.max(0, Number(params.mentorBroughtVolume || 0));
+    const remVol = Math.max(0, Number((reqVol - broughtVol).toFixed(2)));
+    return {
+      eligible: false,
+      reason: `4× Volume Rule Active: Bring $${remVol.toFixed(2)} more in referred investment volume ($${broughtVol.toFixed(2)} / $${reqVol.toFixed(2)}) before profit from your Mentor Gifted Vault unlocks and can be claimed.`,
       claimableAmount: 0,
       minClaimDays: metrics.minClaimDays,
       calendarDaysElapsed: metrics.calendarDaysElapsed,
@@ -393,6 +454,51 @@ export function computeCapitalWithdrawalBreakdown(
     principalUsd: Number(safePrincipal.toFixed(2)),
     feePercent,
     feeUsd,
+    netPayoutUsd,
+  };
+}
+
+export const MENTOR_WITHDRAWAL_FEE_PERCENT = 15;
+export const MENTOR_MIN_WITHDRAWAL_USD = 50;
+
+export function computeWithdrawalFeeBreakdown(params: {
+  amountUsd: number;
+  configuredFeePercent?: number;
+  flatFeeUsd?: number;
+  isMentorWithdrawal?: boolean;
+  promoDiscountPercent?: number;
+}): {
+  grossUsd: number;
+  feePercent: number;
+  isMentorFee: boolean;
+  percentFeeUsd: number;
+  flatFeeUsd: number;
+  rawFeeUsd: number;
+  discountUsd: number;
+  totalFeeUsd: number;
+  netPayoutUsd: number;
+} {
+  const grossUsd = Number(Math.max(0, Number(params.amountUsd) || 0).toFixed(2));
+  const isMentorFee = Boolean(params.isMentorWithdrawal);
+  const configuredPct = Math.max(0, Math.min(15, Number(params.configuredFeePercent || 0)));
+  const feePercent = isMentorFee ? MENTOR_WITHDRAWAL_FEE_PERCENT : configuredPct;
+  const flatFeeUsd = Number(Math.max(0, Math.min(50, Number(params.flatFeeUsd || 0))).toFixed(2));
+  const percentFeeUsd = Number(((grossUsd * feePercent) / 100).toFixed(2));
+  const rawFeeUsd = Number((percentFeeUsd + (grossUsd > 0 ? flatFeeUsd : 0)).toFixed(2));
+  const discountPct = Math.max(0, Math.min(100, Number(params.promoDiscountPercent || 0)));
+  const discountUsd = Number(((rawFeeUsd * discountPct) / 100).toFixed(2));
+  const totalFeeUsd = Number(Math.max(0, rawFeeUsd - discountUsd).toFixed(2));
+  const netPayoutUsd = Number(Math.max(0, grossUsd - totalFeeUsd).toFixed(2));
+
+  return {
+    grossUsd,
+    feePercent,
+    isMentorFee,
+    percentFeeUsd,
+    flatFeeUsd: grossUsd > 0 ? flatFeeUsd : 0,
+    rawFeeUsd,
+    discountUsd,
+    totalFeeUsd,
     netPayoutUsd,
   };
 }

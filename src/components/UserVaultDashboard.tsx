@@ -79,6 +79,7 @@ import {
   computeInvestmentMetrics,
   DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT,
   formatTimestamp,
+  isMentorVolumeUnlockedForProfile,
   isWeekendDate,
   resolveMinClaimDays,
 } from '../utils/investmentMath';
@@ -511,6 +512,22 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     [investments, boosterNodes]
   );
 
+  const mentorVolumeStatus = useMemo(
+    () =>
+      isMentorVolumeUnlockedForProfile(
+        userProfile,
+        platformConfig.mentorConfig?.volumeMultiplier || 4
+      ),
+    [
+      userProfile?.mentorGiftedCapital,
+      userProfile?.mentorRequiredVolume,
+      userProfile?.mentorBroughtVolume,
+      platformConfig.mentorConfig?.volumeMultiplier,
+    ]
+  );
+
+  const isGiftedVaultUnlocked = mentorVolumeStatus.unlocked && hasPurchasedPackage;
+
   const activeCapital = useMemo(
     () =>
       activeInvestments.reduce((acc, inv) => acc + inv.capital, 0) +
@@ -542,20 +559,20 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
     () =>
       activeInvestments.reduce(
         (acc, inv) =>
-          inv.isMentorGifted && !hasPurchasedPackage
+          inv.isMentorGifted && !isGiftedVaultUnlocked
             ? acc
             : acc + (inv.capital * inv.dailyPercent) / 100,
         0
       ) +
       activeBoosterNodes.reduce((acc, n) => acc + (n.capital * n.dailyPercent) / 100, 0),
-    [activeInvestments, activeBoosterNodes, hasPurchasedPackage]
+    [activeInvestments, activeBoosterNodes, isGiftedVaultUnlocked]
   );
 
   const totalProfitGeneratedAll = useMemo(
     () =>
       investments.reduce(
         (acc, inv) =>
-          inv.isMentorGifted && !hasPurchasedPackage
+          inv.isMentorGifted && !isGiftedVaultUnlocked
             ? acc
             : acc + getInvestmentMetrics(inv).totalProfitGenerated,
         0
@@ -564,14 +581,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
         (acc, n) => acc + getBoosterMetrics(n).totalProfitGenerated,
         0
       ),
-    [investments, boosterNodes, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig, hasPurchasedPackage]
+    [investments, boosterNodes, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig, isGiftedVaultUnlocked]
   );
 
   const totalUnclaimedAll = useMemo(
     () =>
       investments.reduce(
         (acc, inv) =>
-          inv.isMentorGifted && !hasPurchasedPackage
+          inv.isMentorGifted && !isGiftedVaultUnlocked
             ? acc
             : acc + getInvestmentMetrics(inv).claimableNowProfit,
         0
@@ -580,7 +597,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
         (acc, n) => acc + getBoosterMetrics(n).claimableNowProfit,
         0
       ),
-    [investments, boosterNodes, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig, hasPurchasedPackage]
+    [investments, boosterNodes, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig, isGiftedVaultUnlocked]
   );
 
   const totalMlmEarned = useMemo(
@@ -1109,7 +1126,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             <tbody className="divide-y divide-slate-800/80">
               {investments.map((inv) => {
                 const m = getInvestmentMetrics(inv);
-                const isLockedMentorVault = inv.isMentorGifted && !hasPurchasedPackage;
+                const isMentorVolLocked = Boolean(inv.isMentorGifted && !mentorVolumeStatus.unlocked);
+                const isLockedMentorVault = inv.isMentorGifted && !isGiftedVaultUnlocked;
                 const displayGenerated = isLockedMentorVault ? 0 : m.totalProfitGenerated;
                 const displayUnclaimed = isLockedMentorVault ? 0 : m.unclaimedProfit;
                 const isClaimElapsedLocked = !isLockedMentorVault && !m.isProfitClaimDateEligible;
@@ -1128,14 +1146,18 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <td className="py-3.5 px-4 font-mono font-bold text-white tabular-nums whitespace-nowrap">
                       {inv.capital.toFixed(2)} ₮
                       <div className="text-[11px] font-normal text-slate-400">
-                        {isLockedMentorVault
+                        {isMentorVolLocked
+                          ? `4× Vol: $${mentorVolumeStatus.broughtVolume.toFixed(0)}/$${mentorVolumeStatus.requiredVolume.toFixed(0)}`
+                          : isLockedMentorVault
                           ? 'Awaiting package activation'
                           : `${m.calendarDaysElapsed} / ${m.minClaimDays}d min claim`}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
                       <span className={`font-bold ${isLockedMentorVault ? 'text-slate-400' : 'text-emerald-400'}`}>
-                        {isLockedMentorVault
+                        {isMentorVolLocked
+                          ? '0% ($0.00/d — 4× Vol Required)'
+                          : isLockedMentorVault
                           ? '0% ($0.00/d — Buy Package)'
                           : `${inv.dailyPercent}% ($${m.dailyDollarTarget.toFixed(2)}/d)`}
                       </span>
@@ -1157,7 +1179,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         />
                       </div>
                       <div className="text-[10px] text-slate-500 mt-1">
-                        {isLockedMentorVault
+                        {isMentorVolLocked
+                          ? `Bring $${mentorVolumeStatus.remainingVolume.toFixed(2)} more volume to unlock yield`
+                          : isLockedMentorVault
                           ? 'Paused until a package is purchased'
                           : isClaimElapsedLocked
                           ? `Claims unlock ${m.profitClaimUnlockDateLabel} (${m.daysRemainingForProfitClaim}d left)`
@@ -1195,6 +1219,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           ? 'Capital Withdrawn'
                           : inv.status === 'capital_requested'
                           ? 'Capital Requested'
+                          : isMentorVolLocked
+                          ? 'Locked (4× Vol)'
                           : isLockedMentorVault
                           ? 'Inactive (Buy Package)'
                           : platformConfig.globalPaused
@@ -1206,7 +1232,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                       {inv.status !== 'capital_requested' && inv.status !== 'capital_withdrawn' && (
-                        isLockedMentorVault ? (
+                        isMentorVolLocked ? (
+                          <span
+                            title={`Bring $${mentorVolumeStatus.remainingVolume.toFixed(2)} more referred volume ($${mentorVolumeStatus.broughtVolume.toFixed(2)} / $${mentorVolumeStatus.requiredVolume.toFixed(2)}) to unlock daily profit.`}
+                            className="inline-block px-2.5 py-1 rounded border border-amber-500/40 bg-amber-500/15 text-amber-300 text-[11px] font-semibold"
+                          >
+                            4× Volume Required
+                          </span>
+                        ) : isLockedMentorVault ? (
                           <button
                             type="button"
                             onClick={() => selectNav('activate-trading')}
@@ -1246,7 +1279,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
                       {inv.isMentorGifted ? (
                         <span className="px-2.5 py-1 rounded border border-slate-700 text-[11px] text-slate-400">
-                          {hasPurchasedPackage ? 'Allocated Capital' : 'No Income Without Package'}
+                          {isMentorVolLocked
+                            ? 'Non-withdrawable Gift'
+                            : hasPurchasedPackage
+                            ? 'Non-withdrawable Gift'
+                            : 'No Income Without Package'}
                         </span>
                       ) : inv.status === 'capital_requested' || inv.status === 'capital_withdrawn' ? (
                         <button
