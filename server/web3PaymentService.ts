@@ -990,9 +990,9 @@ async function trySendEmailOtpViaResend(params: {
 }): Promise<boolean> {
   const result = await sendPlatformEmail({
     toEmail: params.toEmail,
-    subject: `AlphaTradex Withdrawal 2FA Code: ${params.code}`,
+    subject: `Alphatrdx Withdrawal 2FA Code: ${params.code}`,
     text: [
-      `Your AlphaTradex withdrawal security verification code is: ${params.code}`,
+      `Your Alphatrdx withdrawal security verification code is: ${params.code}`,
       ``,
       `Amount: $${params.amountUsd.toFixed(2)} USD`,
       `Network: ${params.network}`,
@@ -1195,7 +1195,7 @@ export function registerWeb3PaymentRoutes(app: Express): void {
 
       if (totalTransferRaw <= 0n) {
         const detail = sawOfficialContractTransfer
-          ? `Recipient address in this USDT transfer does not match the official AlphaTradex receiving wallet (${officialAdminAddress}).`
+          ? `Recipient address in this USDT transfer does not match the official Alphatrdx receiving wallet (${officialAdminAddress}).`
           : `No official USDT (${chain.usdtContract}) Transfer event found in this transaction. Fake or non-USDT tokens are strictly rejected.`;
         res.status(400).json({
           error: detail,
@@ -2154,10 +2154,10 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         .replace(/>/g, '&gt;');
       const emailRes = await sendPlatformEmail({
         toEmail: caller.email,
-        subject: `AlphaTradex Withdrawal Whitelist OTP: ${code}`,
-        text: `AlphaTradex Withdrawal Whitelist Verification\n\nRequested Action: ${actionSummary}\n6-Digit Verification Code: ${code}\n\nThis code expires in 5 minutes. Never share this code with anyone. If you did not initiate this request, secure your account immediately.`,
+        subject: `Alphatrdx Withdrawal Whitelist OTP: ${code}`,
+        text: `Alphatrdx Withdrawal Whitelist Verification\n\nRequested Action: ${actionSummary}\n6-Digit Verification Code: ${code}\n\nThis code expires in 5 minutes. Never share this code with anyone. If you did not initiate this request, secure your account immediately.`,
         html: `<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#0B111E;color:#F8FAFC;border-radius:14px;border:1px solid #1E293B;">
-          <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#34D399;font-weight:700;">AlphaTradex Security Desk</div>
+          <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#34D399;font-weight:700;">Alphatrdx Security Desk</div>
           <h2 style="margin:8px 0 12px;font-size:20px;color:#FFFFFF;">Withdrawal Whitelist Verification Code</h2>
           <p style="font-size:13px;color:#CBD5E1;line-height:1.6;">Use the 6-digit verification code below to authorize this withdrawal whitelist change:</p>
           <div style="margin:14px 0;padding:12px 14px;background:#111B2E;border:1px solid #334155;border-radius:10px;font-size:12px;color:#E2E8F0;">${safeSummary}</div>
@@ -2504,7 +2504,7 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       if (emailNoticeDetails) {
         void sendPlatformEmail({
           toEmail: caller.email,
-          subject: 'AlphaTradex Security Notice: Withdrawal Whitelist Updated',
+          subject: 'Alphatrdx Security Notice: Withdrawal Whitelist Updated',
           text: `Hello,\n\nYour Withdrawal Address Whitelist was updated via Email OTP:\n${emailNoticeDetails}\n\nIf you did not authorize this change, contact support immediately.`,
         }).catch(() => {});
       }
@@ -2744,11 +2744,11 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       const sendRes = await sendPlatformEmail({
         toEmail: caller.email,
         subject: `Price Alert Triggered: ${symbol} ${condition} ${targetPrice.toFixed(decimals)}`,
-        text: `AlphaTradex Live Market Alert\n\nPair: ${symbol}\nCondition: Price ${condition} ${targetPrice.toFixed(
+        text: `Alphatrdx Live Market Alert\n\nPair: ${symbol}\nCondition: Price ${condition} ${targetPrice.toFixed(
           decimals
         )}\nLive Market Price: ${livePrice.toFixed(decimals)}${
           note ? `\nYour Note: ${note}` : ''
-        }\nTriggered At: ${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC\n\nLog in to your AlphaTradex Vault Dashboard to review your positions.`,
+        }\nTriggered At: ${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC\n\nLog in to your Alphatrdx Vault Dashboard to review your positions.`,
       });
 
       if (sendRes.ok) {

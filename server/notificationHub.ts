@@ -46,7 +46,7 @@ export interface NotificationHubDeps {
 // Safe Validators, SSRF Guard & Secret Masking
 // =========================================================================
 
-const DEFAULT_FALLBACK_FROM_EMAIL = 'AlphaTradex Security <onboarding@resend.dev>';
+const DEFAULT_FALLBACK_FROM_EMAIL = 'Alphatrdx Security <onboarding@resend.dev>';
 
 const DEFAULT_AUTOMATION_TOGGLES: EmailAutomationToggles = {
   welcomeEmailEnabled: true,
@@ -131,7 +131,7 @@ const emailConfigCache = {
   smtpUser: '',
   smtpPass: '',
   smtpPassLast4: '',
-  smtpFromName: 'AlphaTradex',
+  smtpFromName: 'Alphatrdx',
   smtpFromEmail: '',
   automation: { ...DEFAULT_AUTOMATION_TOGGLES },
   updatedByEmail: '',
@@ -167,7 +167,7 @@ export function hydrateEmailConfigCache(doc: Record<string, unknown> | null): vo
   emailConfigCache.smtpUser = String(doc.smtpUser || '').trim();
   emailConfigCache.smtpPass = String(doc.smtpPass || '').trim();
   emailConfigCache.smtpPassLast4 = String(doc.smtpPassLast4 || '').trim();
-  emailConfigCache.smtpFromName = String(doc.smtpFromName || 'AlphaTradex').trim() || 'AlphaTradex';
+  emailConfigCache.smtpFromName = String(doc.smtpFromName || 'Alphatrdx').trim() || 'Alphatrdx';
   emailConfigCache.smtpFromEmail = String(doc.smtpFromEmail || '').trim();
   emailConfigCache.automation = {
     welcomeEmailEnabled: doc.welcomeEmailEnabled !== false,
@@ -346,7 +346,7 @@ export function buildMaskedEmailStatus(message?: string): AdminEmailConfigStatus
     smtpPort: emailConfigCache.smtpPort || eff.smtpPort,
     smtpSecure: emailConfigCache.smtpSecure,
     smtpUser: emailConfigCache.smtpUser || eff.smtpUser,
-    smtpFromName: emailConfigCache.smtpFromName || 'AlphaTradex',
+    smtpFromName: emailConfigCache.smtpFromName || 'Alphatrdx',
     smtpFromEmail: emailConfigCache.smtpFromEmail,
     smtpPassConfigured: Boolean(eff.smtpPass),
     smtpPassMasked: eff.smtpPass ? maskSecretValue(eff.smtpPass, smtpLast4) : 'Not Configured',
@@ -710,7 +710,7 @@ function buildBrandedEmailHtml(params: {
       }
       <p style="margin:0;color:#64748B;font-size:11px;line-height:1.5;">${escapeHtml(
         params.footerNote ||
-          'AlphaTradex Institutional Desk • Automated Security & Account Notification. Never share OTP codes or passwords with anyone.'
+          'Alphatrdx Institutional Desk • Automated Security & Account Notification. Never share OTP codes or passwords with anyone.'
       )}</p>
     </div>
   `;
@@ -762,11 +762,11 @@ export async function triggerAutomatedEventNotifications(params: {
     if (params.eventType === 'welcome' && emailEff.automation.welcomeEmailEnabled) {
       const r = await sendPlatformEmail({
         toEmail: params.userEmail,
-        subject: 'Welcome to AlphaTradex — Your Institutional Account Is Ready',
-        text: `Welcome ${safeUser}!\n\nYour AlphaTradex account (${params.userEmail}) is now active. Complete KYC verification, whitelist your USDT withdrawal wallet, and explore AI trading packages in your Vault Dashboard.`,
+        subject: 'Welcome to Alphatrdx — Your Institutional Account Is Ready',
+        text: `Welcome ${safeUser}!\n\nYour Alphatrdx account (${params.userEmail}) is now active. Complete KYC verification, whitelist your USDT withdrawal wallet, and explore AI trading packages in your Vault Dashboard.`,
         html: buildBrandedEmailHtml({
-          eyebrow: 'AlphaTradex Onboarding',
-          heading: `Welcome to AlphaTradex, ${safeUser}`,
+          eyebrow: 'Alphatrdx Onboarding',
+          heading: `Welcome to Alphatrdx, ${safeUser}`,
           intro:
             'Your institutional client account is now active. You can deposit funds via Web3 or verified payment methods, enable withdrawal address whitelisting, and track portfolio performance in real time.',
           rows: [
@@ -782,12 +782,12 @@ export async function triggerAutomatedEventNotifications(params: {
     ) {
       const r = await sendPlatformEmail({
         toEmail: params.userEmail,
-        subject: `Deposit Confirmed: ${amtStr} Credited to Your AlphaTradex Vault`,
+        subject: `Deposit Confirmed: ${amtStr} Credited to Your Alphatrdx Vault`,
         text: `Hello ${safeUser},\n\nYour deposit of ${amtStr} (${params.network || 'USDT'}) has been confirmed and credited to your Deposit Wallet.\nTX Reference: ${params.txHash || 'Verified'}\nTimestamp: ${nowUtc}`,
         html: buildBrandedEmailHtml({
           eyebrow: 'Deposit Receipt • Confirmed',
           heading: `${amtStr} Credited to Your Deposit Wallet`,
-          intro: `Hi ${safeUser}, your incoming deposit has been verified and credited to your AlphaTradex vault balance.`,
+          intro: `Hi ${safeUser}, your incoming deposit has been verified and credited to your Alphatrdx vault balance.`,
           rows: [
             { label: 'Credited Amount', value: amtStr },
             { label: 'Network / Method', value: params.network || 'USDT' },
@@ -852,7 +852,7 @@ export async function triggerAutomatedEventNotifications(params: {
       const r = await sendPlatformEmail({
         toEmail: params.userEmail,
         subject: `Withdrawal Update: ${amtStr} Refunded to Your Wallet`,
-        text: `Hello ${safeUser},\n\nYour withdrawal request for ${amtStr} was declined and the full balance has been refunded to your AlphaTradex wallet.\nNote: ${params.reason || 'Contact support for details.'}`,
+        text: `Hello ${safeUser},\n\nYour withdrawal request for ${amtStr} was declined and the full balance has been refunded to your Alphatrdx wallet.\nNote: ${params.reason || 'Contact support for details.'}`,
         html: buildBrandedEmailHtml({
           eyebrow: 'Withdrawal Declined • Balance Refunded',
           heading: `Withdrawal Request Returned to Your Balance`,
@@ -872,7 +872,7 @@ export async function triggerAutomatedEventNotifications(params: {
     ) {
       const r = await sendPlatformEmail({
         toEmail: params.userEmail,
-        subject: 'KYC Identity Verification Approved — AlphaTradex',
+        subject: 'KYC Identity Verification Approved — Alphatrdx',
         text: `Hello ${safeUser},\n\nYour identity verification (KYC) has been approved by our compliance team. All account withdrawal and investment privileges are now unlocked.`,
         html: buildBrandedEmailHtml({
           eyebrow: 'Compliance & KYC Verification',
@@ -893,7 +893,7 @@ export async function triggerAutomatedEventNotifications(params: {
     ) {
       const r = await sendPlatformEmail({
         toEmail: params.userEmail,
-        subject: 'Action Required: KYC Verification Update — AlphaTradex',
+        subject: 'Action Required: KYC Verification Update — Alphatrdx',
         text: `Hello ${safeUser},\n\nYour KYC submission requires attention.\nReason: ${params.reason || 'Document image unclear or mismatch.'}\nPlease log in to your dashboard and re-submit clear documents.`,
         html: buildBrandedEmailHtml({
           eyebrow: 'Compliance & KYC Review',
@@ -914,12 +914,12 @@ export async function triggerAutomatedEventNotifications(params: {
     ) {
       const r = await sendPlatformEmail({
         toEmail: params.userEmail,
-        subject: 'Security Alert: New Sign-In Device Detected — AlphaTradex',
-        text: `Hello ${safeUser},\n\nA sign-in to your AlphaTradex account was detected from a new device or browser.\nDevice: ${params.deviceSummary || 'Unknown browser'}\nTime: ${nowUtc}\n\nIf this wasn't you, change your password immediately and lock your withdrawal whitelist.`,
+        subject: 'Security Alert: New Sign-In Device Detected — Alphatrdx',
+        text: `Hello ${safeUser},\n\nA sign-in to your Alphatrdx account was detected from a new device or browser.\nDevice: ${params.deviceSummary || 'Unknown browser'}\nTime: ${nowUtc}\n\nIf this wasn't you, change your password immediately and lock your withdrawal whitelist.`,
         html: buildBrandedEmailHtml({
           eyebrow: 'Account Security Alert',
           heading: 'New Device Sign-In Detected',
-          intro: `Hi ${safeUser}, we noticed a sign-in to your AlphaTradex account from a new device or browser. If this was you, no action is needed. If not, secure your account immediately.`,
+          intro: `Hi ${safeUser}, we noticed a sign-in to your Alphatrdx account from a new device or browser. If this was you, no action is needed. If not, secure your account immediately.`,
           rows: [
             { label: 'Device / Browser', value: params.deviceSummary || 'New Browser Session' },
             { label: 'Account', value: params.userEmail },
@@ -1414,7 +1414,7 @@ export function registerNotificationHubRoutes(
       if (incomingFrom && !isValidFromEmail(incomingFrom)) {
         res.status(400).json({
           error:
-            'Invalid RESEND_FROM_EMAIL format. Use sender@yourdomain.com or "AlphaTradex <sender@yourdomain.com>".',
+            'Invalid RESEND_FROM_EMAIL format. Use sender@yourdomain.com or "Alphatrdx <sender@yourdomain.com>".',
           code: 'INVALID_FROM_EMAIL',
         });
         return;
@@ -1440,7 +1440,7 @@ export function registerNotificationHubRoutes(
       if (incomingSmtpFromEmail && !isValidFromEmail(incomingSmtpFromEmail)) {
         res.status(400).json({
           error:
-            'Invalid SMTP From Email format. Use support@yourdomain.com or "AlphaTradex <support@yourdomain.com>".',
+            'Invalid SMTP From Email format. Use support@yourdomain.com or "Alphatrdx <support@yourdomain.com>".',
           code: 'INVALID_SMTP_FROM',
         });
         return;
@@ -1463,7 +1463,7 @@ export function registerNotificationHubRoutes(
         const prevSmtpSecure = existingDoc?.smtpSecure === true;
         const prevSmtpUser = String(existingDoc?.smtpUser || '').trim();
         const prevSmtpPass = String(existingDoc?.smtpPass || '').trim();
-        const prevSmtpFromName = String(existingDoc?.smtpFromName || 'AlphaTradex').trim();
+        const prevSmtpFromName = String(existingDoc?.smtpFromName || 'Alphatrdx').trim();
         const prevSmtpFromEmail = String(existingDoc?.smtpFromEmail || '').trim();
         const prevMode = String(existingDoc?.providerMode || 'auto').trim();
 
@@ -1504,8 +1504,8 @@ export function registerNotificationHubRoutes(
         const nextSmtpPassLast4 = nextSmtpPass.length >= 4 ? nextSmtpPass.slice(-4) : '';
         const nextSmtpFromName =
           incomingSmtpFromName !== undefined
-            ? incomingSmtpFromName || 'AlphaTradex'
-            : prevSmtpFromName || 'AlphaTradex';
+            ? incomingSmtpFromName || 'Alphatrdx'
+            : prevSmtpFromName || 'Alphatrdx';
         const nextSmtpFromEmail =
           incomingSmtpFromEmail !== undefined ? incomingSmtpFromEmail : prevSmtpFromEmail;
 
@@ -1830,7 +1830,7 @@ export function registerNotificationHubRoutes(
           subject,
           text: personalizedBody,
           html: buildBrandedEmailHtml({
-            eyebrow: 'AlphaTradex Official Announcement',
+            eyebrow: 'Alphatrdx Official Announcement',
             heading: subject,
             intro: personalizedBody,
             rows: [
@@ -2082,7 +2082,7 @@ export function registerNotificationHubRoutes(
 
       const nowUtc = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
       const tgRes = await sendTelegramAdminAlert(
-        `✅ <b>AlphaTradex Admin Bot Connected!</b>\nTriggered by: <b>${escapeHtml(
+        `✅ <b>Alphatrdx Admin Bot Connected!</b>\nTriggered by: <b>${escapeHtml(
           caller.email
         )}</b>\nTime: ${nowUtc}\nYou will now receive instant alerts for deposits, KYC submissions, and withdrawal requests.`,
         { forceSend: true }
