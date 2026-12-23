@@ -1003,6 +1003,371 @@ export function registerNotificationHubRoutes(
     }
   });
 
+  // 1b. Super Admin: Automated Environment & Integration Health Check (booleans/status only — zero secret values exposed)
+  app.get('/api/admin/env-health', async (req, res) => {
+    try {
+      const caller = await deps.verifyFirebaseBearerToken(req);
+      await deps.verifySuperAdminCaller(caller);
+
+      const [emailDoc, tgDoc] = await Promise.all([
+        deps.fsGetDoc(caller.idToken, 'adminSecrets/emailConfig').catch(() => null),
+        deps.fsGetDoc(caller.idToken, 'adminSecrets/telegramConfig').catch(() => null),
+      ]);
+      hydrateEmailConfigCache(emailDoc);
+      hydrateTelegramConfigCache(tgDoc);
+
+      const readClean = (v: unknown) => {
+        const s = typeof v === 'string' ? v.trim() : '';
+        if (!s) return '';
+        const low = s.toLowerCase();
+        if (low === 'none' || low === 'null' || low === 'undefined' || low.startsWith('your_') || low.startsWith('my_')) {
+          return '';
+        }
+        return s;
+      };
+      const sourceOf = (hasEnv: boolean, hasDb: boolean) =>
+        hasEnv && hasDb ? 'both' : hasDb ? 'database' : hasEnv ? 'env' : 'none';
+
+      const envResendKey = readClean(process.env.RESEND_API_KEY);
+      const dbResendKey = readClean(emailDoc?.resendApiKey);
+      const resendKey = dbResendKey || envResendKey;
+
+      const envResendFrom = readClean(process.env.RESEND_FROM_EMAIL);
+      const dbResendFrom = readClean(emailDoc?.resendFromEmail);
+
+      const envSmtpHost = readClean(process.env.SMTP_HOST);
+      const dbSmtpHost = readClean(emailDoc?.smtpHost);
+      const envSmtpUser = readClean(process.env.SMTP_USER);
+      const dbSmtpUser = readClean(emailDoc?.smtpUser);
+      const envSmtpPass = readClean(process.env.SMTP_PASS);
+      const dbSmtpPass = readClean(emailDoc?.smtpPass);
+      const envSmtpFrom = readClean(process.env.SMTP_FROM_EMAIL);
+      const dbSmtpFrom = readClean(emailDoc?.smtpFromEmail);
+
+      const envTgToken = readClean(process.env.TELEGRAM_BOT_TOKEN);
+      const dbTgToken = readClean(tgDoc?.botToken);
+      const tgToken = dbTgToken || envTgToken;
+
+      const envTgChatId = readClean(process.env.TELEGRAM_ADMIN_CHAT_ID);
+      const dbTgChatId = readClean(tgDoc?.adminChatId);
+      const tgChatId = dbTgChatId || envTgChatId;
+
+      const geminiKey = readClean(process.env.GEMINI_API_KEY);
+      const totpKey = readClean(process.env.TOTP_ENCRYPTION_KEY);
+      const superAdminEmail = readClean(process.env.SUPER_ADMIN_EMAIL);
+
+      const botTokenValid = /^[0-9]{5,15}:[A-Za-z0-9_-]{20,100}$/.test(tgToken);
+      const chatIdValid = /^-?[0-9]{4,24}$/.test(tgChatId);
+      const fbApiKey = readClean(process.env.VITE_FIREBASE_API_KEY) || readClean(process.env.FIREBASE_API_KEY);
+
+      const [resendProbe, tgProbe, phoneProbe] = await Promise.all([
+        (async () => {
+          if (!resendKey) return { ok: false, state: 'skipped' };
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 5000);
+          try {
+            const r = await fetch('https://api.resend.com/domains', {
+              headers: { Authorization: `Bearer ${resendKey}` },
+              signal: ctrl.signal,
+            });
+            if (r.ok) return { ok: true, state: 'full_access' };
+            const body = (await r.json().catch(() => ({}))) as { name?: string };
+            if (body?.name === 'restricted_api_key') return { ok: true, state: 'send_only' };
+            return { ok: false, state: `http_${r.status}` };
+          } catch {
+            return { ok: false, state: 'unreachable' };
+          } finally {
+            clearTimeout(t);
+          }
+        })(),
+        (async () => {
+          if (!tgToken || !botTokenValid) return { ok: false, state: 'skipped' };
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 5000);
+          try {
+            const r = await fetch(`https://api.telegram.org/bot${tgToken}/getMe`, {
+              signal: ctrl.signal,
+            });
+            const body = (await r.json().catch(() => ({}))) as {
+              ok?: boolean;
+              result?: { username?: string };
+            };
+            if (r.ok && body?.ok === true) {
+              return { ok: true, state: 'connected', username: String(body.result?.username || '') };
+            }
+            return { ok: false, state: 'unauthorized' };
+          } catch {
+            return { ok: false, state: 'unreachable' };
+          } finally {
+            clearTimeout(t);
+          }
+        })(),
+        (async () => {
+          let resolvedKey = fbApiKey;
+          if (!resolvedKey) {
+            try {
+              const fsModule = await import('fs');
+              const pathModule = await import('path');
+              const cfgPath = pathModule.resolve(process.cwd(), 'firebase-applet-config.json');
+              if (fsModule.existsSync(cfgPath)) {
+                const parsed = JSON.parse(fsModule.readFileSync(cfgPath, 'utf8')) as { apiKey?: string };
+                resolvedKey = readClean(parsed.apiKey);
+              }
+            } catch {
+              resolvedKey = '';
+            }
+          }
+          if (!resolvedKey) return { ok: false, state: 'skipped' };
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 5000);
+          try {
+            const r = await fetch(
+              `https://identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=${encodeURIComponent(resolvedKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  phoneNumber: '+8801711000000',
+                  recaptchaToken: 'health_check_dry_run',
+                }),
+                signal: ctrl.signal,
+              }
+            );
+            const body = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
+            const msg = String(body?.error?.message || '');
+            if (/SMS unable to be sent until this region enabled/i.test(msg)) {
+              return { ok: false, state: 'region_disabled' };
+            }
+            if (/BILLING_NOT_ENABLED/i.test(msg)) {
+              return { ok: false, state: 'billing_disabled' };
+            }
+            if (/OPERATION_NOT_ALLOWED/i.test(msg)) {
+              return { ok: false, state: 'provider_disabled' };
+            }
+            return { ok: true, state: 'enabled' };
+          } catch {
+            return { ok: false, state: 'unreachable' };
+          } finally {
+            clearTimeout(t);
+          }
+        })(),
+      ]);
+
+      const smtpEnvReady = Boolean(envSmtpHost && envSmtpUser && envSmtpPass);
+      const smtpDbReady = Boolean(dbSmtpHost && dbSmtpUser && dbSmtpPass);
+      const smtpAllSet = smtpEnvReady || smtpDbReady;
+      const smtpAnySet = Boolean(envSmtpHost || dbSmtpHost || envSmtpUser || dbSmtpUser || envSmtpPass || dbSmtpPass);
+
+      const items = [
+        {
+          key: 'RESEND_API_KEY',
+          label: 'Resend API Key',
+          category: 'email',
+          required: !smtpAllSet,
+          status: !resendKey ? 'missing' : resendProbe.ok ? 'ok' : 'warning',
+          source: sourceOf(Boolean(envResendKey), Boolean(dbResendKey)),
+          checkedLive: Boolean(resendKey),
+          summary: !resendKey
+            ? 'Not set in server environment or Firestore vault.'
+            : resendProbe.state === 'send_only'
+            ? 'Live & verified (send-only permission).'
+            : resendProbe.state === 'full_access'
+            ? 'Live & verified (full domain + send access).'
+            : resendProbe.state === 'unreachable'
+            ? 'Configured, but Resend API timed out.'
+            : 'Configured, but Resend rejected this key.',
+          fixHint:
+            'Add RESEND_API_KEY in Settings -> Secrets (AI Studio) or Cloudflare Pages Environment variables, or save it in Super Admin -> Credentials.',
+        },
+        {
+          key: 'RESEND_FROM_EMAIL',
+          label: 'Resend Sender Address',
+          category: 'email',
+          required: false,
+          status: envResendFrom || dbResendFrom ? 'ok' : 'warning',
+          source: envResendFrom || dbResendFrom ? sourceOf(Boolean(envResendFrom), Boolean(dbResendFrom)) : 'default',
+          summary:
+            envResendFrom || dbResendFrom
+              ? 'Custom verified sender address configured.'
+              : 'Using onboarding@resend.dev (restricted to Resend account owner).',
+          fixHint: 'Verify alphatrdx.com in Resend Dashboard and set RESEND_FROM_EMAIL to ALPHATRDX <no-reply@alphatrdx.com>.',
+        },
+        {
+          key: 'SMTP_CONFIG',
+          label: 'Company Mail (SMTP)',
+          category: 'email',
+          required: !resendKey,
+          status: smtpAllSet ? 'ok' : smtpAnySet ? 'warning' : resendKey ? 'info' : 'missing',
+          source: sourceOf(smtpEnvReady, smtpDbReady),
+          summary: smtpAllSet
+            ? 'SMTP host, user, and password configured for Node/Express.'
+            : smtpAnySet
+            ? 'Partial SMTP fields detected (verify SMTP_HOST, SMTP_USER, and SMTP_PASS).'
+            : resendKey
+            ? 'Optional backup not set (Resend API is active).'
+            : 'Not configured in server env or Firestore vault.',
+          fixHint: 'Set SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS — or configure Resend API (recommended on Cloudflare Pages).',
+        },
+        {
+          key: 'SMTP_FROM_EMAIL',
+          label: 'SMTP Sender Header',
+          category: 'email',
+          required: false,
+          status: envSmtpFrom || dbSmtpFrom ? 'ok' : 'info',
+          source: sourceOf(Boolean(envSmtpFrom), Boolean(dbSmtpFrom)),
+          summary: envSmtpFrom || dbSmtpFrom ? 'Custom SMTP sender header set.' : 'Optional if using Resend API.',
+          fixHint: 'Set SMTP_FROM_EMAIL to ALPHATRDX <support@alphatrdx.com>.',
+        },
+        {
+          key: 'TELEGRAM_BOT_TOKEN',
+          label: 'Telegram Bot Token',
+          category: 'telegram',
+          required: true,
+          status: !tgToken ? 'missing' : !botTokenValid ? 'warning' : tgProbe.ok ? 'ok' : 'warning',
+          source: sourceOf(Boolean(envTgToken), Boolean(dbTgToken)),
+          checkedLive: Boolean(tgToken && botTokenValid),
+          summary: !tgToken
+            ? 'Missing in server environment and Firestore vault.'
+            : !botTokenValid
+            ? 'Token format looks invalid (expected digits:secret from @BotFather).'
+            : tgProbe.ok
+            ? `Connected to Telegram${tgProbe.username ? ` (@${tgProbe.username})` : ''}.`
+            : tgProbe.state === 'unreachable'
+            ? 'Token saved, but Telegram API timed out.'
+            : 'Token rejected by Telegram API (verify with @BotFather).',
+          fixHint: 'Set TELEGRAM_BOT_TOKEN in Secrets/Cloudflare env or save it in Super Admin -> Telegram Credentials.',
+        },
+        {
+          key: 'TELEGRAM_ADMIN_CHAT_ID',
+          label: 'Telegram Admin Chat ID',
+          category: 'telegram',
+          required: true,
+          status: !tgChatId ? 'missing' : chatIdValid ? 'ok' : 'warning',
+          source: sourceOf(Boolean(envTgChatId), Boolean(dbTgChatId)),
+          summary: !tgChatId
+            ? 'Missing numeric Chat or Channel ID.'
+            : chatIdValid
+            ? 'Numeric Chat/Channel ID configured.'
+            : 'Chat ID must be numeric (e.g. -1001234567890).',
+          fixHint: 'Add your numeric Telegram user or channel ID as TELEGRAM_ADMIN_CHAT_ID.',
+        },
+        {
+          key: 'FIREBASE_PHONE_SMS',
+          label: 'Firebase Phone SMS (+880)',
+          category: 'auth',
+          required: false,
+          status: phoneProbe.ok ? 'ok' : phoneProbe.state === 'unreachable' ? 'warning' : 'missing',
+          source: 'live',
+          checkedLive: true,
+          summary: phoneProbe.ok
+            ? 'Phone Auth SMS region enabled and reachable.'
+            : phoneProbe.state === 'region_disabled'
+            ? 'Blocked: SMS region policy for +880 is disabled in Firebase Console.'
+            : phoneProbe.state === 'billing_disabled'
+            ? 'Blocked: Firebase Blaze billing plan is required for live SMS.'
+            : phoneProbe.state === 'provider_disabled'
+            ? 'Blocked: Phone Sign-In provider is disabled in Firebase.'
+            : 'Could not verify Firebase Phone Auth status.',
+          fixHint: 'Enable Phone Sign-In, Blaze plan, and allow Bangladesh (+880) under Firebase Authentication -> Settings -> SMS region policy.',
+        },
+        {
+          key: 'EDGE_FUNCTIONS_RUNTIME',
+          label: 'Backend / Edge API Routes',
+          category: 'auth',
+          required: true,
+          status: 'ok',
+          source: 'live',
+          checkedLive: true,
+          summary: 'Node/Express API server is active and responding.',
+          fixHint: 'For live alphatrdx.com, deploy via Cloudflare Pages from the repo root so /functions/api/* routes are active.',
+        },
+        {
+          key: 'GEMINI_API_KEY',
+          label: 'Gemini AI API Key',
+          category: 'optional',
+          required: false,
+          status: geminiKey ? 'ok' : 'info',
+          source: geminiKey ? 'env' : 'none',
+          summary: geminiKey ? 'Configured on server environment.' : 'Optional — only needed for AI server routes.',
+          fixHint: 'Set GEMINI_API_KEY in server secrets if using AI endpoints.',
+        },
+        {
+          key: 'TOTP_ENCRYPTION_KEY',
+          label: '2FA Secret Encryption Key',
+          category: 'optional',
+          required: false,
+          status: totpKey && totpKey.length >= 32 ? 'ok' : totpKey ? 'warning' : 'info',
+          source: totpKey ? 'env' : 'none',
+          summary:
+            totpKey && totpKey.length >= 32
+              ? '32+ character encryption key active.'
+              : totpKey
+              ? 'Set, but shorter than the recommended 32 characters.'
+              : 'Optional — recommended for encrypting server-stored 2FA secrets.',
+          fixHint: 'Generate a random 32+ character string for TOTP_ENCRYPTION_KEY.',
+        },
+        {
+          key: 'SUPER_ADMIN_EMAIL',
+          label: 'Primary Super Admin Email',
+          category: 'optional',
+          required: false,
+          status: 'ok',
+          source: superAdminEmail ? 'env' : 'default',
+          summary: superAdminEmail ? 'Custom env override active.' : 'Using default (alphatrdx@gmail.com).',
+          fixHint: 'Optional override for the primary Super Admin email.',
+        },
+      ];
+
+      const readyCount = items.filter((i) => i.status === 'ok').length;
+      const warningCount = items.filter((i) => i.status === 'warning').length;
+      const missingCount = items.filter((i) => i.status === 'missing').length;
+      const criticalMissing = items
+        .filter((i) => i.required && i.status === 'missing')
+        .map((i) => i.key);
+      const overallStatus =
+        criticalMissing.length > 0
+          ? 'critical'
+          : warningCount > 0 || missingCount > 0
+          ? 'degraded'
+          : 'healthy';
+
+      const missingEnvTemplate = items
+        .filter(
+          (i) =>
+            i.status === 'missing' &&
+            i.key !== 'FIREBASE_PHONE_SMS' &&
+            i.key !== 'EDGE_FUNCTIONS_RUNTIME'
+        )
+        .map((i) =>
+          i.key === 'SMTP_CONFIG'
+            ? 'SMTP_HOST=\nSMTP_PORT=587\nSMTP_SECURE=false\nSMTP_USER=\nSMTP_PASS='
+            : `${i.key}=`
+        )
+        .join('\n');
+
+      res.json({
+        checkedAtIso: new Date().toISOString(),
+        runtime: 'node-express',
+        overallStatus,
+        summary: {
+          readyCount,
+          warningCount,
+          missingCount,
+          totalCount: items.length,
+          criticalMissing,
+        },
+        items,
+        missingEnvTemplate,
+      });
+    } catch (err) {
+      const e = err as Error & { statusCode?: number; code?: string };
+      res.status(e.statusCode || 500).json({
+        error: e.message || 'Unable to run environment health check.',
+        code: e.code || 'ENV_HEALTH_ERROR',
+      });
+    }
+  });
+
   // 2. Super Admin: Save / Rotate Company Email + Pass Key (SMTP), Resend Key, & Automation Toggles
   app.post('/api/admin/email-config', async (req, res) => {
     try {

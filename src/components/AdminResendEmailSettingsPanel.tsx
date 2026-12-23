@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
+  Activity,
   AlertTriangle,
   Bell,
   Bot,
@@ -21,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
+import { EnvironmentHealthCheckModal } from './EnvironmentHealthCheckModal';
 import {
   AdminEmailConfigStatus,
   AdminTelegramConfigStatus,
@@ -250,6 +252,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
   });
 
   const [saving, setSaving] = useState(false);
+  const [healthModalOpen, setHealthModalOpen] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -978,15 +981,25 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
               Values are saved securely to Firestore, masked in the UI, and used as the primary configuration for all system emails and bot alerts.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void fetchAllConfigs(false)}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition-colors disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHealthModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-xs font-bold text-amber-200 transition-colors"
+            >
+              <Activity className="w-3.5 h-3.5" />
+              Env Health Check
+            </button>
+            <button
+              type="button"
+              onClick={() => void fetchAllConfigs(false)}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition-colors disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
         </div>
 
         {/* Sub-Navigation Pills */}
@@ -1023,6 +1036,43 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
           </div>
         </div>
       )}
+
+      {!loading &&
+        ((!config?.apiKeyConfigured && !config?.smtpConfigured) ||
+          !tgConfig?.botTokenConfigured ||
+          !tgConfig?.adminChatId) && (
+          <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-[#171206] via-[#13110c] to-[#0b0f1a] text-amber-100 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-start gap-3 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <div className="font-bold text-amber-200">
+                  Missing backend secrets detected in Firestore vault
+                </div>
+                <p className="text-slate-300 mt-0.5">
+                  Run the automated environment health check to verify server env vars (
+                  <code className="text-amber-300">RESEND_API_KEY</code>,{' '}
+                  <code className="text-amber-300">TELEGRAM_BOT_TOKEN</code>,{' '}
+                  <code className="text-amber-300">SMTP_*</code>) and live API connectivity.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHealthModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition shrink-0"
+            >
+              <Activity className="w-3.5 h-3.5" />
+              Run Health Check
+            </button>
+          </div>
+        )}
+
+      <EnvironmentHealthCheckModal
+        isOpen={healthModalOpen}
+        onClose={() => setHealthModalOpen(false)}
+        getIdToken={getIdToken}
+        onJumpToCredentials={() => setSubTab('credentials')}
+      />
 
       {/* Live Engine Summary Strip */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
