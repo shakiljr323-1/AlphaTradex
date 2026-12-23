@@ -23,7 +23,11 @@ import {
   UserProfile,
 } from '../types/platform';
 import { formatTimestamp } from '../utils/investmentMath';
-import { getEffectiveReferralCode } from '../utils/referralCode';
+import {
+  getEffectiveReferralCode,
+  getScopedCommissionsForUser,
+  getScopedDownlineForUser,
+} from '../utils/referralCode';
 
 interface ReferralMentorDeskViewProps {
   userProfile: UserProfile;
@@ -51,10 +55,19 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
   const [levelFilter, setLevelFilter] = useState<'all' | 1 | 2 | 3>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const scopedDownline = useMemo(
+    () => getScopedDownlineForUser(downlineReferrals, userProfile?.uid),
+    [downlineReferrals, userProfile?.uid]
+  );
+  const scopedCommissions = useMemo(
+    () => getScopedCommissionsForUser(mlmCommissions, userProfile?.uid),
+    [mlmCommissions, userProfile?.uid]
+  );
+
   const stats = useMemo(() => {
-    const l1Refs = downlineReferrals.filter((r) => r.level === 1);
-    const l2l3Refs = downlineReferrals.filter((r) => r.level > 1);
-    const totalReferredVolume = downlineReferrals.reduce(
+    const l1Refs = scopedDownline.filter((r) => r.level === 1);
+    const l2l3Refs = scopedDownline.filter((r) => r.level > 1);
+    const totalReferredVolume = scopedDownline.reduce(
       (acc, r) => acc + Number(r.totalInvestedUsd || 0),
       0
     );
@@ -66,7 +79,7 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
       (acc, r) => acc + Number(r.totalInvestedUsd || 0),
       0
     );
-    const fundedCount = downlineReferrals.filter(
+    const fundedCount = scopedDownline.filter(
       (r) => Number(r.totalInvestedUsd || 0) > 0
     ).length;
 
@@ -76,7 +89,7 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
     let level3Earned = 0;
     let mentorEarned = 0;
 
-    for (const c of mlmCommissions) {
+    for (const c of scopedCommissions) {
       const amt = Number(c.commissionUsd || 0);
       totalCommissionEarned += amt;
       if (c.commissionType === 'mentor') {
@@ -106,8 +119,8 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
     const clicks = Math.max(0, Number(referralLinkClicks || 0));
     const conversionPct =
       clicks > 0
-        ? Math.min(100, (downlineReferrals.length / clicks) * 100)
-        : downlineReferrals.length > 0
+        ? Math.min(100, (scopedDownline.length / clicks) * 100)
+        : scopedDownline.length > 0
         ? 100
         : 0;
 
@@ -132,11 +145,11 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
       clicks,
       conversionPct,
     };
-  }, [downlineReferrals, mlmCommissions, userProfile, referralLinkClicks]);
+  }, [scopedDownline, scopedCommissions, userProfile, referralLinkClicks]);
 
   const filteredDownline = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return downlineReferrals.filter((r) => {
+    return scopedDownline.filter((r) => {
       if (levelFilter !== 'all' && r.level !== levelFilter) return false;
       if (!q) return true;
       return (
@@ -144,7 +157,7 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
         r.refereeHandle.toLowerCase().includes(q)
       );
     });
-  }, [downlineReferrals, levelFilter, searchQuery]);
+  }, [scopedDownline, levelFilter, searchQuery]);
 
   const mentorCfg = platformConfig.mentorConfig;
 
@@ -320,7 +333,7 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
             </span>
           </div>
           <div className="font-mono font-extrabold text-2xl sm:text-3xl text-white tabular-nums">
-            {downlineReferrals.length}
+            {scopedDownline.length}
           </div>
           <div className="text-[11px] text-slate-400 tabular-nums">
             {stats.l1Refs.length} Direct L1 · {stats.fundedCount} Funded Investor(s)
@@ -534,7 +547,7 @@ export const ReferralMentorDeskView: React.FC<ReferralMentorDeskViewProps> = ({
 
           {filteredDownline.length === 0 ? (
             <p className="text-xs text-slate-400 py-8 text-center">
-              {downlineReferrals.length === 0
+              {scopedDownline.length === 0
                 ? 'No referred members yet. Share your Referral ID or link above to build your volume.'
                 : 'No referred members match your current filter.'}
             </p>

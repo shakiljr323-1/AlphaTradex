@@ -1418,9 +1418,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (refData.uid && refData.uid !== user.uid) {
               referredByUid = refData.uid.slice(0, 128);
               referredByHandle = (refData.handle || refCode).slice(0, 32);
-              uplineChain = [refData.uid, ...(refData.uplineUids || []).slice(0, 2)].filter(
-                (u) => typeof u === 'string' && /^[a-zA-Z0-9_-]+$/.test(u)
-              );
+              const seenUpline = new Set<string>();
+              uplineChain = [
+                refData.uid,
+                ...(Array.isArray(refData.uplineUids) ? refData.uplineUids : []),
+              ]
+                .filter((u): u is string => {
+                  if (typeof u !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(u)) return false;
+                  if (u === user.uid || seenUpline.has(u)) return false;
+                  seenUpline.add(u);
+                  return true;
+                })
+                .slice(0, 3);
             }
           }
         } catch {
@@ -1695,10 +1704,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     if (!verifiedAuthUid) {
       setUserProfile(null);
+      setDownlineReferrals([]);
+      setMlmCommissions([]);
+      setReferralLinkClicks(0);
       setProfileLoading(false);
       return;
     }
 
+    setDownlineReferrals([]);
+    setMlmCommissions([]);
+    setReferralLinkClicks(0);
     setProfileLoading(true);
     const uid = verifiedAuthUid;
 
@@ -1822,7 +1837,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsubMlm = onSnapshot(
       query(collection(db, 'mlmCommissions'), where('beneficiaryUid', '==', uid)),
       (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MlmCommission, 'id'>) }));
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<MlmCommission, 'id'>) }))
+          .filter((c) => c.beneficiaryUid === uid);
         list.sort((a, b) => createdAtSeconds(b.createdAt) - createdAtSeconds(a.createdAt));
         setMlmCommissions(list);
       },
@@ -1864,7 +1881,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsubRefs = onSnapshot(
       query(collection(db, 'referrals'), where('referrerUid', '==', uid)),
       (snap) =>
-        setDownlineReferrals(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ReferralLinkRecord, 'id'>) }))),
+        setDownlineReferrals(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<ReferralLinkRecord, 'id'>) }))
+            .filter(
+              (r) =>
+                r.referrerUid === uid &&
+                r.refereeUid !== uid &&
+                (Number(r.level) === 1 || Number(r.level) === 2 || Number(r.level) === 3)
+            )
+        ),
       (err) => handleFirestoreError(err, OperationType.LIST, 'referrals')
     );
 

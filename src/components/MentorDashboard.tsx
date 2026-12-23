@@ -32,7 +32,12 @@ import {
   isWeekendDate,
   resolveMinClaimDays,
 } from '../utils/investmentMath';
-import { buildReferralLink, getEffectiveReferralCode } from '../utils/referralCode';
+import {
+  buildReferralLink,
+  getEffectiveReferralCode,
+  getScopedCommissionsForUser,
+  getScopedDownlineForUser,
+} from '../utils/referralCode';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
 import { PayoutManagement } from './PayoutManagement';
 import { ReferralAnalytics } from './ReferralAnalytics';
@@ -85,6 +90,14 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
   const mentorCfg = platformConfig.mentorConfig;
   const userHandle = getEffectiveReferralCode(userProfile);
   const referralLink = buildReferralLink(userHandle);
+  const mentorDownline = useMemo(
+    () => getScopedDownlineForUser(downlineReferrals, userProfile?.uid),
+    [downlineReferrals, userProfile?.uid]
+  );
+  const mentorCommissions = useMemo(
+    () => getScopedCommissionsForUser(mlmCommissions, userProfile?.uid),
+    [mlmCommissions, userProfile?.uid]
+  );
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
@@ -166,7 +179,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
     let level3Earned = 0;
     let totalCommissionEarned = 0;
 
-    for (const c of mlmCommissions) {
+    for (const c of mentorCommissions) {
       const amt = Number(c.commissionUsd || 0);
       totalCommissionEarned += amt;
       if (c.commissionType === 'mentor') {
@@ -180,9 +193,12 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
       }
     }
 
-    const l1Refs = downlineReferrals.filter((r) => r.level === 1);
-    const fundedRefs = downlineReferrals.filter((r) => Number(r.totalInvestedUsd || 0) > 0);
-    const totalTeamVolume = downlineReferrals.reduce(
+    const l1Refs = mentorDownline.filter((r) => r.level === 1);
+    const l2Refs = mentorDownline.filter((r) => r.level === 2);
+    const l3Refs = mentorDownline.filter((r) => r.level === 3);
+    const fundedRefs = mentorDownline.filter((r) => Number(r.totalInvestedUsd || 0) > 0);
+    const unfundedRefs = mentorDownline.filter((r) => Number(r.totalInvestedUsd || 0) <= 0);
+    const totalTeamVolume = mentorDownline.reduce(
       (sum, r) => sum + Number(r.totalInvestedUsd || 0),
       0
     );
@@ -190,8 +206,8 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
     const clicks = Math.max(0, Number(referralLinkClicks || 0));
     const conversionPct =
       clicks > 0
-        ? Math.min(100, (downlineReferrals.length / clicks) * 100)
-        : downlineReferrals.length > 0
+        ? Math.min(100, (mentorDownline.length / clicks) * 100)
+        : mentorDownline.length > 0
         ? 100
         : 0;
 
@@ -219,7 +235,10 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
       level3Earned,
       totalCommissionEarned,
       l1Count: l1Refs.length,
+      l2Count: l2Refs.length,
+      l3Count: l3Refs.length,
       fundedCount: fundedRefs.length,
+      unfundedCount: unfundedRefs.length,
       totalTeamVolume,
       directL1Volume,
       clicks,
@@ -227,11 +246,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
       pendingPayoutsUsd,
       processedPayoutsUsd,
     };
-  }, [userProfile, giftedVaultRows, mlmCommissions, downlineReferrals, referralLinkClicks, withdrawals, hasPurchasedPackage]);
+  }, [userProfile, giftedVaultRows, mentorCommissions, mentorDownline, referralLinkClicks, withdrawals, hasPurchasedPackage]);
 
   const filteredDownline = useMemo(() => {
     const q = teamSearch.trim().toLowerCase();
-    return downlineReferrals.filter((r) => {
+    return mentorDownline.filter((r) => {
       if (teamLevelFilter !== 'all' && r.level !== teamLevelFilter) return false;
       const isFunded = Number(r.totalInvestedUsd || 0) > 0;
       if (teamFundedFilter === 'funded' && !isFunded) return false;
@@ -242,11 +261,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
         r.refereeHandle.toLowerCase().includes(q)
       );
     });
-  }, [downlineReferrals, teamLevelFilter, teamFundedFilter, teamSearch]);
+  }, [mentorDownline, teamLevelFilter, teamFundedFilter, teamSearch]);
 
   const filteredCommissions = useMemo(() => {
     const q = commSearch.trim().toLowerCase();
-    return mlmCommissions.filter((c) => {
+    return mentorCommissions.filter((c) => {
       if (commFilter === 'mentor' && c.commissionType !== 'mentor') return false;
       if (commFilter === 'referral' && c.commissionType === 'mentor') return false;
       if (!q) return true;
@@ -255,7 +274,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
         (c.commissionType === 'mentor' ? 'mentor override' : `level ${c.level}`).includes(q)
       );
     });
-  }, [mlmCommissions, commFilter, commSearch]);
+  }, [mentorCommissions, commFilter, commSearch]);
 
   const navItems: {
     id: MentorSection;
@@ -574,10 +593,10 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-5 space-y-1.5">
                   <div className="text-xs text-slate-400">Referred Network</div>
                   <div className="font-mono font-bold text-2xl text-white tabular-nums">
-                    {downlineReferrals.length}
+                    {mentorDownline.length}
                   </div>
                   <div className="text-xs text-slate-400 tabular-nums">
-                    {metricsSummary.l1Count} Direct L1 · {metricsSummary.fundedCount} Funded · {metricsSummary.conversionPct.toFixed(1)}% Conv.
+                    {metricsSummary.l1Count} Direct L1 · {metricsSummary.l2Count + metricsSummary.l3Count} L2–L3 · {metricsSummary.fundedCount} Funded
                   </div>
                 </div>
               </div>
@@ -679,11 +698,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                       <div className="text-xs text-slate-400">Mentor Referral ID</div>
                       <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-800">
                         <span className="font-mono font-bold text-sm text-amber-400 truncate">
-                          {userProfile.handle}
+                          {userHandle}
                         </span>
                         <button
                           type="button"
-                          onClick={() => copyValue('mentor-id', userProfile.handle)}
+                          onClick={() => copyValue('mentor-id', userHandle)}
                           className="inline-flex items-center gap-1 text-xs font-medium text-slate-300 hover:text-white shrink-0"
                         >
                           {copiedKey === 'mentor-id' ? (
@@ -737,7 +756,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                         href={`https://t.me/share/url?url=${encodeURIComponent(
                           referralLink
                         )}&text=${encodeURIComponent(
-                          `Join ${platformConfig.companyName} (${userProfile.handle})`
+                          `Join ${platformConfig.companyName} (${userHandle})`
                         )}`}
                         target="_blank"
                         rel="noreferrer"
@@ -752,8 +771,8 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
               {/* Referral Distribution & Trading Volume Bar Chart */}
               <ReferralAnalytics
-                downlineReferrals={downlineReferrals}
-                mlmCommissions={mlmCommissions}
+                downlineReferrals={mentorDownline}
+                mlmCommissions={mentorCommissions}
                 mentorBroughtVolume={metricsSummary.mentorBrought}
                 mentorRequiredVolume={metricsSummary.mentorRequired}
               />
@@ -873,13 +892,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     </button>
                   </div>
 
-                  {mlmCommissions.length === 0 ? (
+                  {mentorCommissions.length === 0 ? (
                     <p className="text-xs text-slate-400 py-6 text-center">
                       No commissions credited yet. Share your Mentor Referral Link to earn overrides when clients activate packages.
                     </p>
                   ) : (
                     <div className="divide-y divide-slate-800/80">
-                      {mlmCommissions.slice(0, 5).map((c) => (
+                      {mentorCommissions.slice(0, 5).map((c) => (
                         <div
                           key={c.id}
                           className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
@@ -1077,7 +1096,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     Referred Team &amp; Volume Tracker
                   </h2>
                   <p className="text-xs text-slate-400 mt-1">
-                    Monitor Direct Level-1 client deposits counting toward your Mentor Volume Unlock target alongside Level-2 and Level-3 network growth.
+                    Shows only clients registered through your own referral link (Level 1) and the Level 2 &amp; Level 3 sub-levels strictly under your team.
                   </p>
                 </div>
                 <div className="text-xs font-mono text-slate-400 tabular-nums">
@@ -1094,8 +1113,8 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
               {/* Visual Distribution & Trading Volume Analytics */}
               <ReferralAnalytics
-                downlineReferrals={downlineReferrals}
-                mlmCommissions={mlmCommissions}
+                downlineReferrals={mentorDownline}
+                mlmCommissions={mentorCommissions}
                 mentorBroughtVolume={metricsSummary.mentorBrought}
                 mentorRequiredVolume={metricsSummary.mentorRequired}
               />
@@ -1104,18 +1123,25 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="inline-flex items-center p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
-                    {(['all', 1, 2, 3] as const).map((lvl) => (
+                    {(
+                      [
+                        { id: 'all', label: `All Levels (${mentorDownline.length})` },
+                        { id: 1, label: `Level 1 (${metricsSummary.l1Count})` },
+                        { id: 2, label: `Level 2 (${metricsSummary.l2Count})` },
+                        { id: 3, label: `Level 3 (${metricsSummary.l3Count})` },
+                      ] as const
+                    ).map((opt) => (
                       <button
-                        key={String(lvl)}
+                        key={String(opt.id)}
                         type="button"
-                        onClick={() => setTeamLevelFilter(lvl)}
+                        onClick={() => setTeamLevelFilter(opt.id)}
                         className={`px-3 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
-                          teamLevelFilter === lvl
+                          teamLevelFilter === opt.id
                             ? 'bg-amber-600 text-white'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        {lvl === 'all' ? 'All Levels' : `Level ${lvl}`}
+                        {opt.label}
                       </button>
                     ))}
                   </div>
@@ -1123,9 +1149,9 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                   <div className="inline-flex items-center p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
                     {(
                       [
-                        { id: 'all', label: 'All Members' },
-                        { id: 'funded', label: 'Funded Only' },
-                        { id: 'unfunded', label: 'Registered Only' },
+                        { id: 'all', label: `All Members (${mentorDownline.length})` },
+                        { id: 'funded', label: `Funded Only (${metricsSummary.fundedCount})` },
+                        { id: 'unfunded', label: `Registered Only (${metricsSummary.unfundedCount})` },
                       ] as const
                     ).map((opt) => (
                       <button
@@ -1161,12 +1187,12 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 {filteredDownline.length === 0 ? (
                   <div className="p-10 text-center space-y-2">
                     <p className="text-sm font-medium text-white">
-                      {downlineReferrals.length === 0
+                      {mentorDownline.length === 0
                         ? 'No referred clients yet'
                         : 'No team members match your filters'}
                     </p>
                     <p className="text-xs text-slate-400">
-                      {downlineReferrals.length === 0
+                      {mentorDownline.length === 0
                         ? 'Share your Mentor Referral Link from Overview to onboard clients and build your volume.'
                         : 'Try clearing your search query or switching level filters.'}
                     </p>
@@ -1199,8 +1225,10 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                               </td>
                               <td className="py-3.5 px-4 text-slate-300">
                                 {r.level === 1
-                                  ? 'Direct Level 1 (Counts for Unlock)'
-                                  : `Network Level ${r.level}`}
+                                  ? 'Direct Level 1 (Your Link · Counts for Unlock)'
+                                  : r.level === 2
+                                  ? 'Level 2 (Under Your L1 Team)'
+                                  : 'Level 3 (Under Your L2 Team)'}
                               </td>
                               <td className="py-3.5 px-4 font-mono text-slate-400 tabular-nums">
                                 {formatTimestamp(r.createdAt)}

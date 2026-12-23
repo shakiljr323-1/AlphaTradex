@@ -21,7 +21,11 @@ import {
   UserProfile,
 } from '../types/platform';
 import { formatTimestamp } from '../utils/investmentMath';
-import { getEffectiveReferralCode } from '../utils/referralCode';
+import {
+  getEffectiveReferralCode,
+  getScopedCommissionsForUser,
+  getScopedDownlineForUser,
+} from '../utils/referralCode';
 import { CustomReferralCodeEditor } from './CustomReferralCodeEditor';
 
 interface ReferralDashboardProps {
@@ -63,12 +67,20 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
   const [editingCode, setEditingCode] = useState(false);
 
   const activeReferralCode = getEffectiveReferralCode(userProfile);
+  const scopedDownline = useMemo(
+    () => getScopedDownlineForUser(downlineReferrals, userProfile?.uid),
+    [downlineReferrals, userProfile?.uid]
+  );
+  const scopedCommissions = useMemo(
+    () => getScopedCommissionsForUser(mlmCommissions, userProfile?.uid),
+    [mlmCommissions, userProfile?.uid]
+  );
 
   const metrics = useMemo(() => {
-    const directSignups = downlineReferrals.filter((r) => r.level === 1);
-    const networkSignups = downlineReferrals.filter((r) => r.level > 1);
-    const fundedSignups = downlineReferrals.filter((r) => (r.totalInvestedUsd || 0) > 0);
-    const totalReferralVolume = downlineReferrals.reduce(
+    const directSignups = scopedDownline.filter((r) => r.level === 1);
+    const networkSignups = scopedDownline.filter((r) => r.level > 1);
+    const fundedSignups = scopedDownline.filter((r) => (r.totalInvestedUsd || 0) > 0);
+    const totalReferralVolume = scopedDownline.reduce(
       (acc, r) => acc + (r.totalInvestedUsd || 0),
       0
     );
@@ -76,13 +88,13 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
     const effectiveClicks = Math.max(referralLinkClicks, 0);
     const conversionRate =
       effectiveClicks > 0
-        ? Math.min(100, (downlineReferrals.length / effectiveClicks) * 100)
-        : downlineReferrals.length > 0
+        ? Math.min(100, (scopedDownline.length / effectiveClicks) * 100)
+        : scopedDownline.length > 0
         ? 100
         : 0;
     const fundingRate =
-      downlineReferrals.length > 0
-        ? (fundedSignups.length / downlineReferrals.length) * 100
+      scopedDownline.length > 0
+        ? (fundedSignups.length / scopedDownline.length) * 100
         : 0;
 
     let totalEarnedUsd = 0;
@@ -91,7 +103,7 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
     let level3Earned = 0;
     let mentorEarned = 0;
 
-    for (const c of mlmCommissions) {
+    for (const c of scopedCommissions) {
       totalEarnedUsd += c.commissionUsd || 0;
       if (c.commissionType === 'mentor') {
         mentorEarned += c.commissionUsd || 0;
@@ -118,11 +130,11 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
       level3Earned,
       mentorEarned,
     };
-  }, [downlineReferrals, mlmCommissions, referralLinkClicks]);
+  }, [scopedDownline, scopedCommissions, referralLinkClicks]);
 
   const filteredReferrals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return downlineReferrals.filter((r) => {
+    return scopedDownline.filter((r) => {
       if (levelFilter !== 'all' && r.level !== levelFilter) return false;
       if (!q) return true;
       return (
@@ -130,9 +142,9 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
         r.refereeHandle.toLowerCase().includes(q)
       );
     });
-  }, [downlineReferrals, levelFilter, searchQuery]);
+  }, [scopedDownline, levelFilter, searchQuery]);
 
-  const funnelBase = Math.max(metrics.effectiveClicks, downlineReferrals.length, 1);
+  const funnelBase = Math.max(metrics.effectiveClicks, scopedDownline.length, 1);
 
   return (
     <section className="space-y-6">
@@ -312,7 +324,7 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
             </span>
           </div>
           <div className="font-mono font-bold text-3xl text-white tabular-nums">
-            {downlineReferrals.length.toLocaleString()}
+            {scopedDownline.length.toLocaleString()}
           </div>
           <p className="text-xs text-slate-400 tabular-nums">
             <span className="text-slate-200 font-semibold">{metrics.directSignups.length}</span> Direct L1 ·{' '}
@@ -333,7 +345,7 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
             {metrics.conversionRate.toFixed(1)}%
           </div>
           <p className="text-xs text-slate-400 tabular-nums">
-            {metrics.fundedSignups.length}/{downlineReferrals.length} funded ·{' '}
+            {metrics.fundedSignups.length}/{scopedDownline.length} funded ·{' '}
             <span className="text-emerald-400 font-semibold">
               ${metrics.totalReferralVolume.toFixed(2)}
             </span>{' '}
@@ -380,7 +392,7 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
               Referral Funnel & Tier Breakdown
             </h3>
             <span className="text-xs font-mono text-slate-400 tabular-nums">
-              {mlmCommissions.length} payouts
+              {scopedCommissions.length} payouts
             </span>
           </div>
 
@@ -404,14 +416,14 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-300">Verified Sign-Ups</span>
                 <span className="font-mono font-bold text-white tabular-nums">
-                  {downlineReferrals.length.toLocaleString()} ({metrics.conversionRate.toFixed(1)}%)
+                  {scopedDownline.length.toLocaleString()} ({metrics.conversionRate.toFixed(1)}%)
                 </span>
               </div>
               <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-orange-400"
                   style={{
-                    width: `${Math.min(100, (downlineReferrals.length / funnelBase) * 100)}%`,
+                    width: `${Math.min(100, (scopedDownline.length / funnelBase) * 100)}%`,
                   }}
                 />
               </div>
@@ -565,7 +577,7 @@ export const ReferralDashboard: React.FC<ReferralDashboardProps> = ({
 
           {filteredReferrals.length === 0 ? (
             <p className="text-xs text-slate-400 py-8 text-center">
-              {downlineReferrals.length === 0
+              {scopedDownline.length === 0
                 ? 'No referred sign-ups recorded yet. Share your link to start earning.'
                 : 'No sign-ups match your current filter.'}
             </p>
