@@ -459,6 +459,7 @@ export function computeCapitalWithdrawalBreakdown(
 }
 
 export const MENTOR_WITHDRAWAL_FEE_PERCENT = 15;
+export const MENTOR_COMMISSION_WITHDRAWAL_FEE_PERCENT = 25;
 export const MENTOR_MIN_WITHDRAWAL_USD = 50;
 
 export function computeWithdrawalFeeBreakdown(params: {
@@ -466,11 +467,13 @@ export function computeWithdrawalFeeBreakdown(params: {
   configuredFeePercent?: number;
   flatFeeUsd?: number;
   isMentorWithdrawal?: boolean;
+  source?: 'package_profit' | 'mlm_commission' | 'mentor_profit';
   promoDiscountPercent?: number;
 }): {
   grossUsd: number;
   feePercent: number;
   isMentorFee: boolean;
+  isMentorCommissionFee: boolean;
   percentFeeUsd: number;
   flatFeeUsd: number;
   rawFeeUsd: number;
@@ -480,8 +483,13 @@ export function computeWithdrawalFeeBreakdown(params: {
 } {
   const grossUsd = Number(Math.max(0, Number(params.amountUsd) || 0).toFixed(2));
   const isMentorFee = Boolean(params.isMentorWithdrawal);
+  const isMentorCommissionFee = isMentorFee && params.source === 'mlm_commission';
   const configuredPct = Math.max(0, Math.min(15, Number(params.configuredFeePercent || 0)));
-  const feePercent = isMentorFee ? MENTOR_WITHDRAWAL_FEE_PERCENT : configuredPct;
+  const feePercent = isMentorCommissionFee
+    ? MENTOR_COMMISSION_WITHDRAWAL_FEE_PERCENT
+    : isMentorFee
+    ? MENTOR_WITHDRAWAL_FEE_PERCENT
+    : configuredPct;
   const flatFeeUsd = Number(Math.max(0, Math.min(50, Number(params.flatFeeUsd || 0))).toFixed(2));
   const percentFeeUsd = Number(((grossUsd * feePercent) / 100).toFixed(2));
   const rawFeeUsd = Number((percentFeeUsd + (grossUsd > 0 ? flatFeeUsd : 0)).toFixed(2));
@@ -494,6 +502,7 @@ export function computeWithdrawalFeeBreakdown(params: {
     grossUsd,
     feePercent,
     isMentorFee,
+    isMentorCommissionFee,
     percentFeeUsd,
     flatFeeUsd: grossUsd > 0 ? flatFeeUsd : 0,
     rawFeeUsd,

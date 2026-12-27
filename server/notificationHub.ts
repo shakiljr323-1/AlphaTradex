@@ -46,7 +46,23 @@ export interface NotificationHubDeps {
 // Safe Validators, SSRF Guard & Secret Masking
 // =========================================================================
 
-const DEFAULT_FALLBACK_FROM_EMAIL = 'Alphatrdx Security <onboarding@resend.dev>';
+const DEFAULT_FALLBACK_FROM_EMAIL = 'ALPHATRDX <noreply@alphatrdx.com>';
+
+function resolveSafeResendSender(rawFrom?: string | null): string {
+  const clean = String(rawFrom || '').trim();
+  if (!clean || /[\r\n]/.test(clean)) return DEFAULT_FALLBACK_FROM_EMAIL;
+  const angleMatch = clean.match(/^[^<>]{1,120}<([^<>]+)>$/);
+  const emailPart = (angleMatch ? angleMatch[1].trim() : clean).toLowerCase();
+  if (
+    !emailPart ||
+    !emailPart.includes('@') ||
+    emailPart.includes('@gmail.com') ||
+    emailPart.includes('@googlemail.com')
+  ) {
+    return DEFAULT_FALLBACK_FROM_EMAIL;
+  }
+  return clean;
+}
 
 const DEFAULT_AUTOMATION_TOGGLES: EmailAutomationToggles = {
   welcomeEmailEnabled: true,
@@ -208,7 +224,8 @@ function resolveEffectiveEmailEngine() {
     : 'none';
   const dbResendFrom = emailConfigCache.databaseFromEmail.trim();
   const envResendFrom = process.env.RESEND_FROM_EMAIL?.trim() || '';
-  const resendFromEmail = dbResendFrom || envResendFrom || DEFAULT_FALLBACK_FROM_EMAIL;
+  const rawResendFrom = dbResendFrom || envResendFrom;
+  const resendFromEmail = resolveSafeResendSender(rawResendFrom);
   const activeFromEmailSource: 'database' | 'env' | 'default' = dbResendFrom
     ? 'database'
     : envResendFrom
@@ -1612,11 +1629,14 @@ export function registerNotificationHubRoutes(
 
       hydrateEmailConfigCache(nextRecord);
 
-      res.json(
-        buildMaskedEmailStatus(
-          'Email, Company SMTP & automation settings saved and activated live without redeploying.'
-        )
-      );
+      const usedFreeMailFallback =
+        Boolean(nextResendFrom) &&
+        resolveSafeResendSender(nextResendFrom) === DEFAULT_FALLBACK_FROM_EMAIL;
+      const savedMessage = usedFreeMailFallback
+        ? `Settings saved and activated live. Note: Free Gmail senders are rejected by Resend, so outbound Resend mail will automatically use ${DEFAULT_FALLBACK_FROM_EMAIL}.`
+        : 'Email, Resend API, Company SMTP & automation settings saved and activated live without redeploying.';
+
+      res.json(buildMaskedEmailStatus(savedMessage));
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       res.status(e.statusCode || 500).json({
@@ -1640,23 +1660,36 @@ export function registerNotificationHubRoutes(
         to?: string | string[];
         toEmail?: string;
         from?: string;
+        apiKey?: string;
+        resendApiKey?: string;
         forceProvider?: 'smtp' | 'resend';
         subject?: string;
         text?: string;
         html?: string;
       };
-      const rawTo = Array.isArray(body.to) ? body.to[0] : body.to;
-      const targetEmail =
-        typeof rawTo === 'string' && rawTo.trim()
-          ? rawTo.trim()
-          : typeof body.toEmail === 'string' && body.toEmail.trim()
-          ? body.toEmail.trim()
-          : caller.email;
 
-      if (!isValidEmailAddress(targetEmail)) {
+      const rawRecipients = Array.isArray(body.to)
+        ? body.to
+        : typeof body.to === 'string' && body.to.trim()
+        ? [body.to]
+        : typeof body.toEmail === 'string' && body.toEmail.trim()
+        ? [body.toEmail]
+        : [caller.email];
+
+      const validRecipients = Array.from(
+        new Set(
+          rawRecipients
+            .filter((r): r is string => typeof r === 'string')
+            .map((r) => r.trim())
+            .filter((r) => isValidEmailAddress(r))
+        )
+      ).slice(0, 150);
+
+      if (validRecipients.length === 0) {
         res.status(400).json({
+          success: false,
           ok: false,
-          error: 'Invalid recipient email address for test email.',
+          error: 'Invalid recipient email address for email delivery.',
           code: 'INVALID_RECIPIENT_EMAIL',
         });
         return;
@@ -1671,24 +1704,32 @@ export function registerNotificationHubRoutes(
         typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 20000) : '';
       const customHtml =
         typeof body.html === 'string' && body.html.trim() ? body.html.trim().slice(0, 100000) : '';
+      const subjectLine = customSubject || 'ALPHATRDX Super Admin — Live Email Delivery Confirmation';
+      const defaultText =
+        customText ||
+        [
+          'ALPHATRDX Email Automation & Security Verification',
+          '',
+          'Status: Delivery pipeline verified successfully.',
+          `Triggered By: ${caller.email}`,
+          `Timestamp (UTC): ${sentAtIso}`,
+        ].join('\n');
 
-      const sendResult = await sendPlatformEmail({
-        toEmail: targetEmail,
-        forceProvider:
-          body.forceProvider === 'smtp' || body.forceProvider === 'resend'
-            ? body.forceProvider
-            : undefined,
-        subject: customSubject || 'ALPHATRDX Super Admin — Live Email Delivery Confirmation',
-        text:
-          customText ||
-          [
-            'ALPHATRDX Email Automation & Security Verification',
-            '',
-            'Status: Delivery pipeline verified successfully.',
-            `Triggered By: ${caller.email}`,
-            `Timestamp (UTC): ${sentAtIso}`,
-          ].join('\n'),
-        html:
+      const requestedFrom = typeof body.from === 'string' ? body.from.trim() : '';
+      const fromLower = requestedFrom.toLowerCase();
+      const safeFrom =
+        requestedFrom && !fromLower.includes('@gmail.com') && !fromLower.includes('@googlemail.com')
+          ? requestedFrom
+          : 'ALPHATRDX <noreply@alphatrdx.com>';
+      const explicitApiKey =
+        typeof body.apiKey === 'string' && body.apiKey.trim()
+          ? body.apiKey.trim()
+          : typeof body.resendApiKey === 'string' && body.resendApiKey.trim()
+          ? body.resendApiKey.trim()
+          : '';
+
+      const dispatchOne = async (targetEmail: string) => {
+        const htmlBody =
           customHtml ||
           buildBrandedEmailHtml({
             eyebrow: 'ALPHATRDX Email & Security Engine',
@@ -1701,60 +1742,136 @@ export function registerNotificationHubRoutes(
               { label: 'Recipient', value: targetEmail },
               { label: 'UTC Time', value: sentAtIso },
             ],
-          }),
-      });
+          });
+        if (explicitApiKey && body.forceProvider !== 'smtp') {
+          const directRes = await sendViaResend({
+            apiKey: explicitApiKey,
+            from: safeFrom,
+            to: targetEmail,
+            subject: subjectLine,
+            text: defaultText,
+            html: htmlBody,
+          });
+          return {
+            ...directRes,
+            providerUsed: 'resend' as const,
+            fromEmail: safeFrom,
+            source: 'payload',
+          };
+        }
+        return sendPlatformEmail({
+          toEmail: targetEmail,
+          forceProvider:
+            body.forceProvider === 'smtp' || body.forceProvider === 'resend'
+              ? body.forceProvider
+              : undefined,
+          subject: subjectLine,
+          text: defaultText,
+          html: htmlBody,
+        });
+      };
 
-      if (!sendResult.ok) {
-        res.status(sendResult.statusCode || 502).json({
-          ok: false,
-          error: sendResult.errorMessage || 'Test email delivery failed.',
-          code: 'EMAIL_TEST_FAILED',
-          providerUsed: sendResult.providerUsed,
+      if (validRecipients.length === 1) {
+        const targetEmail = validRecipients[0];
+        const sendResult = await dispatchOne(targetEmail);
+
+        if (!sendResult.ok) {
+          res.status(sendResult.statusCode || 502).json({
+            success: false,
+            ok: false,
+            error: sendResult.errorMessage || 'Test email delivery failed.',
+            code: 'EMAIL_TEST_FAILED',
+            providerUsed: sendResult.providerUsed,
+            fromEmail: sendResult.fromEmail,
+          });
+          return;
+        }
+
+        try {
+          const audId = deps.makeServerDocId('aud');
+          await deps.fsCommitWrites(caller.idToken, [
+            deps.buildCreateWrite(
+              `auditLogs/${audId}`,
+              {
+                actorUid: caller.uid,
+                actorEmail: caller.email,
+                actorRole: 'admin',
+                eventType: 'EMAIL_API_TEST_SENT',
+                targetUid: caller.uid,
+                network: sendResult.providerUsed.toUpperCase(),
+                txHash: (sendResult.id || '').slice(0, 120),
+                amountUsd: 0,
+                details: `Sent test email to ${targetEmail} via ${sendResult.providerUsed.toUpperCase()} (${sendResult.source}) from ${sendResult.fromEmail}`.slice(
+                  0,
+                  490
+                ),
+              },
+              ['createdAt']
+            ),
+          ]);
+        } catch {
+          // Test email already succeeded
+        }
+
+        res.json({
+          success: true,
+          ok: true,
+          id: sendResult.id || '',
+          messageId: sendResult.id || '',
+          toEmail: targetEmail,
           fromEmail: sendResult.fromEmail,
+          providerUsed: sendResult.providerUsed,
+          activeApiKeySource: sendResult.source,
+          sentCount: 1,
+          failedCount: 0,
+          message: `Test email sent successfully to ${targetEmail} via ${sendResult.providerUsed.toUpperCase()}${
+            sendResult.id ? ` (ID: ${sendResult.id})` : ''
+          }.`,
         });
         return;
       }
 
-      try {
-        const audId = deps.makeServerDocId('aud');
-        await deps.fsCommitWrites(caller.idToken, [
-          deps.buildCreateWrite(
-            `auditLogs/${audId}`,
-            {
-              actorUid: caller.uid,
-              actorEmail: caller.email,
-              actorRole: 'admin',
-              eventType: 'EMAIL_API_TEST_SENT',
-              targetUid: caller.uid,
-              network: sendResult.providerUsed.toUpperCase(),
-              txHash: (sendResult.id || '').slice(0, 120),
-              amountUsd: 0,
-              details: `Sent test email to ${targetEmail} via ${sendResult.providerUsed.toUpperCase()} (${sendResult.source}) from ${sendResult.fromEmail}`.slice(
-                0,
-                490
-              ),
-            },
-            ['createdAt']
-          ),
-        ]);
-      } catch {
-        // Test email already succeeded
+      let sentCount = 0;
+      let failedCount = 0;
+      let firstId = '';
+      let firstError = '';
+      let lastStatus = 502;
+      for (const targetEmail of validRecipients) {
+        const sendResult = await dispatchOne(targetEmail);
+        if (sendResult.ok) {
+          sentCount += 1;
+          if (!firstId && sendResult.id) firstId = sendResult.id;
+        } else {
+          failedCount += 1;
+          lastStatus = sendResult.statusCode || 502;
+          if (!firstError && sendResult.errorMessage) firstError = sendResult.errorMessage;
+        }
       }
-
+      if (sentCount === 0) {
+        res.status(lastStatus).json({
+          success: false,
+          ok: false,
+          error: firstError || 'Broadcast delivery failed.',
+          sentCount,
+          failedCount,
+        });
+        return;
+      }
       res.json({
+        success: true,
         ok: true,
-        messageId: sendResult.id || '',
-        toEmail: targetEmail,
-        fromEmail: sendResult.fromEmail,
-        providerUsed: sendResult.providerUsed,
-        activeApiKeySource: sendResult.source,
-        message: `Test email sent successfully to ${targetEmail} via ${sendResult.providerUsed.toUpperCase()}${
-          sendResult.id ? ` (ID: ${sendResult.id})` : ''
-        }.`,
+        id: firstId,
+        messageId: firstId,
+        sentCount,
+        failedCount,
+        fromEmail: safeFrom,
+        providerUsed: 'resend',
+        message: `Broadcast delivered: ${sentCount} sent${failedCount > 0 ? `, ${failedCount} failed` : ''}.`,
       });
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       res.status(e.statusCode || 500).json({
+        success: false,
         ok: false,
         error: e.message || 'Unable to send test email.',
         code: e.code || 'EMAIL_TEST_ERROR',

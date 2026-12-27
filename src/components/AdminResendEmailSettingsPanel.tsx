@@ -32,6 +32,12 @@ import {
   UserProfile,
 } from '../types/platform';
 import { formatTimestamp } from '../utils/investmentMath';
+import {
+  DEFAULT_RESEND_FROM_EMAIL,
+  loadResendConfigFromFirestore,
+  resolveSafeSenderEmail,
+  sendViaSendEmailEndpoint,
+} from '../utils/resendEmailClient';
 
 interface AdminResendEmailSettingsPanelProps {
   authUserEmail: string;
@@ -43,7 +49,7 @@ interface AdminResendEmailSettingsPanelProps {
 
 type SubTab = 'credentials' | 'automation' | 'broadcast' | 'telegram';
 
-const DEFAULT_FROM_EMAIL = 'ALPHATRDX Security <onboarding@resend.dev>';
+const DEFAULT_FROM_EMAIL = DEFAULT_RESEND_FROM_EMAIL;
 const EMAIL_REGEX = /^[^\s@<>()[\]\\,;:"']+@[^\s@<>()[\]\\,;:"']+\.[^\s@<>()[\]\\,;:"']{2,}$/;
 
 const SMTP_PRESETS = [
@@ -67,6 +73,12 @@ function isValidFromEmail(raw: string): boolean {
     return isValidEmailAddress(angleMatch[1].trim());
   }
   return isValidEmailAddress(clean);
+}
+
+function isFreeWebmailSender(raw: string): boolean {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (!clean) return false;
+  return clean.includes('@gmail.com') || clean.includes('@googlemail.com');
 }
 
 function isSafePublicSmtpHost(host: string): boolean {
@@ -148,7 +160,7 @@ function buildMaskedEmailStatusFromDoc(
     hasDatabaseApiKey,
     hasEnvApiKey: false,
     activeApiKeySource: hasDatabaseApiKey ? 'database' : 'none',
-    fromEmail: databaseFromEmail || DEFAULT_FROM_EMAIL,
+    fromEmail: resolveSafeSenderEmail(databaseFromEmail || DEFAULT_FROM_EMAIL),
     databaseFromEmail,
     envFromEmail: '',
     activeFromEmailSource: databaseFromEmail ? 'database' : 'default',
@@ -456,106 +468,168 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         throw new Error('SMTP Pass Key / App Password must be between 4 and 220 characters.');
       }
 
-      const configRef = doc(db, 'adminSecrets', 'emailConfig');
-      const existingSnap = await getDoc(configRef);
-      const existingDoc = existingSnap.exists()
-        ? (existingSnap.data() as Record<string, unknown>)
-        : {};
+      // Try Node/Express backend first so in-memory cache + Firestore + sanitized audit logs update atomically.
+      // Fall back cleanly to direct Firestore write when deployed statically (e.g. Cloudflare Pages).
+      let syncedViaServer = false;
+      let serverMsg = '';
+      try {
+        const token = await getIdToken();
+        const apiRes = await fetch('/api/admin/email-config', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            providerMode,
+            resendApiKey: incomingKey || undefined,
+            resendFromEmail: overrides?.clearDatabaseFromEmail ? '' : incomingFrom,
+            clearDatabaseApiKey: Boolean(overrides?.clearDatabaseApiKey),
+            clearDatabaseFromEmail: Boolean(overrides?.clearDatabaseFromEmail),
+            smtpHost: incomingSmtpHost,
+            smtpPort:
+              Number.isFinite(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+                ? Math.round(parsedPort)
+                : 465,
+            smtpSecure,
+            smtpUser: incomingSmtpUser,
+            smtpPass: incomingSmtpPass || undefined,
+            smtpFromName: incomingSmtpFromName,
+            smtpFromEmail: incomingSmtpFromEmail,
+            clearDatabaseSmtpPass: Boolean(overrides?.clearDatabaseSmtpPass),
+            automation: {
+              welcomeEmailEnabled: Boolean(automation.welcomeEmailEnabled),
+              depositConfirmedEmailEnabled: Boolean(automation.depositConfirmedEmailEnabled),
+              withdrawalStatusEmailEnabled: Boolean(automation.withdrawalStatusEmailEnabled),
+              kycStatusEmailEnabled: Boolean(automation.kycStatusEmailEnabled),
+              loginAlertEmailEnabled: Boolean(automation.loginAlertEmailEnabled),
+            },
+          }),
+        });
 
-      const prevResendKey = String(existingDoc.resendApiKey || '').trim();
-      const prevSmtpPass = String(existingDoc.smtpPass || '').trim();
+        if (apiRes.status !== 404 && apiRes.status !== 405) {
+          const apiData = (await apiRes.json().catch(() => ({}))) as AdminEmailConfigStatus & {
+            error?: string;
+          };
+          if (!apiRes.ok || !apiData.ok) {
+            throw new Error(apiData.error || `Failed to save email settings (HTTP ${apiRes.status}).`);
+          }
+          applyEmailConfigState(apiData);
+          serverMsg = apiData.message || '';
+          syncedViaServer = true;
+        }
+      } catch (apiErr) {
+        // Re-throw explicit API validation/auth errors; only fall back on network/static 404/405.
+        if (apiErr instanceof Error && !/failed to fetch|networkerror/i.test(apiErr.message)) {
+          throw apiErr;
+        }
+      }
 
-      const nextResendKey = overrides?.clearDatabaseApiKey ? '' : incomingKey || prevResendKey;
-      const nextResendLast4 = nextResendKey.length >= 4 ? nextResendKey.slice(-4) : '';
-      const nextResendFrom = overrides?.clearDatabaseFromEmail ? '' : incomingFrom;
+      if (!syncedViaServer) {
+        const configRef = doc(db, 'adminSecrets', 'emailConfig');
+        const existingSnap = await getDoc(configRef);
+        const existingDoc = existingSnap.exists()
+          ? (existingSnap.data() as Record<string, unknown>)
+          : {};
 
-      const nextSmtpPort =
-        Number.isFinite(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
-          ? Math.round(parsedPort)
-          : 465;
-      const nextSmtpPass = overrides?.clearDatabaseSmtpPass ? '' : incomingSmtpPass || prevSmtpPass;
-      const nextSmtpPassLast4 = nextSmtpPass.length >= 4 ? nextSmtpPass.slice(-4) : '';
+        const prevResendKey = String(existingDoc.resendApiKey || '').trim();
+        const prevSmtpPass = String(existingDoc.smtpPass || '').trim();
 
-      const nowIso = new Date().toISOString();
-      const actorEmail = (currentUser.email || authUserEmail || 'alphatrdx@gmail.com').trim();
+        const nextResendKey = overrides?.clearDatabaseApiKey ? '' : incomingKey || prevResendKey;
+        const nextResendLast4 = nextResendKey.length >= 4 ? nextResendKey.slice(-4) : '';
+        const nextResendFrom = overrides?.clearDatabaseFromEmail ? '' : incomingFrom;
 
-      const nextRecord = {
-        providerMode,
-        resendApiKey: nextResendKey,
-        resendApiKeyLast4: nextResendLast4,
-        resendFromEmail: nextResendFrom,
-        smtpHost: incomingSmtpHost,
-        smtpPort: nextSmtpPort,
-        smtpSecure,
-        smtpUser: incomingSmtpUser,
-        smtpPass: nextSmtpPass,
-        smtpPassLast4: nextSmtpPassLast4,
-        smtpFromName: incomingSmtpFromName,
-        smtpFromEmail: incomingSmtpFromEmail,
-        welcomeEmailEnabled: Boolean(automation.welcomeEmailEnabled),
-        depositConfirmedEmailEnabled: Boolean(automation.depositConfirmedEmailEnabled),
-        withdrawalStatusEmailEnabled: Boolean(automation.withdrawalStatusEmailEnabled),
-        kycStatusEmailEnabled: Boolean(automation.kycStatusEmailEnabled),
-        loginAlertEmailEnabled: Boolean(automation.loginAlertEmailEnabled),
-        updatedByUid: currentUser.uid,
-        updatedByEmail: actorEmail,
-        updatedAtIso: nowIso,
-        updatedAt: serverTimestamp(),
-      };
+        const nextSmtpPort =
+          Number.isFinite(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+            ? Math.round(parsedPort)
+            : 465;
+        const nextSmtpPass = overrides?.clearDatabaseSmtpPass ? '' : incomingSmtpPass || prevSmtpPass;
+        const nextSmtpPassLast4 = nextSmtpPass.length >= 4 ? nextSmtpPass.slice(-4) : '';
 
-      await setDoc(configRef, nextRecord);
+        const nowIso = new Date().toISOString();
+        const actorEmail = (currentUser.email || authUserEmail || 'alphatrdx@gmail.com').trim();
 
-      // Write sanitized audit logs (non-fatal; raw keys & passwords are NEVER logged)
-      const summaryParts = [
-        `Mode: ${providerMode.toUpperCase()}`,
-        incomingSmtpPass
-          ? `SMTP Pass Key updated (${maskSecretValue(nextSmtpPass, nextSmtpPassLast4)})`
-          : overrides?.clearDatabaseSmtpPass
-          ? 'SMTP Pass Key cleared'
-          : incomingSmtpUser
-          ? `SMTP User: ${incomingSmtpUser}`
-          : 'SMTP not set',
-        incomingKey
-          ? `Resend Key updated (${maskSecretValue(nextResendKey, nextResendLast4)})`
-          : overrides?.clearDatabaseApiKey
-          ? 'Resend Key cleared'
-          : nextResendKey
-          ? `Resend Key active (${maskSecretValue(nextResendKey, nextResendLast4)})`
-          : 'Resend Key unset',
-      ];
-      const auditDetails = `Email & SMTP settings saved to Firestore. ${summaryParts.join(' | ')}.`.slice(
-        0,
-        490
-      );
+        const nextRecord = {
+          providerMode,
+          resendApiKey: nextResendKey,
+          resendApiKeyLast4: nextResendLast4,
+          resendFromEmail: nextResendFrom,
+          smtpHost: incomingSmtpHost,
+          smtpPort: nextSmtpPort,
+          smtpSecure,
+          smtpUser: incomingSmtpUser,
+          smtpPass: nextSmtpPass,
+          smtpPassLast4: nextSmtpPassLast4,
+          smtpFromName: incomingSmtpFromName,
+          smtpFromEmail: incomingSmtpFromEmail,
+          welcomeEmailEnabled: Boolean(automation.welcomeEmailEnabled),
+          depositConfirmedEmailEnabled: Boolean(automation.depositConfirmedEmailEnabled),
+          withdrawalStatusEmailEnabled: Boolean(automation.withdrawalStatusEmailEnabled),
+          kycStatusEmailEnabled: Boolean(automation.kycStatusEmailEnabled),
+          loginAlertEmailEnabled: Boolean(automation.loginAlertEmailEnabled),
+          updatedByUid: currentUser.uid,
+          updatedByEmail: actorEmail,
+          updatedAtIso: nowIso,
+          updatedAt: serverTimestamp(),
+        };
 
-      await Promise.allSettled([
-        setDoc(doc(db, 'auditLogs', makeClientDocId('aud')), {
-          actorUid: currentUser.uid,
-          actorEmail,
-          actorRole: 'admin',
-          eventType: 'EMAIL_API_CONFIG_UPDATED',
-          targetUid: currentUser.uid,
-          network: 'EMAIL_ENGINE',
-          txHash: '',
-          amountUsd: 0,
-          details: auditDetails,
-          createdAt: serverTimestamp(),
-        }),
-        setDoc(doc(db, 'adminLogs', makeClientDocId('alog')), {
-          adminUid: currentUser.uid,
-          adminEmail: actorEmail,
-          action: 'EMAIL_API_CONFIG_UPDATED',
-          targetUid: 'emailConfig',
-          targetLabel: 'Email, Company SMTP & Alerts',
-          details: auditDetails,
-          amountUsd: 0,
-          createdAt: serverTimestamp(),
-        }),
-      ]);
+        await setDoc(configRef, nextRecord);
 
-      const okMsg =
-        'Company Mail, Resend API & automation settings saved directly to Firebase Firestore.';
-      applyEmailConfigState(buildMaskedEmailStatusFromDoc(nextRecord, okMsg));
+        // Write sanitized audit logs (non-fatal; raw keys & passwords are NEVER logged)
+        const summaryParts = [
+          `Mode: ${providerMode.toUpperCase()}`,
+          incomingSmtpPass
+            ? `SMTP Pass Key updated (${maskSecretValue(nextSmtpPass, nextSmtpPassLast4)})`
+            : overrides?.clearDatabaseSmtpPass
+            ? 'SMTP Pass Key cleared'
+            : incomingSmtpUser
+            ? `SMTP User: ${incomingSmtpUser}`
+            : 'SMTP not set',
+          incomingKey
+            ? `Resend Key updated (${maskSecretValue(nextResendKey, nextResendLast4)})`
+            : overrides?.clearDatabaseApiKey
+            ? 'Resend Key cleared'
+            : nextResendKey
+            ? `Resend Key active (${maskSecretValue(nextResendKey, nextResendLast4)})`
+            : 'Resend Key unset',
+        ];
+        const auditDetails = `Email & SMTP settings saved to Firestore. ${summaryParts.join(' | ')}.`.slice(
+          0,
+          490
+        );
+
+        await Promise.allSettled([
+          setDoc(doc(db, 'auditLogs', makeClientDocId('aud')), {
+            actorUid: currentUser.uid,
+            actorEmail,
+            actorRole: 'admin',
+            eventType: 'EMAIL_API_CONFIG_UPDATED',
+            targetUid: currentUser.uid,
+            network: 'EMAIL_ENGINE',
+            txHash: '',
+            amountUsd: 0,
+            details: auditDetails,
+            createdAt: serverTimestamp(),
+          }),
+          setDoc(doc(db, 'adminLogs', makeClientDocId('alog')), {
+            adminUid: currentUser.uid,
+            adminEmail: actorEmail,
+            action: 'EMAIL_API_CONFIG_UPDATED',
+            targetUid: 'emailConfig',
+            targetLabel: 'Email, Company SMTP & Alerts',
+            details: auditDetails,
+            amountUsd: 0,
+            createdAt: serverTimestamp(),
+          }),
+        ]);
+
+        const fallbackMsg =
+          !overrides?.clearDatabaseFromEmail && isFreeWebmailSender(incomingFrom)
+            ? `Settings saved to Firestore. Note: Free Gmail senders are rejected by Resend, so outbound Resend mail automatically uses ${DEFAULT_FROM_EMAIL}.`
+            : 'Resend API, Company Mail & automation settings saved securely to Firestore.';
+        applyEmailConfigState(buildMaskedEmailStatusFromDoc(nextRecord, fallbackMsg));
+        serverMsg = fallbackMsg;
+      }
 
       // Immediately clear unsaved secrets from browser state
       setNewApiKey('');
@@ -563,6 +637,8 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
       setNewSmtpPass('');
       setShowNewSmtpPass(false);
 
+      const okMsg =
+        serverMsg || 'Resend API, Company Mail & automation settings saved securely.';
       setSaveFeedback({ type: 'ok', text: okMsg });
       onNotify('ok', okMsg);
     } catch (err) {
@@ -584,42 +660,41 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         throw new Error('Enter a valid recipient email address before sending a test email.');
       }
 
-      const res = await fetch('/api/send-email', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          toEmail: targetEmail,
-          forceProvider: testProvider === 'auto' ? undefined : testProvider,
-        }),
+      const savedCfg = await loadResendConfigFromFirestore();
+      const effectiveApiKey = newApiKey.trim() || savedCfg.resendApiKey;
+      const effectiveFrom = resolveSafeSenderEmail(
+        fromEmailInput.trim() || smtpFromEmail.trim() || savedCfg.fromEmail || DEFAULT_FROM_EMAIL
+      );
+
+      const result = await sendViaSendEmailEndpoint({
+        idToken: token,
+        to: targetEmail,
+        apiKey: effectiveApiKey || undefined,
+        from: effectiveFrom,
+        forceProvider: testProvider === 'auto' ? undefined : testProvider,
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        message?: string;
-        messageId?: string;
-        providerUsed?: string;
-        fromEmail?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        const errMsg =
-          data.error ||
-          (res.status === 404 || res.status === 405
-            ? 'Email function (/api/send-email) is not active on this deployment. Deploy via Cloudflare Pages from the repo root so /functions/api/send-email.js is bundled (not static-only dist upload).'
-            : `Test email failed (HTTP ${res.status}).`);
-        setTestResult({ ok: false, message: errMsg, providerUsed: data.providerUsed });
+
+      if (!result.success) {
+        const errMsg = result.error || 'Failed to send test email via /api/send-email.';
+        setTestResult({
+          ok: false,
+          message: errMsg,
+          providerUsed: result.providerUsed,
+          fromEmail: result.fromEmail,
+        });
         onNotify('err', errMsg);
         return;
       }
-      const okMsg = data.message || 'Live test email delivered!';
+
+      const okMsg =
+        result.message ||
+        `Live test email delivered to ${targetEmail}${result.id ? ` (ID: ${result.id})` : ''}.`;
       setTestResult({
         ok: true,
         message: okMsg,
-        messageId: data.messageId,
-        providerUsed: data.providerUsed,
-        fromEmail: data.fromEmail,
+        messageId: result.messageId || result.id,
+        providerUsed: result.providerUsed,
+        fromEmail: result.fromEmail,
       });
       onNotify('ok', okMsg);
     } catch (err) {
@@ -663,40 +738,75 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         }),
       });
 
-      // Cloudflare Pages static deployment fallback: dispatch via /api/send-email edge function
+      // Cloudflare Pages deployment fallback: dispatch via /api/send-email edge function
       if (res.status === 404 || res.status === 405) {
-        const batch = broadcastRecipients.slice(0, 50);
+        const savedCfg = await loadResendConfigFromFirestore();
+        const effectiveApiKey = newApiKey.trim() || savedCfg.resendApiKey;
+        const effectiveFrom = resolveSafeSenderEmail(
+          fromEmailInput.trim() || smtpFromEmail.trim() || savedCfg.fromEmail || DEFAULT_FROM_EMAIL
+        );
+        const batch = broadcastRecipients.slice(0, 150);
+        const rawBody = broadcastBody.trim();
+        const hasNameToken = /\{\{\s*name\s*\}\}/i.test(rawBody);
+
+        if (!hasNameToken) {
+          const bulkRes = await sendViaSendEmailEndpoint({
+            idToken: token,
+            to: batch.map((r) => r.email),
+            subject: broadcastSubject.trim(),
+            text: rawBody,
+            apiKey: effectiveApiKey || undefined,
+            from: effectiveFrom,
+          });
+          const sentCount = bulkRes.sentCount ?? (bulkRes.success ? batch.length : 0);
+          const failedCount = bulkRes.failedCount ?? (bulkRes.success ? 0 : batch.length);
+          const msg = bulkRes.success
+            ? bulkRes.message ||
+              `Broadcast dispatched via /api/send-email: ${sentCount} delivered${
+                failedCount > 0 ? `, ${failedCount} failed` : ''
+              }.`
+            : bulkRes.error || 'Broadcast failed via /api/send-email.';
+          setBroadcastResult({ ok: bulkRes.success, message: msg, sentCount, failedCount });
+          onNotify(bulkRes.success ? 'ok' : 'err', msg);
+          return;
+        }
+
         let sentCount = 0;
         let failedCount = 0;
-        for (const recipient of batch) {
-          const personalized = broadcastBody
-            .trim()
-            .replace(/\{\{\s*name\s*\}\}/gi, recipient.name || 'Valued Client');
-          const singleRes = await fetch('/api/send-email', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              toEmail: recipient.email,
-              subject: broadcastSubject.trim(),
-              text: personalized,
-            }),
-          });
-          const singleData = (await singleRes.json().catch(() => ({}))) as { ok?: boolean };
-          if (singleRes.ok && singleData.ok) {
-            sentCount += 1;
-          } else {
-            failedCount += 1;
+        let lastError = '';
+        for (let i = 0; i < batch.length; i += 5) {
+          const slice = batch.slice(i, i + 5);
+          const chunkResults = await Promise.all(
+            slice.map((recipient) => {
+              const personalized = rawBody.replace(
+                /\{\{\s*name\s*\}\}/gi,
+                recipient.name || 'Valued Client'
+              );
+              return sendViaSendEmailEndpoint({
+                idToken: token,
+                to: recipient.email,
+                subject: broadcastSubject.trim(),
+                text: personalized,
+                apiKey: effectiveApiKey || undefined,
+                from: effectiveFrom,
+              });
+            })
+          );
+          for (const singleRes of chunkResults) {
+            if (singleRes.success) {
+              sentCount += 1;
+            } else {
+              failedCount += 1;
+              if (!lastError && singleRes.error) lastError = singleRes.error;
+            }
           }
         }
         const ok = sentCount > 0;
         const msg = ok
           ? `Broadcast dispatched via /api/send-email: ${sentCount} delivered${
-              failedCount > 0 ? `, ${failedCount} failed` : ''
+              failedCount > 0 ? `, ${failedCount} failed${lastError ? ` (${lastError})` : ''}` : ''
             }.`
-          : 'Broadcast could not be delivered. Verify your saved RESEND_API_KEY first.';
+          : lastError || 'Broadcast could not be delivered. Verify your saved RESEND_API_KEY first.';
         setBroadcastResult({ ok, message: msg, sentCount, failedCount });
         onNotify(ok ? 'ok' : 'err', msg);
         return;
@@ -973,12 +1083,14 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
               Integration &amp; Notifications
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Manually configure your primary SMTP email settings (<code className="text-emerald-300">SMTP_HOST</code>,{' '}
-              <code className="text-emerald-300">SMTP_PORT</code>, <code className="text-emerald-300">SMTP_SECURE</code>,{' '}
-              <code className="text-emerald-300">SMTP_USER</code>, <code className="text-emerald-300">SMTP_PASS</code>,{' '}
-              <code className="text-emerald-300">SMTP_FROM_EMAIL</code>) and Telegram Bot alerts (
-              <code className="text-sky-300">TELEGRAM_BOT_TOKEN</code>, <code className="text-sky-300">TELEGRAM_ADMIN_CHAT_ID</code>).
-              Values are saved securely to Firestore, masked in the UI, and used as the primary configuration for all system emails and bot alerts.
+              Securely manage your outbound transactional email engine via{' '}
+              <code className="text-emerald-300">RESEND_API_KEY</code> and{' '}
+              <code className="text-emerald-300">RESEND_FROM_EMAIL</code> (defaults to{' '}
+              <code className="text-emerald-300">{DEFAULT_FROM_EMAIL}</code>), plus optional Company
+              SMTP (<code className="text-slate-200">SMTP_*</code>) and Telegram Bot alerts (
+              <code className="text-sky-300">TELEGRAM_BOT_TOKEN</code>,{' '}
+              <code className="text-sky-300">TELEGRAM_ADMIN_CHAT_ID</code>). All credentials are
+              stored strictly in the admin-only Firestore vault, masked in the UI, and never logged.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1005,7 +1117,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
         {/* Sub-Navigation Pills */}
         <div className="mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4">
           {[
-            { id: 'credentials' as const, label: 'SMTP & Telegram Credentials', Icon: Server },
+            { id: 'credentials' as const, label: 'Resend, SMTP & Telegram', Icon: KeyRound },
             { id: 'automation' as const, label: 'Auto-Email Alerts', Icon: Bell },
             { id: 'broadcast' as const, label: 'Bulk Email Campaign', Icon: Megaphone },
             { id: 'telegram' as const, label: 'Telegram Setup Guide', Icon: Bot },
@@ -1192,6 +1304,163 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
               </div>
             </div>
 
+            {/* Primary Resend Transactional Email API Card */}
+            <div className="bg-white border border-emerald-200 rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display font-bold text-slate-900 text-base flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-emerald-600" />
+                      Resend Transactional Email API
+                    </h3>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        config?.apiKeyConfigured
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
+                    >
+                      {config?.apiKeyConfigured ? 'Configured & Masked' : 'Not Configured'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Powers KYC decisions, account alerts, live test emails, and bulk broadcasts via{' '}
+                    <code className="font-mono text-slate-700">/api/send-email</code>. Saved in the
+                    admin-only Firestore vault <code className="font-mono">/adminSecrets/emailConfig</code>.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {config?.databaseFromEmail && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveEmailConfig({ clearDatabaseFromEmail: true })}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset Sender
+                    </button>
+                  )}
+                  {config?.hasDatabaseApiKey && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveEmailConfig({ clearDatabaseApiKey: true })}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-800"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Clear Resend Key
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Resend API Key{' '}
+                    <span className="font-mono text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded ml-1">
+                      RESEND_API_KEY
+                    </span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewKey ? 'text' : 'password'}
+                      value={newApiKey}
+                      onChange={(e) => setNewApiKey(e.target.value)}
+                      autoComplete="new-password"
+                      placeholder={
+                        config?.apiKeyConfigured
+                          ? `Saved (${config.apiKeyMasked}) — enter new to replace`
+                          : 're_xxxxxxxxxxxxxxxxxxxxxxxxx'
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 px-3 py-2.5 pr-9 text-xs font-mono text-slate-900 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewKey((v) => !v)}
+                      aria-label={showNewKey ? 'Hide API key' : 'Show API key'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    >
+                      {showNewKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <div className="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                    <span>
+                      Source:{' '}
+                      <strong className="uppercase text-slate-700">
+                        {config?.activeApiKeySource === 'database'
+                          ? 'Firestore Vault'
+                          : config?.activeApiKeySource === 'env'
+                          ? 'Server Env'
+                          : 'Not Set'}
+                      </strong>
+                    </span>
+                    {newApiKey.trim() && !newApiKey.trim().startsWith('re_') && (
+                      <span className="text-amber-700 font-semibold">
+                        Tip: Resend keys typically start with re_
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Default Sender Email{' '}
+                    <span className="font-mono text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded ml-1">
+                      RESEND_FROM_EMAIL
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    value={fromEmailInput}
+                    onChange={(e) => setFromEmailInput(e.target.value)}
+                    placeholder={config?.envFromEmail || DEFAULT_FROM_EMAIL}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 px-3 py-2.5 text-xs font-mono text-slate-900 outline-none"
+                  />
+                  <div className="mt-1.5 text-[11px] text-slate-500 truncate">
+                    Effective sender:{' '}
+                    <strong className="font-mono text-slate-700">
+                      {resolveSafeSenderEmail(
+                        fromEmailInput.trim() || config?.envFromEmail || DEFAULT_FROM_EMAIL
+                      )}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {isFreeWebmailSender(fromEmailInput) && (
+                <div className="rounded-xl px-3.5 py-2.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    Resend rejects unverified free domains like <code className="font-mono">@gmail.com</code>.
+                    Outbound Resend emails will automatically use{' '}
+                    <strong className="font-mono">{DEFAULT_FROM_EMAIL}</strong> until you set a
+                    verified custom domain sender.
+                  </span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                <div className="text-[11px] text-slate-500">
+                  {config?.updatedAtIso
+                    ? `Last updated ${formatTimestamp(config.updatedAtIso)}${
+                        config.updatedByEmail ? ` by ${config.updatedByEmail}` : ''
+                      }`
+                    : 'Enter your key and verified sender, then click Save Resend Settings.'}
+                </div>
+                <button
+                  type="button"
+                  disabled={saving || loading}
+                  onClick={() => void handleSaveEmailConfig()}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
+                >
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  {saving ? 'Saving...' : 'Save Resend Settings'}
+                </button>
+              </div>
+            </div>
+
             {/* Company Email + Pass Key (SMTP) Card */}
             <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
@@ -1342,7 +1611,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
                     type="text"
                     value={smtpFromEmail}
                     onChange={(e) => setSmtpFromEmail(e.target.value)}
-                    placeholder="Alphatrdx.com <no-reply@alphatrdx.com>"
+                    placeholder="ALPHATRDX <noreply@alphatrdx.com>"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 px-3 py-2.5 text-xs font-mono text-slate-900 outline-none"
                   />
                 </div>
@@ -1528,75 +1797,6 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
               </div>
             </div>
 
-            {/* Resend API Card */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-                <div>
-                  <h3 className="font-display font-bold text-slate-900 text-base flex items-center gap-2">
-                    <KeyRound className="w-4 h-4 text-sky-600" />
-                    Resend API Key (Optional Alternative / Fallback)
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Use Resend API directly or keep it as a backup alongside your Company Email SMTP.
-                  </p>
-                </div>
-                {config?.hasDatabaseApiKey && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSaveEmailConfig({ clearDatabaseApiKey: true })}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-800"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Clear Resend Key
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 mb-1">
-                    RESEND_API_KEY
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showNewKey ? 'text' : 'password'}
-                      value={newApiKey}
-                      onChange={(e) => setNewApiKey(e.target.value)}
-                      autoComplete="new-password"
-                      placeholder={
-                        config?.apiKeyConfigured
-                          ? `Hidden (${config.apiKeyMasked}) — enter new to replace`
-                          : 're_xxxxxxxxxxxxxxxxxxxxxxxxx'
-                      }
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 px-3 py-2.5 pr-9 text-xs font-mono text-slate-900 outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewKey((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      {showNewKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 mb-1">
-                    RESEND_FROM_EMAIL
-                  </label>
-                  <input
-                    type="text"
-                    value={fromEmailInput}
-                    onChange={(e) => setFromEmailInput(e.target.value)}
-                    placeholder={
-                      config?.envFromEmail || 'Alphatrdx.com Security <onboarding@resend.dev>'
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 px-3 py-2.5 text-xs font-mono text-slate-900 outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
             {saveFeedback && (
               <div
                 className={`rounded-xl px-4 py-3 text-xs flex items-start gap-2.5 border ${
@@ -1669,6 +1869,35 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
                   </select>
                 </div>
 
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 font-semibold">Resend Key</span>
+                    <span
+                      className={`font-mono font-bold ${
+                        newApiKey.trim()
+                          ? 'text-amber-700'
+                          : config?.apiKeyConfigured
+                          ? 'text-emerald-700'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {newApiKey.trim()
+                        ? 'Unsaved draft key'
+                        : config?.apiKeyConfigured
+                        ? config.apiKeyMasked
+                        : 'Server env / unset'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 font-semibold shrink-0">Sender</span>
+                    <span className="font-mono text-slate-800 truncate">
+                      {resolveSafeSenderEmail(
+                        fromEmailInput.trim() || config?.fromEmail || DEFAULT_FROM_EMAIL
+                      )}
+                    </span>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   disabled={sendingTest || loading}
@@ -1685,7 +1914,7 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
 
                 {testResult && (
                   <div
-                    className={`rounded-xl p-3.5 border text-xs space-y-1 ${
+                    className={`rounded-xl p-3.5 border text-xs space-y-1.5 ${
                       testResult.ok
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                         : 'bg-rose-50 border-rose-200 text-rose-900'
@@ -1699,10 +1928,14 @@ export const AdminResendEmailSettingsPanel: React.FC<AdminResendEmailSettingsPan
                       )}
                       {testResult.ok ? 'Delivered Successfully' : 'Delivery Failed'}
                     </div>
-                    <p className="text-[11px]">{testResult.message}</p>
-                    {testResult.providerUsed && (
-                      <div className="font-mono text-[10px] opacity-80">
-                        Engine: {testResult.providerUsed.toUpperCase()}
+                    <p className="text-[11px] break-words">{testResult.message}</p>
+                    {(testResult.providerUsed || testResult.fromEmail || testResult.messageId) && (
+                      <div className="pt-1 border-t border-current/15 font-mono text-[10px] opacity-85 space-y-0.5 break-all">
+                        {testResult.providerUsed && (
+                          <div>Engine: {testResult.providerUsed.toUpperCase()}</div>
+                        )}
+                        {testResult.fromEmail && <div>From: {testResult.fromEmail}</div>}
+                        {testResult.messageId && <div>ID: {testResult.messageId}</div>}
                       </div>
                     )}
                   </div>

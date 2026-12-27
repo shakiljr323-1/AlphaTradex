@@ -1745,7 +1745,12 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         0,
         Math.min(15, Number(web3Cfg.withdrawalFeePercent ?? 0) || 0)
       );
-      const feePercent = isMentorWithdrawal ? 15 : configuredFeePercent;
+      const isMentorCommissionFee = isMentorWithdrawal && source === 'mlm_commission';
+      const feePercent = isMentorCommissionFee
+        ? 25
+        : isMentorWithdrawal
+        ? 15
+        : configuredFeePercent;
       const flatFeeUsd = Math.max(0, Math.min(50, Number(web3Cfg.withdrawalFlatFeeUsd ?? 0) || 0));
       const rawFeeUsd = Number(((amountUsd * feePercent) / 100 + flatFeeUsd).toFixed(2));
       const requestedPromoCode = normalizePromoCode(body.promoCode);
@@ -1989,7 +1994,13 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         newProfitBalance: nextProfitBalance,
         message: `Withdrawal request #${wdId} ($${netPayoutUsd.toFixed(
           2
-        )} net after $${feeUsd.toFixed(2)} ${isMentorWithdrawal ? 'mentor fee (15%)' : 'fee'}${
+        )} net after $${feeUsd.toFixed(2)} ${
+          isMentorCommissionFee
+            ? 'referral commission fee (25%)'
+            : isMentorWithdrawal
+            ? 'mentor fee (15%)'
+            : 'fee'
+        }${
           appliedPromo ? `, promo ${appliedPromo.code} saved $${feeDiscountUsd.toFixed(2)}` : ''
         }) is locked and queued for Super Admin manual approval.`,
       });
@@ -2559,12 +2570,18 @@ export function registerWeb3PaymentRoutes(app: Express): void {
       const userMeta = await fsGetDocWithMeta(caller.idToken, `users/${caller.uid}`).catch(() => null);
       const isMentorWithdrawal =
         userMeta?.data?.isMentor === true || body.source === 'mentor_profit';
+      const isMentorCommissionFee =
+        isMentorWithdrawal && String(body.source || '') === 'mlm_commission';
       const web3Cfg = ((cfgDoc?.web3PaymentConfig as Record<string, unknown> | undefined) || {});
       const configuredFeePercent = Math.max(
         0,
         Math.min(15, Number(web3Cfg.withdrawalFeePercent ?? 0) || 0)
       );
-      const feePercent = isMentorWithdrawal ? 15 : configuredFeePercent;
+      const feePercent = isMentorCommissionFee
+        ? 25
+        : isMentorWithdrawal
+        ? 15
+        : configuredFeePercent;
       const flatFeeUsd = Math.max(0, Math.min(50, Number(web3Cfg.withdrawalFlatFeeUsd ?? 0) || 0));
       const baseFeeUsd = Number(((Math.max(0, amountUsd) * feePercent) / 100 + flatFeeUsd).toFixed(2));
       const discountPct = promo.type === 'withdrawal_fee_waiver' ? 100 : promo.discountPercent;

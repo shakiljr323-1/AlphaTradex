@@ -44,9 +44,9 @@ interface AdminKycManagementProps {
   draftConfig: PlatformConfig;
   setDraftConfig: React.Dispatch<React.SetStateAction<PlatformConfig>>;
   onSaveConfig: () => Promise<void>;
-  onApproveKyc: (uid: string, note?: string) => Promise<void>;
-  onRejectKyc: (uid: string, reason: string) => Promise<void>;
-  onRequestResubmission: (uid: string, reason: string) => Promise<void>;
+  onApproveKyc: (uid: string, note?: string) => Promise<{ emailSent?: boolean; emailError?: string } | void>;
+  onRejectKyc: (uid: string, reason: string) => Promise<{ emailSent?: boolean; emailError?: string } | void>;
+  onRequestResubmission: (uid: string, reason: string) => Promise<{ emailSent?: boolean; emailError?: string } | void>;
   onBulkApproveKyc: (uids: string[]) => Promise<number>;
   busy: boolean;
 }
@@ -229,28 +229,55 @@ export const AdminKycManagement: React.FC<AdminKycManagementProps> = ({
     setLocalMsg(null);
     try {
       if (mode === 'approve') {
-        await onApproveKyc(inspectedUser.uid, feedbackNote.trim());
-        setLocalMsg({
-          type: 'ok',
-          text: `Approved KYC for ${inspectedUser.fullName} (@${inspectedUser.handle}). Recorded in immutable Audit Log.`,
-        });
+        const res = await onApproveKyc(inspectedUser.uid, feedbackNote.trim());
+        setLocalMsg(
+          res?.emailError
+            ? {
+                type: 'err',
+                text: `Approved KYC for ${inspectedUser.fullName} (@${inspectedUser.handle}), but email failed: ${res.emailError}`,
+              }
+            : {
+                type: 'ok',
+                text: `Approved KYC for ${inspectedUser.fullName} (@${inspectedUser.handle}).${
+                  res?.emailSent ? ' Notification email sent.' : ''
+                } Recorded in immutable Audit Log.`,
+              }
+        );
       } else if (mode === 'reject') {
         const reason =
           feedbackNote.trim() || 'Document verification failed — details unclear or mismatched.';
-        await onRejectKyc(inspectedUser.uid, reason);
-        setLocalMsg({
-          type: 'ok',
-          text: `Rejected KYC for ${inspectedUser.fullName} with feedback note. Recorded in Audit Log.`,
-        });
+        const res = await onRejectKyc(inspectedUser.uid, reason);
+        setLocalMsg(
+          res?.emailError
+            ? {
+                type: 'err',
+                text: `Rejected KYC for ${inspectedUser.fullName}, but email failed: ${res.emailError}`,
+              }
+            : {
+                type: 'ok',
+                text: `Rejected KYC for ${inspectedUser.fullName} with feedback note.${
+                  res?.emailSent ? ' Notification email sent.' : ''
+                } Recorded in Audit Log.`,
+              }
+        );
       } else {
         const reason =
           feedbackNote.trim() ||
           'Please re-submit clearer Front/Back ID photos and a live selfie.';
-        await onRequestResubmission(inspectedUser.uid, reason);
-        setLocalMsg({
-          type: 'ok',
-          text: `Requested KYC re-submission from ${inspectedUser.fullName}. Recorded in Audit Log.`,
-        });
+        const res = await onRequestResubmission(inspectedUser.uid, reason);
+        setLocalMsg(
+          res?.emailError
+            ? {
+                type: 'err',
+                text: `Requested KYC re-submission from ${inspectedUser.fullName}, but email failed: ${res.emailError}`,
+              }
+            : {
+                type: 'ok',
+                text: `Requested KYC re-submission from ${inspectedUser.fullName}.${
+                  res?.emailSent ? ' Notification email sent.' : ''
+                } Recorded in Audit Log.`,
+              }
+        );
       }
     } catch (err) {
       setLocalMsg({

@@ -38,7 +38,6 @@ import {
   computeWithdrawalFeeBreakdown,
   formatTimestamp,
   MENTOR_MIN_WITHDRAWAL_USD,
-  MENTOR_WITHDRAWAL_FEE_PERCENT,
 } from '../utils/investmentMath';
 
 interface WithdrawalManagementViewProps {
@@ -100,6 +99,7 @@ interface WithdrawalManagementViewProps {
     code: string;
     context: 'withdrawal' | 'bonus';
     amountUsd?: number;
+    source?: 'package_profit' | 'mlm_commission' | 'mentor_profit';
   }) => Promise<{
     code: string;
     title: string;
@@ -265,6 +265,7 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
     configuredFeePercent: web3Config.withdrawalFeePercent,
     flatFeeUsd: web3Config.withdrawalFlatFeeUsd,
     isMentorWithdrawal,
+    source: payoutSource,
     promoDiscountPercent: appliedPromo?.discountPercent || 0,
   });
   const feePercent = feeBreakdown.feePercent;
@@ -288,6 +289,7 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
         code: clean,
         context: 'withdrawal',
         amountUsd: parsedAmount,
+        source: payoutSource,
       });
       setAppliedPromo({
         code: res.code,
@@ -1160,10 +1162,14 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
                 <div className="px-3.5 py-2 bg-amber-500/10 border-b border-dashed border-amber-500/30 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
                     <Receipt className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Mentor Withdrawal Fee Receipt</span>
+                    <span>
+                      {feeBreakdown.isMentorCommissionFee
+                        ? 'Referral Commission Fee Receipt'
+                        : 'Mentor Withdrawal Fee Receipt'}
+                    </span>
                   </span>
                   <span className="font-mono text-[11px] font-bold text-amber-300">
-                    {MENTOR_WITHDRAWAL_FEE_PERCENT}% Deduction
+                    {feePercent}% Deduction
                   </span>
                 </div>
               )}
@@ -1174,7 +1180,9 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
                 </div>
                 <div className="flex items-center justify-between text-slate-400">
                   <span className="font-sans">
-                    {isMentorWithdrawal
+                    {feeBreakdown.isMentorCommissionFee
+                      ? `Referral Commission Fee (${feePercent}% × $${parsedAmount.toFixed(2)})`
+                      : isMentorWithdrawal
                       ? `Mentor Fee (${feePercent}% × $${parsedAmount.toFixed(2)})`
                       : `Withdrawal Fee (${feePercent}%${flatFeeUsd > 0 ? ` + $${flatFeeUsd.toFixed(2)}` : ''})`}
                   </span>

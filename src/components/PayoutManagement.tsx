@@ -26,7 +26,6 @@ import {
   formatTimestamp,
   isMentorVolumeUnlockedForProfile,
   MENTOR_MIN_WITHDRAWAL_USD,
-  MENTOR_WITHDRAWAL_FEE_PERCENT,
 } from '../utils/investmentMath';
 
 interface PayoutManagementProps {
@@ -88,6 +87,7 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
     promoCode: string;
     netPayoutUsd: number;
     submittedAt: string;
+    isCommissionFee?: boolean;
   } | null>(null);
   const [expandedReceiptId, setExpandedReceiptId] = useState<string | null>(null);
 
@@ -117,7 +117,6 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
     0,
     Math.min(50, Number(platformConfig.web3PaymentConfig?.withdrawalFlatFeeUsd || 0))
   );
-  const feePercent = MENTOR_WITHDRAWAL_FEE_PERCENT;
 
   // Live Mentor earnings, commissions, volume unlock, and settlement totals
   const summary = useMemo(() => {
@@ -186,9 +185,11 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
         configuredFeePercent: platformConfig.web3PaymentConfig?.withdrawalFeePercent,
         flatFeeUsd,
         isMentorWithdrawal: true,
+        source: payoutSource,
       }),
-    [wdAmount, platformConfig.web3PaymentConfig?.withdrawalFeePercent, flatFeeUsd]
+    [wdAmount, platformConfig.web3PaymentConfig?.withdrawalFeePercent, flatFeeUsd, payoutSource]
   );
+  const feePercent = feeBreakdown.feePercent;
   const parsedAmount = feeBreakdown.grossUsd;
   const estimatedFeeUsd = feeBreakdown.totalFeeUsd;
   const estimatedNetUsd = feeBreakdown.netPayoutUsd;
@@ -325,6 +326,7 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
         promoCode: submission.promoCode,
         netPayoutUsd: submission.netPayoutUsd,
         submittedAt: formatTimestamp(null, Date.now()),
+        isCommissionFee: payoutSource === 'mlm_commission',
       });
 
       setWdAddress('');
@@ -472,7 +474,9 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
               </div>
               <div className="flex items-center justify-between text-amber-300">
                 <span className="font-sans">
-                  Mentor Fee Deduction ({lastReceipt.feePercent}%)
+                  {lastReceipt.isCommissionFee
+                    ? `Referral Commission Fee Deduction (${lastReceipt.feePercent}%)`
+                    : `Mentor Fee Deduction (${lastReceipt.feePercent}%)`}
                 </span>
                 <span>-{formatUsd(lastReceipt.feeUsd + lastReceipt.feeDiscountUsd)}</span>
               </div>
@@ -787,7 +791,9 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
 
                 <div className="flex items-center justify-between text-amber-300">
                   <span className="font-sans">
-                    Mentor Fee ({feePercent}% × {formatUsd(parsedAmount)})
+                    {feeBreakdown.isMentorCommissionFee
+                      ? `Referral Commission Fee (${feePercent}% × ${formatUsd(parsedAmount)})`
+                      : `Mentor Fee (${feePercent}% × ${formatUsd(parsedAmount)})`}
                   </span>
                   <span className="font-semibold">
                     {promoCode.trim()
@@ -826,7 +832,10 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
               </div>
 
               <div className="px-3.5 py-2 bg-slate-900/70 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
-                A mandatory <strong className="text-amber-300">{feePercent}% mentor deduction</strong>{' '}
+                A <strong className="text-amber-300">{feePercent}%</strong>{' '}
+                {feeBreakdown.isMentorCommissionFee
+                  ? 'referral commission withdrawal fee'
+                  : 'mentor deduction'}{' '}
                 is calculated automatically and recorded on your settlement receipt.
               </div>
             </div>

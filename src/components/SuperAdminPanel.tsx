@@ -1735,9 +1735,13 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                               onClick={async () => {
                                 setBusy(true);
                                 try {
-                                  await approveKyc(u.uid);
+                                  const res = await approveKyc(u.uid);
                                   setSelectedKycUids((prev) => prev.filter((id) => id !== u.uid));
-                                  notify('ok', `KYC approved for ${u.fullName}.`);
+                                  if (res?.emailError) {
+                                    notify('err', `KYC approved for ${u.fullName}, but email failed: ${res.emailError}`);
+                                  } else {
+                                    notify('ok', `KYC approved for ${u.fullName}.`);
+                                  }
                                 } catch (err) {
                                   notify('err', formatUiError(err));
                                 } finally {
@@ -1754,9 +1758,13 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                               onClick={async () => {
                                 setBusy(true);
                                 try {
-                                  await rejectKyc(u.uid);
+                                  const res = await rejectKyc(u.uid);
                                   setSelectedKycUids((prev) => prev.filter((id) => id !== u.uid));
-                                  notify('ok', `KYC rejected for ${u.fullName}.`);
+                                  if (res?.emailError) {
+                                    notify('err', `KYC rejected for ${u.fullName}, but email failed: ${res.emailError}`);
+                                  } else {
+                                    notify('ok', `KYC rejected for ${u.fullName}.`);
+                                  }
                                 } catch (err) {
                                   notify('err', formatUiError(err));
                                 } finally {
@@ -2374,8 +2382,12 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                                 onClick={async () => {
                                   setBusy(true);
                                   try {
-                                    await approveKyc(u.uid);
-                                    notify('ok', `KYC approved for ${u.fullName}.`);
+                                    const res = await approveKyc(u.uid);
+                                    if (res?.emailError) {
+                                      notify('err', `KYC approved for ${u.fullName}, but email failed: ${res.emailError}`);
+                                    } else {
+                                      notify('ok', `KYC approved for ${u.fullName}.`);
+                                    }
                                   } catch (err) {
                                     notify('err', formatUiError(err));
                                   } finally {
@@ -2414,8 +2426,12 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                                 onClick={async () => {
                                   setBusy(true);
                                   try {
-                                    await rejectKyc(u.uid);
-                                    notify('ok', `KYC rejected for ${u.fullName}.`);
+                                    const res = await rejectKyc(u.uid);
+                                    if (res?.emailError) {
+                                      notify('err', `KYC rejected for ${u.fullName}, but email failed: ${res.emailError}`);
+                                    } else {
+                                      notify('ok', `KYC rejected for ${u.fullName}.`);
+                                    }
                                   } catch (err) {
                                     notify('err', formatUiError(err));
                                   } finally {

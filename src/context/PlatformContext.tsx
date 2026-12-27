@@ -166,6 +166,11 @@ import {
   resolveMinClaimDays,
   sha256Hex,
 } from '../utils/investmentMath';
+import {
+  buildKycStatusEmail,
+  loadResendConfigFromFirestore,
+  sendViaSendEmailEndpoint,
+} from '../utils/resendEmailClient';
 
 interface KycDraft {
   fullName: string;
@@ -499,9 +504,9 @@ interface PlatformContextValue {
   ) => Promise<void>;
   approveCryptoDeposit: (deposit: CryptoDeposit, adminNote?: string) => Promise<void>;
   rejectCryptoDeposit: (deposit: CryptoDeposit, adminNote: string) => Promise<void>;
-  approveKyc: (targetUid: string, note?: string) => Promise<void>;
-  rejectKyc: (targetUid: string, reason?: string) => Promise<void>;
-  requestKycResubmission: (targetUid: string, reason: string) => Promise<void>;
+  approveKyc: (targetUid: string, note?: string) => Promise<{ emailSent?: boolean; emailError?: string } | void>;
+  rejectKyc: (targetUid: string, reason?: string) => Promise<{ emailSent?: boolean; emailError?: string } | void>;
+  requestKycResubmission: (targetUid: string, reason: string) => Promise<{ emailSent?: boolean; emailError?: string } | void>;
   setUserKycStatus: (
     targetUid: string,
     status: UserProfile['kycStatus'],
@@ -616,6 +621,7 @@ interface PlatformContextValue {
     code: string;
     context: 'withdrawal' | 'bonus';
     amountUsd?: number;
+    source?: 'package_profit' | 'mlm_commission' | 'mentor_profit';
   }) => Promise<{
     code: string;
     title: string;
@@ -3848,6 +3854,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const isMentorFee = Boolean(
       data.isMentorFee ?? (userProfile.isMentor || params.source === 'mentor_profit')
     );
+    const fallbackFeePct = isMentorFee
+      ? params.source === 'mlm_commission'
+        ? 25
+        : 15
+      : web3Cfg.withdrawalFeePercent || 0;
     const feeUsd = Number(data.feeUsd ?? 0);
     const grossUsd = Number(data.amountUsd ?? Number(amount.toFixed(2)));
     const netPayoutUsd = Number(data.netPayoutUsd ?? Math.max(0, grossUsd - feeUsd));
@@ -3855,7 +3866,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       withdrawalId: String(data.withdrawalId || ''),
       status: String(data.status || 'pending'),
       amountUsd: grossUsd,
-      feePercent: Number(data.feePercent ?? (isMentorFee ? 15 : web3Cfg.withdrawalFeePercent || 0)),
+      feePercent: Number(data.feePercent ?? fallbackFeePct),
       feeUsd,
       feeDiscountUsd: Number(data.feeDiscountUsd ?? 0),
       promoCode: String(data.promoCode || ''),
@@ -6127,7 +6138,64 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const approveKyc = async (targetUid: string, note = '') => {
+  const sendKycDecisionEmail = async (params: {
+    status: 'approved' | 'rejected' | 'resubmit';
+    userEmail: string;
+    userName?: string;
+    note?: string;
+  }): Promise<{ emailSent: boolean; emailError?: string }> => {
+    const cleanEmail = params.userEmail.trim();
+    if (!cleanEmail) return { emailSent: false };
+
+    try {
+      const caller = auth.currentUser;
+      if (!caller) {
+        return { emailSent: false, emailError: 'Admin session expired; KYC email was not sent.' };
+      }
+      const token = await caller.getIdToken();
+
+      // Always send via /api/send-email using the Firestore Secret Vault RESEND_API_KEY
+      // and safe ALPHATRDX <noreply@alphatrdx.com> sender on Cloudflare Pages (and preview parity).
+      const savedCfg = await loadResendConfigFromFirestore();
+      if (!savedCfg.kycStatusEmailEnabled) {
+        return { emailSent: false };
+      }
+
+      const tpl = buildKycStatusEmail({
+        status: params.status,
+        userName: params.userName,
+        note: params.note,
+      });
+
+      const sendRes = await sendViaSendEmailEndpoint({
+        idToken: token,
+        to: cleanEmail,
+        subject: tpl.subject,
+        html: tpl.html,
+        text: tpl.text,
+        apiKey: savedCfg.resendApiKey || undefined,
+        from: savedCfg.fromEmail,
+      });
+
+      if (!sendRes.success) {
+        return {
+          emailSent: false,
+          emailError: sendRes.error || 'KYC notification email failed via /api/send-email.',
+        };
+      }
+      return { emailSent: true };
+    } catch (err) {
+      return {
+        emailSent: false,
+        emailError: err instanceof Error ? err.message : 'Unable to send KYC notification email.',
+      };
+    }
+  };
+
+  const approveKyc = async (
+    targetUid: string,
+    note = ''
+  ): Promise<{ emailSent?: boolean; emailError?: string } | void> => {
     try {
       const userRef = doc(db, 'users', targetUid);
       const snap = await getDoc(userRef);
@@ -6151,10 +6219,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         amountUsd: 0,
       });
       if (targetUser?.email) {
-        void dispatchNotificationEvent({
-          eventType: 'kyc_approved',
+        return await sendKycDecisionEmail({
+          status: 'approved',
           userEmail: targetUser.email,
           userName: targetUser.fullName,
+          note: note.trim(),
         });
       }
     } catch (err) {
@@ -6162,7 +6231,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const rejectKyc = async (targetUid: string, reason = 'Document image unclear or details mismatch.') => {
+  const rejectKyc = async (
+    targetUid: string,
+    reason = 'Document image unclear or details mismatch.'
+  ): Promise<{ emailSent?: boolean; emailError?: string } | void> => {
     try {
       const userRef = doc(db, 'users', targetUid);
       const snap = await getDoc(userRef);
@@ -6186,11 +6258,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         amountUsd: 0,
       });
       if (targetUser?.email) {
-        void dispatchNotificationEvent({
-          eventType: 'kyc_rejected',
+        return await sendKycDecisionEmail({
+          status: 'rejected',
           userEmail: targetUser.email,
           userName: targetUser.fullName,
-          reason: cleanReason,
+          note: cleanReason,
         });
       }
     } catch (err) {
@@ -6198,7 +6270,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const requestKycResubmission = async (targetUid: string, reason: string) => {
+  const requestKycResubmission = async (
+    targetUid: string,
+    reason: string
+  ): Promise<{ emailSent?: boolean; emailError?: string } | void> => {
     try {
       const userRef = doc(db, 'users', targetUid);
       const snap = await getDoc(userRef);
@@ -6222,6 +6297,14 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         details: `Requested KYC re-submission: ${cleanReason}`.slice(0, 500),
         amountUsd: 0,
       });
+      if (targetUser?.email) {
+        return await sendKycDecisionEmail({
+          status: 'resubmit',
+          userEmail: targetUser.email,
+          userName: targetUser.fullName,
+          note: cleanReason,
+        });
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${targetUid}`);
     }
@@ -7841,6 +7924,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     code: string;
     context: 'withdrawal' | 'bonus';
     amountUsd?: number;
+    source?: 'package_profit' | 'mlm_commission' | 'mentor_profit';
   }) => {
     if (!authUser) throw new Error('Authentication required.');
     const idToken = await authUser.getIdToken();
@@ -7854,6 +7938,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         code: params.code.trim().toUpperCase(),
         context: params.context,
         amountUsd: Number(params.amountUsd || 0),
+        ...(params.source ? { source: params.source } : {}),
       }),
     });
     const data = (await res.json().catch(() => ({}))) as {
