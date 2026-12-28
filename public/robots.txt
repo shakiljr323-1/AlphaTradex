@@ -1,0 +1,43 @@
+User-agent: *
+Allow: /
+Allow: /terms
+Disallow: /api/
+Disallow: /admin
+Disallow: /admin/
+Disallow: /shakil
+Disallow: /shakil/
+Disallow: /__/
+
+# Dedicated major crawler allowances (Google, Bing / Yahoo, DuckDuckGo, Yandex, Apple)
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /shakil
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /shakil
+
+User-agent: Slurp
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /shakil
+
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /shakil
+
+User-agent: YandexBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /shakil
+
+Sitemap: https://alphatrdx.com/sitemap.xml
+Host: https://alphatrdx.com

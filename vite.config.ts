@@ -56,7 +56,15 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
           maximumFileSizeToCacheInBytes: 25 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/admin(\/|$)/i, /^\/402\.html$/],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/__\//,
+            /^\/admin(\/|$)/i,
+            /^\/shakil(\/|$)/i,
+            /^\/402\.html$/,
+            /^\/robots\.txt$/i,
+            /^\/sitemap\.xml$/i,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
