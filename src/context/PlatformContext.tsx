@@ -161,8 +161,10 @@ import {
   evaluateProfitClaimEligibility,
   formatTimestamp,
   generateHandleFromUid,
+  getWeeklyFridayWindow,
   isMentorVolumeUnlockedForProfile,
   MENTOR_MIN_WITHDRAWAL_USD,
+  MIN_CAPITAL_WITHDRAWAL_DAYS,
   resolveMinClaimDays,
   sha256Hex,
 } from '../utils/investmentMath';
@@ -3783,6 +3785,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (platformConfig.globalPaused || platformConfig.withdrawalsPaused) {
       throw new Error('Withdrawals are temporarily paused for scheduled maintenance by administration.');
     }
+    const fridayWindow = getWeeklyFridayWindow();
+    if (!fridayWindow.isFriday) {
+      throw new Error(
+        `Weekly withdrawal requests are open on Fridays only (UTC). Next window: ${fridayWindow.nextFridayLabel} (${fridayWindow.daysUntilFriday}d remaining).`
+      );
+    }
     const amount = Number(params.amountUsd);
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new Error('Enter a valid withdrawal USD amount.');
@@ -3900,6 +3908,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const metrics = computeInvestmentMetrics(inv, platformConfig.globalPaused);
+    if (!metrics.isCapitalUnlockEligible) {
+      throw new Error(
+        `Capital withdrawal unlocks 1 month (${MIN_CAPITAL_WITHDRAWAL_DAYS} days) after package purchase. ${metrics.daysRemainingForCapital} day${metrics.daysRemainingForCapital === 1 ? '' : 's'} remaining (unlocks ${metrics.capitalUnlockDateLabel}).`
+      );
+    }
     const breakdown = computeCapitalWithdrawalBreakdown(
       inv.capital,
       platformConfig.capitalWithdrawalFeePercent
@@ -3937,6 +3950,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         if (curInv.status === 'capital_requested' || curInv.status === 'capital_withdrawn') {
           throw new Error('Capital withdrawal already submitted for this package.');
+        }
+        const curMetrics = computeInvestmentMetrics(curInv, platformConfig.globalPaused);
+        if (!curMetrics.isCapitalUnlockEligible) {
+          throw new Error(
+            `Capital withdrawal unlocks 1 month (${MIN_CAPITAL_WITHDRAWAL_DAYS} days) after package purchase. ${curMetrics.daysRemainingForCapital} day${curMetrics.daysRemainingForCapital === 1 ? '' : 's'} remaining (unlocks ${curMetrics.capitalUnlockDateLabel}).`
+          );
         }
 
         tx.update(invRef, {
@@ -3987,6 +4006,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       boosterNodeToInvestment(node),
       platformConfig.globalPaused
     );
+    if (!metrics.isCapitalUnlockEligible) {
+      throw new Error(
+        `Capital withdrawal unlocks 1 month (${MIN_CAPITAL_WITHDRAWAL_DAYS} days) after booster purchase. ${metrics.daysRemainingForCapital} day${metrics.daysRemainingForCapital === 1 ? '' : 's'} remaining (unlocks ${metrics.capitalUnlockDateLabel}).`
+      );
+    }
     const breakdown = computeCapitalWithdrawalBreakdown(
       node.capital,
       platformConfig.capitalWithdrawalFeePercent
@@ -4021,6 +4045,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const curNode = nodeSnap.data() as BoosterNode;
         if (curNode.status === 'capital_requested' || curNode.status === 'capital_withdrawn') {
           throw new Error('Capital withdrawal already submitted for this booster package.');
+        }
+        const curMetrics = computeInvestmentMetrics(
+          boosterNodeToInvestment(curNode),
+          platformConfig.globalPaused
+        );
+        if (!curMetrics.isCapitalUnlockEligible) {
+          throw new Error(
+            `Capital withdrawal unlocks 1 month (${MIN_CAPITAL_WITHDRAWAL_DAYS} days) after booster purchase. ${curMetrics.daysRemainingForCapital} day${curMetrics.daysRemainingForCapital === 1 ? '' : 's'} remaining (unlocks ${curMetrics.capitalUnlockDateLabel}).`
+          );
         }
 
         tx.update(nodeRef, {

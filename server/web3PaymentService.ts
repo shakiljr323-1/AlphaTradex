@@ -1661,6 +1661,27 @@ export function registerWeb3PaymentRoutes(app: Express): void {
         return;
       }
 
+      const nowUtcDay = new Date().getUTCDay();
+      if (nowUtcDay !== 5) {
+        const daysUntilFriday = (5 - nowUtcDay + 7) % 7;
+        const nextFriday = new Date(Date.now() + daysUntilFriday * 86_400_000);
+        nextFriday.setUTCHours(0, 0, 0, 0);
+        const nextFridayLabel = nextFriday.toLocaleDateString('en-US', {
+          weekday: 'short',
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC',
+        });
+        res.status(403).json({
+          error: `Weekly withdrawal requests are open on Fridays only (UTC). Next withdrawal window opens ${nextFridayLabel} (${daysUntilFriday} day${
+            daysUntilFriday === 1 ? '' : 's'
+          } remaining).`,
+          code: 'FRIDAY_WITHDRAWAL_WINDOW_ONLY',
+        });
+        return;
+      }
+
       const paymentMethods = Array.isArray(platformCfg.paymentMethods)
         ? (platformCfg.paymentMethods as Array<Record<string, unknown>>)
         : [];

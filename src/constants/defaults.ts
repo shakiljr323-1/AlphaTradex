@@ -239,8 +239,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
       dailyPercent: 1.0,
       aiMode: 'AI Conservative Scalping',
       profitDays: 200,
-      capitalLockDays: 200,
-      minClaimDays: 7,
+      capitalLockDays: 30,
+      minClaimDays: 0,
       description: 'Low-volatility mean-reversion engine targeting steady weekday liquidity capture.'
     },
     {
@@ -250,8 +250,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
       dailyPercent: 1.5,
       aiMode: 'AI Trend & Momentum',
       profitDays: 200,
-      capitalLockDays: 200,
-      minClaimDays: 14,
+      capitalLockDays: 30,
+      minClaimDays: 0,
       description: 'Directional momentum models across BTC, ETH, and SOL perpetual pairs.'
     },
     {
@@ -261,8 +261,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
       dailyPercent: 2.3,
       aiMode: 'AI Multi-Pair Grid',
       profitDays: 200,
-      capitalLockDays: 200,
-      minClaimDays: 21,
+      capitalLockDays: 30,
+      minClaimDays: 0,
       description: 'High-frequency multi-pair grid execution with automated spread rebalancing.'
     },
     {
@@ -272,8 +272,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
       dailyPercent: 3.0,
       aiMode: 'AI Institutional Execution',
       profitDays: 200,
-      capitalLockDays: 70,
-      minClaimDays: 30,
+      capitalLockDays: 30,
+      minClaimDays: 0,
       description: 'Flagship institutional desk with 70 calendar-day principal withdrawal eligibility.'
     }
   ],
@@ -885,8 +885,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         dailyPercent: 1.0,
         boostPowerLabel: '1.25 TH/u',
         profitDays: 200,
-        capitalLockDays: 70,
-        minClaimDays: 7,
+        capitalLockDays: 30,
+        minClaimDays: 0,
         thermalEfficiency: '96.4%',
         description:
           'Entry compute allocation synced to the Alphatrdx.com harmonic relay with automatic Mon–Fri profit settlement.',
@@ -900,8 +900,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         dailyPercent: 1.15,
         boostPowerLabel: '4.10 TH/u',
         profitDays: 200,
-        capitalLockDays: 70,
-        minClaimDays: 14,
+        capitalLockDays: 30,
+        minClaimDays: 0,
         thermalEfficiency: '97.8%',
         description:
           'Balanced twin-ring execution node delivering steady weekday compute rewards and L1–L3 referral attribution.',
@@ -915,8 +915,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         dailyPercent: 1.3,
         boostPowerLabel: '7.65 TH/u',
         profitDays: 200,
-        capitalLockDays: 70,
-        minClaimDays: 21,
+        capitalLockDays: 30,
+        minClaimDays: 0,
         thermalEfficiency: '98.5%',
         description:
           'Multi-channel vector compute module engineered for high-throughput order-flow telemetry and priority compounding.',
@@ -930,8 +930,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
         dailyPercent: 1.5,
         boostPowerLabel: '16.40 TH/u',
         profitDays: 200,
-        capitalLockDays: 70,
-        minClaimDays: 30,
+        capitalLockDays: 30,
+        minClaimDays: 0,
         thermalEfficiency: '99.2%',
         description:
           'Flagship institutional compute cluster with maximum daily yield capacity, 70-day unlock structure, and launchpad priority.',

@@ -37,6 +37,7 @@ import {
 import {
   computeWithdrawalFeeBreakdown,
   formatTimestamp,
+  getWeeklyFridayWindow,
   MENTOR_MIN_WITHDRAWAL_USD,
 } from '../utils/investmentMath';
 
@@ -194,6 +195,7 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
     [savedPaymentMethods]
   );
 
+  const fridayWindow = getWeeklyFridayWindow();
   const isMentorWithdrawal = Boolean(userProfile.isMentor);
   const [payoutSource, setPayoutSource] = useState<'package_profit' | 'mlm_commission'>('package_profit');
   const [networkId, setNetworkId] = useState<string>(
@@ -591,6 +593,13 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!fridayWindow.isFriday) {
+      onNotify(
+        'err',
+        `Weekly withdrawal requests are open on Fridays only (UTC). Next window: ${fridayWindow.nextFridayLabel} (${fridayWindow.daysUntilFriday}d remaining).`
+      );
+      return;
+    }
     const amt = Number(amountInput);
     if (!Number.isFinite(amt) || amt <= 0) {
       onNotify('err', 'Enter a valid payout amount in USD.');
@@ -1365,11 +1374,23 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
               </div>
             )}
 
+            {!fridayWindow.isFriday && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200 flex items-start gap-2">
+                <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold text-amber-300">Weekly Friday Window:</span>{' '}
+                  Withdrawal requests are open every Friday (UTC) only. Next window:{' '}
+                  <strong className="font-mono text-white">{fridayWindow.nextFridayLabel}</strong> ({fridayWindow.daysUntilFriday}d left).
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={
                 submitting ||
                 busyAction ||
+                !fridayWindow.isFriday ||
                 enabledWithdrawMethods.length === 0 ||
                 Boolean(platformConfig.withdrawalsPaused) ||
                 kycBlockedForWithdrawals ||
@@ -1385,6 +1406,11 @@ export const WithdrawalManagementView: React.FC<WithdrawalManagementViewProps> =
                 </>
               ) : platformConfig.withdrawalsPaused ? (
                 <span>Withdrawals Temporarily Paused</span>
+              ) : !fridayWindow.isFriday ? (
+                <>
+                  <Clock className="w-4 h-4" />
+                  <span>Withdrawals Open Friday ({fridayWindow.daysUntilFriday}d)</span>
+                </>
               ) : require2fa && !isOtpVerifiedForCurrent ? (
                 <>
                   <Lock className="w-4 h-4" />

@@ -779,8 +779,7 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                         </p>
                         <p className="text-[11px] font-mono text-slate-400">
                           {node.boostPowerLabel} · {node.dailyPercent}%/day ·{' '}
-                          {metrics.completedProfitDays}/{node.totalProfitDays} weekdays ·{' '}
-                          {metrics.calendarDaysElapsed}/{metrics.minClaimDays}d min claim
+                          {metrics.completedProfitDays}/{node.totalProfitDays} weekdays · Weekly Claim (Friday)
                         </p>
                       </div>
                       <button
@@ -864,8 +863,7 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                         <>
                           <ShieldCheck className="h-3.5 w-3.5" />
                           <span>
-                            Claim unlocks in {metrics.daysRemainingForProfitClaim}d ({metrics.calendarDaysElapsed}/
-                            {metrics.minClaimDays}d · {metrics.profitClaimUnlockDateLabel})
+                            Claim opens Friday ({metrics.daysRemainingForProfitClaim}d · {metrics.profitClaimUnlockDateLabel})
                           </span>
                         </>
                       ) : (
@@ -884,7 +882,9 @@ export const BoosterEngineView: React.FC<BoosterEngineViewProps> = ({
                           onClick={onViewActivePackages}
                           className="w-full py-1.5 rounded-lg border border-orange-500/35 bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 text-[11px] font-semibold transition-colors"
                         >
-                          Capital Withdraw Request ({platformConfig.capitalWithdrawalFeePercent ?? 20}% Fee)
+                          {metrics.isCapitalUnlockEligible
+                            ? `Capital Withdraw Request (${platformConfig.capitalWithdrawalFeePercent ?? 20}% Fee)`
+                            : `Capital Unlocks in ${metrics.daysRemainingForCapital}d (${metrics.capitalUnlockDateLabel})`}
                         </button>
                       )}
                   </div>

@@ -397,6 +397,16 @@ export async function onRequestOptions() {
   });
 }
 
+export async function onRequestGet() {
+  return jsonResponse(200, {
+    ok: true,
+    active: true,
+    endpoint: '/api/send-email',
+    runtime: 'cloudflare-pages-function',
+    methodRequired: 'POST',
+  });
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
 

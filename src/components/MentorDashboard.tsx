@@ -828,7 +828,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                 ${inv.capital.toFixed(2)} (Non-withdrawable gift) · {inv.dailyPercent}%/day ·{' '}
                                 {volumeLocked
                                   ? `4× Vol: $${metricsSummary.mentorBrought.toFixed(0)}/$${metricsSummary.mentorRequired.toFixed(0)}`
-                                  : `Day ${metrics.completedProfitDays}/${inv.totalProfitDays} · ${metrics.calendarDaysElapsed}/${metrics.minClaimDays}d min claim`}
+                                  : `Day ${metrics.completedProfitDays}/${inv.totalProfitDays} · Weekly Friday Claim`}
                               </div>
                             </div>
                             <div className="flex items-center gap-3 shrink-0">
@@ -850,7 +850,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                     : !hasPurchasedPackage
                                     ? 'Buy Pkg First'
                                     : claimLockedByDays
-                                    ? `Unlocks in ${metrics.daysRemainingForProfitClaim}d`
+                                    ? `Friday (${metrics.daysRemainingForProfitClaim}d)`
                                     : 'Claimable'}
                                 </div>
                               </div>
@@ -872,10 +872,10 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                 </button>
                               ) : claimLockedByDays ? (
                                 <span
-                                  title={`Minimum ${metrics.minClaimDays} elapsed days required. Unlocks ${metrics.profitClaimUnlockDateLabel}.`}
+                                  title={`Weekly profit claims are open on Fridays only (UTC). Next claim window: ${metrics.profitClaimUnlockDateLabel}.`}
                                   className="px-2.5 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-300 font-mono text-[11px] font-semibold whitespace-nowrap"
                                 >
-                                  {metrics.daysRemainingForProfitClaim}d left
+                                  Friday ({metrics.daysRemainingForProfitClaim}d)
                                 </span>
                               ) : (
                                 <button
@@ -1074,7 +1074,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   {inv.aiMode} · Started {formatTimestamp(inv.createdAt)} · Non-withdrawable Gift ·{' '}
                                   {volumeLocked
                                     ? `4× Vol: $${metricsSummary.mentorBrought.toFixed(2)} / $${metricsSummary.mentorRequired.toFixed(2)}`
-                                    : `Min Claim: ${metrics.calendarDaysElapsed}/${metrics.minClaimDays}d`}
+                                    : 'Weekly Friday Claim'}
                                 </div>
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-semibold text-white tabular-nums">
@@ -1113,10 +1113,10 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   </button>
                                 ) : claimLockedByDays ? (
                                   <span
-                                    title={`Minimum ${metrics.minClaimDays} elapsed days required. Unlocks ${metrics.profitClaimUnlockDateLabel}.`}
+                                    title={`Weekly profit claims are open on Fridays only (UTC). Next claim window: ${metrics.profitClaimUnlockDateLabel}.`}
                                     className="inline-block px-3 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-300 font-mono text-[11px] font-semibold whitespace-nowrap"
                                   >
-                                    Unlocks in {metrics.daysRemainingForProfitClaim}d
+                                    Friday ({metrics.daysRemainingForProfitClaim}d)
                                   </span>
                                 ) : (
                                   <button

@@ -1150,7 +1150,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           ? `4× Vol: $${mentorVolumeStatus.broughtVolume.toFixed(0)}/$${mentorVolumeStatus.requiredVolume.toFixed(0)}`
                           : isLockedMentorVault
                           ? 'Awaiting package activation'
-                          : `${m.calendarDaysElapsed} / ${m.minClaimDays}d min claim`}
+                          : 'Weekly Claim (Friday)'}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
@@ -1184,7 +1184,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           : isLockedMentorVault
                           ? 'Paused until a package is purchased'
                           : isClaimElapsedLocked
-                          ? `Claims unlock ${m.profitClaimUnlockDateLabel} (${m.daysRemainingForProfitClaim}d left)`
+                          ? `Next Friday claim: ${m.profitClaimUnlockDateLabel} (${m.daysRemainingForProfitClaim}d)`
                           : `Est. ${m.estimatedCompletionLabel}`}
                       </div>
                     </td>
@@ -1250,10 +1250,10 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           </button>
                         ) : isClaimElapsedLocked ? (
                           <span
-                            title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${inv.packageName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
+                            title={`Weekly profit claims are open on Fridays only (UTC). Next claim window: ${m.profitClaimUnlockDateLabel}.`}
                             className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
                           >
-                            Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
+                            Claim Friday ({m.daysRemainingForProfitClaim}d)
                           </span>
                         ) : displayUnclaimed > 0 ? (
                           <button
@@ -1322,6 +1322,15 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         >
                           {inv.status === 'capital_withdrawn' ? 'Capital Settled' : 'Review Pending'}
                         </button>
+                      ) : !m.isCapitalUnlockEligible ? (
+                        <button
+                          type="button"
+                          disabled
+                          title={`Capital withdrawal unlocks 1 month (30 days) after purchase (${m.capitalUnlockDateLabel}).`}
+                          className="px-3 py-1 rounded border border-slate-700 bg-slate-800/70 text-slate-400 text-[11px] font-mono font-semibold cursor-not-allowed"
+                        >
+                          Capital in {m.daysRemainingForCapital}d ({m.capitalUnlockDateLabel})
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -1329,7 +1338,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             setCapitalTargetBooster(null);
                             setCapitalTargetInv(inv);
                           }}
-                          title={`Submit an anytime Capital Withdraw Request (${capitalFeePercent}% fee applies).`}
+                          title={`Submit a Capital Withdraw Request (${capitalFeePercent}% fee applies).`}
                           className="px-3 py-1 rounded bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-semibold"
                         >
                           Capital Withdraw Request ({capitalFeePercent}% Fee)
@@ -1416,7 +1425,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <td className="py-3.5 px-4 font-mono font-bold text-white tabular-nums whitespace-nowrap">
                       {node.capital.toFixed(2)} ₮
                       <div className="text-[11px] font-normal text-slate-400">
-                        {m.calendarDaysElapsed} / {m.minClaimDays}d min claim
+                        Weekly Claim (Friday)
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
@@ -1442,7 +1451,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       </div>
                       <div className="text-[10px] text-slate-500 mt-1">
                         {!m.isProfitClaimDateEligible
-                          ? `Claims unlock ${m.profitClaimUnlockDateLabel} (${m.daysRemainingForProfitClaim}d left)`
+                          ? `Next Friday claim: ${m.profitClaimUnlockDateLabel} (${m.daysRemainingForProfitClaim}d)`
                           : `Est. ${m.estimatedCompletionLabel}`}
                       </div>
                     </td>
@@ -1506,10 +1515,10 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       {node.status !== 'capital_requested' && node.status !== 'capital_withdrawn' && (
                         !m.isProfitClaimDateEligible ? (
                           <span
-                            title={`Minimum ${m.minClaimDays} elapsed days required before claiming profit for ${node.tierName}. Unlocks ${m.profitClaimUnlockDateLabel}.`}
+                            title={`Weekly profit claims are open on Fridays only (UTC). Next claim window: ${m.profitClaimUnlockDateLabel}.`}
                             className="inline-block px-2.5 py-1 rounded border border-amber-500/35 bg-amber-500/10 text-amber-300 text-[11px] font-mono font-semibold"
                           >
-                            Claim in {m.daysRemainingForProfitClaim}d ({m.calendarDaysElapsed}/{m.minClaimDays}d)
+                            Claim Friday ({m.daysRemainingForProfitClaim}d)
                           </span>
                         ) : m.unclaimedProfit > 0 ? (
                           <button
@@ -1576,6 +1585,15 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         >
                           {node.status === 'capital_withdrawn' ? 'Capital Settled' : 'Review Pending'}
                         </button>
+                      ) : !m.isCapitalUnlockEligible ? (
+                        <button
+                          type="button"
+                          disabled
+                          title={`Capital withdrawal unlocks 1 month (30 days) after booster purchase (${m.capitalUnlockDateLabel}).`}
+                          className="px-3 py-1 rounded border border-slate-700 bg-slate-800/70 text-slate-400 text-[11px] font-mono font-semibold cursor-not-allowed"
+                        >
+                          Capital in {m.daysRemainingForCapital}d ({m.capitalUnlockDateLabel})
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -1586,7 +1604,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                               packageNumber: boosterNodes.length - idx,
                             });
                           }}
-                          title={`Submit an anytime Capital Withdraw Request (${capitalFeePercent}% fee applies).`}
+                          title={`Submit a Capital Withdraw Request (${capitalFeePercent}% fee applies).`}
                           className="px-3 py-1 rounded bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-semibold"
                         >
                           Capital Withdraw Request ({capitalFeePercent}% Fee)
@@ -3164,20 +3182,20 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <div className="space-y-1">
                       <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-orange-400 font-bold">
                         <Unlock className="w-4 h-4" />
-                        Anytime Principal Liquidity · All Packages Eligible
+                        Principal Liquidity · Unlocks After 30 Days (1 Month)
                       </div>
                       <h2 className="font-display font-bold text-white text-xl sm:text-2xl">
                         Capital Withdraw Request Center
                       </h2>
                       <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                        Withdraw your principal capital anytime from any active AI Trading Package or{' '}
+                        Withdraw your principal capital after a minimum of 1 month (30 days) from purchase on any active AI Trading Package or{' '}
                         {boosterBrandLabel} Package via a Capital Withdraw Request. A flat{' '}
-                        <strong className="text-amber-300">{capitalFeePercent}% fee</strong> applies on anytime capital
+                        <strong className="text-amber-300">{capitalFeePercent}% fee</strong> applies on capital
                         withdrawals ({100 - capitalFeePercent}% net capital payout), settled by administration after review.
                       </p>
                     </div>
                     <span className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold shrink-0">
-                      Anytime Fee: {capitalFeePercent}% · Net Payout: {100 - capitalFeePercent}%
+                      Min Lock: 30 Days · Fee: {capitalFeePercent}% · Net: {100 - capitalFeePercent}%
                     </span>
                   </div>
 
@@ -3509,15 +3527,15 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-400">Min Profit Claim:</span>
+                            <span className="text-slate-400">Profit Claim:</span>
                             <span className="font-mono font-semibold text-amber-300 tabular-nums">
-                              {minClaimDays} Elapsed Days
+                              Every Friday (Weekly)
                             </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-slate-400">Capital Withdraw:</span>
                             <span className="font-mono font-semibold text-amber-300 tabular-nums">
-                              Anytime ({capitalFeePercent}% Fee)
+                              After 30 Days ({capitalFeePercent}% Fee)
                             </span>
                           </div>
                         </div>
@@ -5204,6 +5222,12 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           ? capitalTargetBooster.node.capital
           : 0;
         const modalBreakdown = computeCapitalWithdrawalBreakdown(targetPrincipal, capitalFeePercent);
+        const targetMetrics = capitalTargetInv
+          ? computeInvestmentMetrics(capitalTargetInv, platformConfig.globalPaused)
+          : capitalTargetBooster
+          ? getBoosterMetrics(capitalTargetBooster.node)
+          : null;
+        const isCapitalLocked = Boolean(targetMetrics && !targetMetrics.isCapitalUnlockEligible);
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-4">
@@ -5280,7 +5304,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">
-                      Anytime Capital Withdraw Fee ({modalBreakdown.feePercent}%):
+                      Capital Withdraw Fee ({modalBreakdown.feePercent}%):
                     </span>
                     <strong className="font-mono text-rose-600 tabular-nums">
                       -${modalBreakdown.feeUsd.toFixed(2)}
@@ -5349,6 +5373,15 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono text-xs"
                   />
                 </div>
+                {isCapitalLocked && targetMetrics && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>
+                      Capital withdrawal unlocks 1 month (30 days) after purchase.{' '}
+                      <strong>{targetMetrics.daysRemainingForCapital}d remaining</strong> (unlocks {targetMetrics.capitalUnlockDateLabel}).
+                    </span>
+                  </div>
+                )}
                 {platformConfig.withdrawalsPaused && (
                   <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -5368,11 +5401,13 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={busyAction || Boolean(platformConfig.withdrawalsPaused)}
+                    disabled={busyAction || Boolean(platformConfig.withdrawalsPaused) || isCapitalLocked}
                     className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Submit Capital Withdraw Request
+                    {isCapitalLocked && targetMetrics
+                      ? `Unlocks in ${targetMetrics.daysRemainingForCapital}d`
+                      : 'Submit Capital Withdraw Request'}
                   </button>
                 </div>
               </form>

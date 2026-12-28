@@ -24,6 +24,7 @@ import { CryptoNetwork } from '../types/platform';
 import {
   computeWithdrawalFeeBreakdown,
   formatTimestamp,
+  getWeeklyFridayWindow,
   isMentorVolumeUnlockedForProfile,
   MENTOR_MIN_WITHDRAWAL_USD,
 } from '../utils/investmentMath';
@@ -100,6 +101,7 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
   const [settlementSearch, setSettlementSearch] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
 
+  const fridayWindow = getWeeklyFridayWindow();
   const activeNetworkId = enabledWithdrawMethods.some((m) => m.id === wdNetwork)
     ? wdNetwork
     : enabledWithdrawMethods[0]?.id || 'USDT_TRC20';
@@ -256,6 +258,13 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
   const handleSubmitSettlement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userProfile) return;
+    if (!fridayWindow.isFriday) {
+      emitFeedback(
+        'err',
+        `Weekly withdrawal requests are open on Fridays only (UTC). Next window: ${fridayWindow.nextFridayLabel} (${fridayWindow.daysUntilFriday}d remaining).`
+      );
+      return;
+    }
 
     const amt = Number(wdAmount);
     if (!Number.isFinite(amt) || amt <= 0) {
@@ -849,10 +858,22 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
               <span>Save payout destination to vault accounts</span>
             </label>
 
+            {!fridayWindow.isFriday && (
+              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200 flex items-start gap-2">
+                <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold text-amber-300">Weekly Friday Window:</span>{' '}
+                  Withdrawal requests open every Friday (UTC) only. Next window:{' '}
+                  <strong className="font-mono text-white">{fridayWindow.nextFridayLabel}</strong> ({fridayWindow.daysUntilFriday}d left).
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={
                 submitting ||
+                !fridayWindow.isFriday ||
                 !summary.isVolumeUnlocked ||
                 Boolean(platformConfig.withdrawalsPaused) ||
                 kycBlocked ||
@@ -863,11 +884,13 @@ export const PayoutManagement: React.FC<PayoutManagementProps> = ({
               <span>
                 {submitting
                   ? 'Routing to Vault Settlement...'
+                  : !fridayWindow.isFriday
+                  ? `Withdrawals Open Friday (${fridayWindow.daysUntilFriday}d)`
                   : !summary.isVolumeUnlocked
                   ? 'Unlock Volume Target to Withdraw'
                   : 'Submit Settlement Withdrawal'}
               </span>
-              {!submitting && summary.isVolumeUnlocked && <ArrowUpRight className="w-3.5 h-3.5" />}
+              {!submitting && fridayWindow.isFriday && summary.isVolumeUnlocked && <ArrowUpRight className="w-3.5 h-3.5" />}
             </button>
           </form>
         </div>

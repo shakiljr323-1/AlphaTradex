@@ -1,22 +1,62 @@
 import { BoosterNode, BoosterTierConfig, Investment, InvestmentPackage } from '../types/platform';
 
 export const DEFAULT_MIN_CLAIM_DAYS_BY_PACKAGE_ID: Record<string, number> = {
-  starter: 7,
-  growth: 14,
-  pro: 21,
-  elite: 30,
-  'spark-core': 7,
-  spark_core: 7,
-  'pulse-node': 14,
-  pulse_node: 14,
-  'vector-array': 21,
-  vector_array: 21,
-  'sovereign-cluster': 30,
-  sovereign_cluster: 30,
-  mentor_gifted: 7,
+  starter: 0,
+  growth: 0,
+  pro: 0,
+  elite: 0,
+  'spark-core': 0,
+  spark_core: 0,
+  'pulse-node': 0,
+  pulse_node: 0,
+  'vector-array': 0,
+  vector_array: 0,
+  'sovereign-cluster': 0,
+  sovereign_cluster: 0,
+  mentor_gifted: 0,
 };
 
-export const FALLBACK_MIN_CLAIM_DAYS = 7;
+export const FALLBACK_MIN_CLAIM_DAYS = 0;
+export const WEEKLY_CLAIM_DAY_UTC = 5; // Friday (0=Sun ... 5=Fri ... 6=Sat)
+export const MIN_CAPITAL_WITHDRAWAL_DAYS = 30; // Minimum 1 month (30 calendar days)
+
+export interface WeeklyFridayWindow {
+  isFriday: boolean;
+  daysUntilFriday: number;
+  nextFridayMs: number;
+  nextFridayLabel: string;
+}
+
+export function getWeeklyFridayWindow(nowMs: number = Date.now()): WeeklyFridayWindow {
+  const now = new Date(nowMs);
+  const utcDay = now.getUTCDay();
+  const isFriday = utcDay === WEEKLY_CLAIM_DAY_UTC;
+  if (isFriday) {
+    return {
+      isFriday: true,
+      daysUntilFriday: 0,
+      nextFridayMs: nowMs,
+      nextFridayLabel: 'Today (Friday UTC)',
+    };
+  }
+  const daysUntilFriday = (WEEKLY_CLAIM_DAY_UTC - utcDay + 7) % 7;
+  const nextFriday = new Date(nowMs);
+  nextFriday.setUTCHours(0, 0, 0, 0);
+  nextFriday.setUTCDate(nextFriday.getUTCDate() + daysUntilFriday);
+  const nextFridayLabel = nextFriday.toLocaleDateString('en-US', {
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+  return {
+    isFriday: false,
+    daysUntilFriday,
+    nextFridayMs: nextFriday.getTime(),
+    nextFridayLabel,
+  };
+}
 
 export interface InvestmentScheduleMetrics {
   completedProfitDays: number;
@@ -206,22 +246,23 @@ export function computeInvestmentMetrics(
   const totalProfitGenerated = Number((completedProfitDays * dailyDollarTarget).toFixed(2));
   const unclaimedProfit = Math.max(0, Number((totalProfitGenerated - (investment.claimedProfit || 0)).toFixed(2)));
 
+  const fridayWindow = getWeeklyFridayWindow(nowMs);
   const minClaimDays = resolveMinClaimDays({
     packageId: investment.packageId,
     minClaimDays:
       typeof minClaimDaysOverride === 'number' && Number.isFinite(minClaimDaysOverride) && minClaimDaysOverride >= 0
         ? minClaimDaysOverride
-        : investment.minClaimDays,
+        : 0,
   });
-  const daysRemainingForProfitClaim = Math.max(0, minClaimDays - calendarDaysElapsed);
-  const isProfitClaimDateEligible = calendarDaysElapsed >= minClaimDays;
-  const profitClaimUnlockDate = new Date(investment.startedAtMs + minClaimDays * MS_PER_DAY);
+  const daysRemainingForProfitClaim = fridayWindow.daysUntilFriday;
+  const isProfitClaimDateEligible = fridayWindow.isFriday;
   const claimableNowProfit = isProfitClaimDateEligible ? unclaimedProfit : 0;
 
-  const lockDays = investment.capitalLockDays || totalProfitDays;
+  const lockDays = MIN_CAPITAL_WITHDRAWAL_DAYS;
   const daysRemainingForCapital = Math.max(0, lockDays - calendarDaysElapsed);
-  // Anytime capital withdrawal is enabled for all user-purchased packages (20% capital withdrawal fee applies).
-  const isCapitalUnlockEligible = !investment.isMentorGifted;
+  // Capital withdrawal requires at least 30 calendar days (1 month) after purchase.
+  const isCapitalUnlockEligible =
+    !investment.isMentorGifted && calendarDaysElapsed >= lockDays;
   const unlockDate = new Date(investment.startedAtMs + lockDays * MS_PER_DAY);
 
   return {
@@ -242,11 +283,7 @@ export function computeInvestmentMetrics(
     minClaimDays,
     daysRemainingForProfitClaim,
     isProfitClaimDateEligible,
-    profitClaimUnlockDateLabel: profitClaimUnlockDate.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    }),
+    profitClaimUnlockDateLabel: fridayWindow.nextFridayLabel,
     claimableNowProfit,
     isCapitalUnlockEligible,
     daysRemainingForCapital,
@@ -396,7 +433,7 @@ export function evaluateProfitClaimEligibility(params: {
     const rem = metrics.daysRemainingForProfitClaim;
     return {
       eligible: false,
-      reason: `Profit claiming for ${params.investment.packageName} requires at least ${metrics.minClaimDays} elapsed days (${metrics.calendarDaysElapsed}/${metrics.minClaimDays} days elapsed — ${rem} day${rem === 1 ? '' : 's'} remaining, unlocks ${metrics.profitClaimUnlockDateLabel}).`,
+      reason: `Weekly profit claiming for ${params.investment.packageName} is open on Fridays only (UTC). Next claim window opens ${metrics.profitClaimUnlockDateLabel} (${rem} day${rem === 1 ? '' : 's'} remaining).`,
       claimableAmount: 0,
       minClaimDays: metrics.minClaimDays,
       calendarDaysElapsed: metrics.calendarDaysElapsed,
