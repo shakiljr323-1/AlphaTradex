@@ -181,6 +181,9 @@ function createFirestoreInstance(): Firestore {
       // Note: Never call enableNetwork(db) while already online — in Firebase v13.4.0
       // calling enableNetwork while a Watch stream is open triggers INTERNAL ASSERTION FAILED (ID: ca9).
       experimentalAutoDetectLongPolling: true,
+      experimentalLongPollingOptions: {
+        timeoutSeconds: 20,
+      },
       localCache: memoryLocalCache(),
     };
     return initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId);
@@ -490,41 +493,23 @@ export async function testConnection(): Promise<void> {
   }
 
   // Wait for Firebase Auth persistence to hydrate and give the initial Watch stream
-  // a brief head start so the probe does not compete with or interrupt the handshake.
+  // time to establish before running the startup connectivity probe.
   await waitForInitialAuthHydration(3000);
-  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await new Promise((resolve) => setTimeout(resolve, 2500));
 
   if (isBrowserOfflineOrHidden()) {
     scheduleOnlineRetry();
     return;
   }
 
-  const retryDelaysMs = [2500, 5000];
-  const probe = () => getDocFromServer(doc(db, 'test', 'connection'));
-
-  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
-    if (isBrowserOfflineOrHidden()) {
-      scheduleOnlineRetry();
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (!isFirestoreOfflineError(error)) {
       return;
     }
-    try {
-      await probe();
-      return;
-    } catch (error) {
-      if (!isFirestoreOfflineError(error)) {
-        return;
-      }
-      if (attempt < retryDelaysMs.length) {
-        await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
-      } else {
-        scheduleOnlineRetry();
-        if (!isBrowserOfflineOrHidden()) {
-          console.warn(
-            'Cloud Firestore backend is temporarily unreachable; operating in offline mode until reconnected.'
-          );
-        }
-      }
-    }
+    // Firestore SDK handles its own exponential backoff reconnect; only re-probe when browser comes back online.
+    scheduleOnlineRetry();
   }
 }
 

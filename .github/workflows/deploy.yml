@@ -32,6 +32,7 @@ jobs:
       - name: Build production bundle for GitHub Pages
         env:
           VITE_BASE_PATH: '/${{ github.event.repository.name }}/'
+          VITE_GENERATE_404_HTML: 'true'
         run: npm run build
 
       - name: Upload Pages artifact

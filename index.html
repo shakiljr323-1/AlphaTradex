@@ -1097,6 +1097,12 @@
               message: 'Alphatrdx.com is balancing peak market traffic. Your session will reconnect automatically.'
             };
           }
+          if (numeric === 'UPDATE') {
+            return {
+              badge: 'NEW BUILD • ASSET SYNCING',
+              message: 'Alphatrdx.com finished deploying an update. Tap Retry Connection to load the latest version.'
+            };
+          }
           return {
             badge: numeric + ' • TERMINAL GATEWAY SYNCING',
             message: 'Alphatrdx.com encountered an unexpected gateway interruption and is restoring your session.'
@@ -1127,6 +1133,9 @@
         function hideAlphatrdxSplash() {
           if (isErrorMode || isDismissed) return;
           isDismissed = true;
+          try {
+            window.sessionStorage.removeItem('atx_bundle_retry');
+          } catch (e) {}
           if (cycleTimer) {
             window.clearInterval(cycleTimer);
             cycleTimer = null;
@@ -1167,10 +1176,70 @@
           retryBtn.addEventListener('click', triggerReconnect);
         }
 
-        // Handle Vite dynamic chunk load failures during edge outages
+        function isSameOriginAppScript(src) {
+          if (!src) return false;
+          try {
+            var resolved = new URL(src, window.location.href);
+            if (resolved.origin !== window.location.origin) return false;
+            var p = resolved.pathname || '';
+            // Ignore service worker registration scripts and Cloudflare-injected scripts
+            if (/^\/cdn-cgi\//i.test(p) || /registerSW\.js$/i.test(p) || /\/sw\.js$/i.test(p)) {
+              return false;
+            }
+            return p.indexOf('/assets/') !== -1 || p.indexOf('/src/main') !== -1;
+          } catch (e) {
+            return false;
+          }
+        }
+
+        function recoverFromStaleBundle() {
+          var alreadyRetried = false;
+          try {
+            alreadyRetried = window.sessionStorage.getItem('atx_bundle_retry') === '1';
+          } catch (e) {}
+
+          if (alreadyRetried) {
+            showAlphatrdxError('UPDATE');
+            return;
+          }
+
+          try {
+            window.sessionStorage.setItem('atx_bundle_retry', '1');
+          } catch (e) {}
+
+          var tasks = [];
+          if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+            tasks.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(
+                  regs.map(function (reg) {
+                    return reg.unregister().catch(function () {});
+                  })
+                );
+              }).catch(function () {})
+            );
+          }
+          if (window.caches && window.caches.keys) {
+            tasks.push(
+              window.caches.keys().then(function (keys) {
+                return Promise.all(
+                  keys.map(function (k) {
+                    return window.caches.delete(k).catch(function () {});
+                  })
+                );
+              }).catch(function () {})
+            );
+          }
+
+          Promise.all(tasks).finally(function () {
+            window.location.reload();
+          });
+        }
+
+        // Handle Vite dynamic chunk load failures after fresh deployments
         window.addEventListener('vite:preloadError', function (evt) {
           if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
-          showAlphatrdxError(402);
+          recoverFromStaleBundle();
         });
 
         // Detect ?error=402, ?status=402, or #error=402 immediately on load
@@ -1188,10 +1257,17 @@
           showAlphatrdxError(initialErrorCode);
         } else {
           startLoadingCycle();
-          // Catch fatal pre-mount bundle/chunk loading errors (e.g. HTTP 402/503 blocking JS assets)
+          // Only recover when a same-origin app bundle script fails pre-mount (ignore third-party/ad-blocked/CF scripts)
           window.addEventListener('error', function (evt) {
-            if (!isDismissed && !isErrorMode && evt && evt.target && evt.target.tagName === 'SCRIPT') {
-              showAlphatrdxError(402);
+            if (
+              !isDismissed &&
+              !isErrorMode &&
+              evt &&
+              evt.target &&
+              evt.target.tagName === 'SCRIPT' &&
+              isSameOriginAppScript(evt.target.src || evt.target.getAttribute('src'))
+            ) {
+              recoverFromStaleBundle();
             }
           }, true);
         }

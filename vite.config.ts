@@ -60,7 +60,6 @@ export default defineConfig(() => {
             /^\/api\//,
             /^\/__\//,
             /^\/admin(\/|$)/i,
-            /^\/shakil(\/|$)/i,
             /^\/402\.html$/,
             /^\/robots\.txt$/i,
             /^\/sitemap\.xml$/i,
