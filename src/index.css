@@ -310,6 +310,74 @@ html:not([data-theme="gold-glassy"]) :is(
   will-change: opacity;
 }
 
+@keyframes atx-flip-tick {
+  0% {
+    opacity: 0.45;
+    transform: perspective(600px) rotateX(-16deg) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(600px) rotateX(0deg) translateY(0);
+  }
+}
+
+@keyframes atx-ring-orbit-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes atx-ring-orbit-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes atx-gold-sheen {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.42;
+  }
+  42% {
+    opacity: 0.14;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.animate-atx-flip-tick {
+  animation: atx-flip-tick 340ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: center center;
+}
+
+.animate-atx-orbit-slow {
+  animation: atx-ring-orbit-slow 96s linear infinite;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.animate-atx-orbit-reverse {
+  animation: atx-ring-orbit-reverse 128s linear infinite;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.animate-atx-gold-sheen {
+  animation: atx-gold-sheen 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rig-frame-eco,
   .animate-rig-frame-pro,
@@ -317,6 +385,12 @@ html:not([data-theme="gold-glassy"]) :is(
   .animate-rig-frame-overdrive {
     animation: none;
     opacity: 0.7;
+  }
+  .animate-atx-flip-tick,
+  .animate-atx-orbit-slow,
+  .animate-atx-orbit-reverse,
+  .animate-atx-gold-sheen {
+    animation: none;
   }
 }
 
