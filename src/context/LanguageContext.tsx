@@ -219,7 +219,7 @@ export const LanguageSwitcher: React.FC<{
             <option
               key={code}
               value={code}
-              className="bg-slate-900 text-white"
+              className={variant === 'dark' ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}
             >
               {compact ? item.shortLabel : `${item.flag} ${item.nativeName}`}
             </option>

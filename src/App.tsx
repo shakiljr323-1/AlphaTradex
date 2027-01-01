@@ -153,7 +153,7 @@ const AppRouter: React.FC = () => {
   if (isAdminRoute) {
     return (
       <>
-        <AiRobotBackdrop forceObsidian />
+        <AiRobotBackdrop />
         <AdminRouteGate onExitAdmin={exitAdminRoute} />
         <OfflineIndicator />
       </>
@@ -190,7 +190,7 @@ const AppRouter: React.FC = () => {
 
     return (
       <>
-        <AiRobotBackdrop forceObsidian />
+        <AiRobotBackdrop />
         <UserVaultDashboard
           initialSection={dashTargetTab}
           onOpenMentorDashboard={userProfile?.isMentor ? openMentorDashboard : undefined}

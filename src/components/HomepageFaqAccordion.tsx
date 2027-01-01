@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { NavSection, PlatformConfig } from '../types/platform';
+import { useTheme } from '../context/ThemeContext';
 
 type FaqCategory =
   | 'all'
@@ -42,6 +43,7 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
   onOpenAuth,
   onOpenDashboard,
 }) => {
+  const { isWhiteGlass } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState<FaqCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [openIds, setOpenIds] = useState<string[]>(['deposit-funding']);
@@ -303,22 +305,40 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
   return (
     <section
       aria-labelledby="homepage-faq-heading"
-      className="bg-[#0B111E]/82 backdrop-blur-md border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6"
+      className={`rounded-3xl p-6 sm:p-8 space-y-6 ${
+        isWhiteGlass
+          ? 'wg-neu-card'
+          : 'bg-[#0B111E]/82 backdrop-blur-md border border-slate-800 shadow-xl'
+      }`}
     >
       {/* Header & Search */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-800/80">
+      <div
+        className={`flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b ${
+          isWhiteGlass ? 'border-slate-200/90' : 'border-slate-800/80'
+        }`}
+      >
         <div className="space-y-1.5 max-w-2xl">
-          <div className="flex items-center gap-2 text-xs font-medium text-amber-400">
+          <div
+            className={`flex items-center gap-2 text-xs font-medium ${
+              isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+            }`}
+          >
             <HelpCircle className="w-4 h-4 shrink-0" />
             <span>Self-Service Knowledge Center</span>
           </div>
           <h2
             id="homepage-faq-heading"
-            className="font-display font-bold text-white text-xl sm:text-2xl tracking-tight text-balance"
+            className={`font-display font-bold text-xl sm:text-2xl tracking-tight text-balance ${
+              isWhiteGlass ? 'text-slate-900' : 'text-white'
+            }`}
           >
             Frequently Asked Questions on Vault Deposits &amp; AI Packages
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          <p
+            className={`text-xs sm:text-sm leading-relaxed ${
+              isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+            }`}
+          >
             Live answers synchronized with current {platformConfig.companyName} deposit channels,
             package yields, weekday earning schedules, and payout policies.
           </p>
@@ -327,21 +347,33 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
         {/* Instant Search Input */}
         <div className="w-full lg:w-80 space-y-2 shrink-0">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search
+              className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                isWhiteGlass ? 'text-slate-500' : 'text-slate-400'
+              }`}
+            />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search TXID, USDT, weekend, lock, KYC..."
               aria-label="Search frequently asked questions"
-              className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-700/90 bg-slate-900/90 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+              className={`w-full pl-9 pr-9 py-2.5 rounded-xl text-xs focus:outline-none transition-colors ${
+                isWhiteGlass
+                  ? 'wg-input'
+                  : 'border border-slate-700/90 bg-slate-900/90 text-white placeholder:text-slate-500 focus:border-amber-500'
+              }`}
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear FAQ search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                  isWhiteGlass
+                    ? 'text-slate-500 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -355,7 +387,11 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
         <div
           role="tablist"
           aria-label="FAQ topic categories"
-          className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-800 text-xs"
+          className={`flex flex-wrap items-center gap-1 p-1 rounded-xl text-xs ${
+            isWhiteGlass
+              ? 'wg-segment'
+              : 'bg-slate-900/90 border border-slate-800'
+          }`}
         >
           {categories.map((cat) => {
             const count =
@@ -370,9 +406,13 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-amber-600 text-white'
+                    ? isWhiteGlass
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'bg-amber-600 text-white'
+                    : isWhiteGlass
+                    ? 'text-slate-700 hover:text-slate-950'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -386,7 +426,11 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
           type="button"
           onClick={toggleExpandAll}
           disabled={filteredFaqs.length === 0}
-          className="text-xs font-medium text-slate-300 hover:text-amber-300 transition-colors whitespace-nowrap self-start sm:self-auto disabled:opacity-40"
+          className={`text-xs font-medium transition-colors whitespace-nowrap self-start sm:self-auto disabled:opacity-40 cursor-pointer ${
+            isWhiteGlass
+              ? 'text-slate-700 hover:text-amber-700'
+              : 'text-slate-300 hover:text-amber-300'
+          }`}
         >
           {allVisibleOpen ? 'Collapse All Answers' : 'Expand All Answers'}
         </button>
@@ -394,11 +438,15 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
 
       {/* Accordion List */}
       {filteredFaqs.length === 0 ? (
-        <div className="py-10 text-center space-y-3 border-t border-slate-800/80">
-          <p className="text-sm font-medium text-white">
+        <div
+          className={`py-10 text-center space-y-3 border-t ${
+            isWhiteGlass ? 'border-slate-200/90' : 'border-slate-800/80'
+          }`}
+        >
+          <p className={`text-sm font-medium ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
             No matching questions found for &ldquo;{searchQuery}&rdquo;
           </p>
-          <p className="text-xs text-slate-400">
+          <p className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
             Try searching a broader term like deposit, package, profit, or withdrawal.
           </p>
           <button
@@ -407,13 +455,23 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
               setSearchQuery('');
               setSelectedCategory('all');
             }}
-            className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white transition-colors"
+            className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              isWhiteGlass
+                ? 'wg-neu-button text-slate-800 hover:text-amber-800'
+                : 'bg-slate-800 hover:bg-slate-700 text-white'
+            }`}
           >
             Reset FAQ Filters
           </button>
         </div>
       ) : (
-        <div className="divide-y divide-slate-800/80 border-t border-b border-slate-800/80">
+        <div
+          className={`divide-y border-t border-b ${
+            isWhiteGlass
+              ? 'divide-slate-200/90 border-slate-200/90'
+              : 'divide-slate-800/80 border-slate-800/80'
+          }`}
+        >
           {filteredFaqs.map((item, idx) => {
             const isOpen = openIds.includes(item.id);
             const vote = helpfulVotes[item.id];
@@ -429,20 +487,28 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                   aria-expanded={isOpen}
                   aria-controls={panelId}
                   onClick={() => toggleItem(item.id)}
-                  className="w-full py-4 sm:py-5 text-left flex items-start justify-between gap-4 group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg"
+                  className="w-full py-4 sm:py-5 text-left flex items-start justify-between gap-4 group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg cursor-pointer"
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <span className="font-mono text-xs text-amber-400/90 tabular-nums pt-0.5 shrink-0">
+                    <span
+                      className={`font-mono text-xs tabular-nums pt-0.5 shrink-0 ${
+                        isWhiteGlass ? 'text-amber-700 font-semibold' : 'text-amber-400/90'
+                      }`}
+                    >
                       {indexLabel}.
                     </span>
                     <div className="min-w-0 space-y-1">
-                      <div className="text-xs text-slate-400">
+                      <div className={`text-xs ${isWhiteGlass ? 'text-slate-500' : 'text-slate-400'}`}>
                         {item.categoryLabel}
                       </div>
                       <h3
                         className={`font-display font-semibold text-sm sm:text-base transition-colors ${
                           isOpen
-                            ? 'text-amber-300'
+                            ? isWhiteGlass
+                              ? 'text-amber-800'
+                              : 'text-amber-300'
+                            : isWhiteGlass
+                            ? 'text-slate-900 group-hover:text-amber-800'
                             : 'text-white group-hover:text-amber-200'
                         }`}
                       >
@@ -452,8 +518,14 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                   </div>
 
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-400 shrink-0 mt-1 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-amber-400' : 'group-hover:text-white'
+                    className={`w-4 h-4 shrink-0 mt-1 transition-transform duration-200 ${
+                      isOpen
+                        ? isWhiteGlass
+                          ? 'rotate-180 text-amber-700'
+                          : 'rotate-180 text-amber-400'
+                        : isWhiteGlass
+                        ? 'text-slate-500 group-hover:text-slate-900'
+                        : 'text-slate-400 group-hover:text-white'
                     }`}
                   />
                 </button>
@@ -465,34 +537,62 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                     aria-labelledby={buttonId}
                     className="pl-9 sm:pl-10 pr-2 pb-5 space-y-4"
                   >
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-4xl">
+                    <p
+                      className={`text-xs sm:text-sm leading-relaxed max-w-4xl ${
+                        isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                      }`}
+                    >
                       {item.answer}
                     </p>
 
-                    <ul className="space-y-1.5 text-xs text-slate-300">
+                    <ul
+                      className={`space-y-1.5 text-xs ${
+                        isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                      }`}
+                    >
                       {item.highlights.map((point) => (
                         <li key={point} className="flex items-start gap-2">
-                          <span className="text-amber-400 font-mono select-none">–</span>
+                          <span
+                            className={`font-mono select-none ${
+                              isWhiteGlass ? 'text-amber-700 font-bold' : 'text-amber-400'
+                            }`}
+                          >
+                            –
+                          </span>
                           <span>{point}</span>
                         </li>
                       ))}
                     </ul>
 
-                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3 text-xs border-t border-slate-800/60">
-                      <div className="flex flex-wrap items-center gap-3 text-slate-400">
+                    <div
+                      className={`pt-2 flex flex-wrap items-center justify-between gap-3 text-xs border-t ${
+                        isWhiteGlass ? 'border-slate-200/80' : 'border-slate-800/60'
+                      }`}
+                    >
+                      <div
+                        className={`flex flex-wrap items-center gap-3 ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
                         {vote === 'yes' ? (
-                          <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-medium ${
+                              isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                            }`}
+                          >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Glad this answered your question.</span>
                           </span>
                         ) : vote === 'need_help' ? (
-                          <span className="text-amber-300">
+                          <span className={isWhiteGlass ? 'text-amber-800' : 'text-amber-300'}>
                             Need account-specific help?{' '}
                             {isSignedIn && onOpenDashboard ? (
                               <button
                                 type="button"
                                 onClick={() => onOpenDashboard('dashboard')}
-                                className="underline font-semibold hover:text-white"
+                                className={`underline font-semibold cursor-pointer ${
+                                  isWhiteGlass ? 'hover:text-slate-950' : 'hover:text-white'
+                                }`}
                               >
                                 Open Live Support inside your Vault Dashboard
                               </button>
@@ -500,7 +600,9 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onOpenAuth('signin')}
-                                className="underline font-semibold hover:text-white"
+                                className={`underline font-semibold cursor-pointer ${
+                                  isWhiteGlass ? 'hover:text-slate-950' : 'hover:text-white'
+                                }`}
                               >
                                 Sign in to open a tracked Support Ticket
                               </button>
@@ -515,7 +617,11 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                               onClick={() =>
                                 setHelpfulVotes((prev) => ({ ...prev, [item.id]: 'yes' }))
                               }
-                              className="text-slate-200 hover:text-emerald-400 font-medium underline underline-offset-4 transition-colors"
+                              className={`font-medium underline underline-offset-4 transition-colors cursor-pointer ${
+                                isWhiteGlass
+                                  ? 'text-slate-800 hover:text-emerald-700'
+                                  : 'text-slate-200 hover:text-emerald-400'
+                              }`}
                             >
                               Yes, resolved
                             </button>
@@ -525,7 +631,11 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                               onClick={() =>
                                 setHelpfulVotes((prev) => ({ ...prev, [item.id]: 'need_help' }))
                               }
-                              className="text-slate-400 hover:text-amber-300 font-medium underline underline-offset-4 transition-colors"
+                              className={`font-medium underline underline-offset-4 transition-colors cursor-pointer ${
+                                isWhiteGlass
+                                  ? 'text-slate-600 hover:text-amber-700'
+                                  : 'text-slate-400 hover:text-amber-300'
+                              }`}
                             >
                               Still need help
                             </button>
@@ -537,7 +647,11 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
                         <button
                           type="button"
                           onClick={() => handleActionClick(item.actionType)}
-                          className="inline-flex items-center gap-1.5 text-amber-400 hover:text-amber-300 font-semibold whitespace-nowrap transition-colors"
+                          className={`inline-flex items-center gap-1.5 font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                            isWhiteGlass
+                              ? 'text-amber-700 hover:text-amber-900'
+                              : 'text-amber-400 hover:text-amber-300'
+                          }`}
                         >
                           <span>{item.actionLabel}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -554,14 +668,18 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
 
       {/* Quiet Bottom Action Footer */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-xs">
-        <p className="text-slate-400">
+        <p className={isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}>
           Still have an account-specific question about a transaction ID or payout?{' '}
           {platformConfig.supportLinks?.supportEmail && (
             <>
               Reach our desk at{' '}
               <a
                 href={`mailto:${platformConfig.supportLinks.supportEmail}`}
-                className="text-amber-300 hover:text-amber-200 font-medium underline underline-offset-4"
+                className={`font-medium underline underline-offset-4 ${
+                  isWhiteGlass
+                    ? 'text-amber-700 hover:text-amber-900'
+                    : 'text-amber-300 hover:text-amber-200'
+                }`}
               >
                 {platformConfig.supportLinks.supportEmail}
               </a>{' '}
@@ -574,7 +692,7 @@ export const HomepageFaqAccordion: React.FC<HomepageFaqAccordionProps> = ({
           onClick={() =>
             isSignedIn && onOpenDashboard ? onOpenDashboard('dashboard') : onOpenAuth('signup')
           }
-          className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
+          className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors cursor-pointer"
         >
           <span>{isSignedIn ? 'Open Vault Dashboard' : 'Get Started Free'}</span>
           <ArrowRight className="w-3.5 h-3.5" />

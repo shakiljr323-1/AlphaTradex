@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 
 export type PuzzleShape = 'jigsaw' | 'shield' | 'heart';
 type CaptchaStatus = 'idle' | 'dragging' | 'success' | 'error';
@@ -493,6 +494,7 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
   title = 'Slide to complete the puzzle',
   tolerancePx = 7,
 }) => {
+  const { isWhiteGlass } = useTheme();
   const [spec, setSpec] = useState<PuzzleSpec>(() => generatePuzzleSpec());
   const [status, setStatus] = useState<CaptchaStatus>('idle');
   const [ratio, setRatio] = useState<number>(0);
@@ -918,9 +920,15 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
 
   const trackShellBorder =
     status === 'success'
-      ? 'border-emerald-400/70 shadow-[inset_3px_3px_8px_rgba(0,0,0,0.75),0_0_20px_rgba(16,185,129,0.28)]'
+      ? isWhiteGlass
+        ? 'border-emerald-500/75 shadow-[inset_3px_3px_8px_rgba(148,163,184,0.28),0_0_16px_rgba(16,185,129,0.22)]'
+        : 'border-emerald-400/70 shadow-[inset_3px_3px_8px_rgba(0,0,0,0.75),0_0_20px_rgba(16,185,129,0.28)]'
       : status === 'error'
-      ? 'border-rose-500/70 shadow-[inset_3px_3px_8px_rgba(0,0,0,0.75),0_0_18px_rgba(244,63,94,0.25)]'
+      ? isWhiteGlass
+        ? 'border-rose-500/75 shadow-[inset_3px_3px_8px_rgba(148,163,184,0.28),0_0_16px_rgba(244,63,94,0.2)]'
+        : 'border-rose-500/70 shadow-[inset_3px_3px_8px_rgba(0,0,0,0.75),0_0_18px_rgba(244,63,94,0.25)]'
+      : isWhiteGlass
+      ? 'border-slate-300/80 shadow-[inset_4px_4px_9px_rgba(148,163,184,0.34),inset_-4px_-4px_9px_rgba(255,255,255,0.95)]'
       : 'border-amber-400/25 shadow-[inset_4px_4px_10px_rgba(0,0,0,0.88),inset_-2px_-2px_6px_rgba(255,255,255,0.03)]';
 
   return (
@@ -931,11 +939,17 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
       onClick={(e) => {
         if (e.target === e.currentTarget && status !== 'success') onCloseRef.current();
       }}
-      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+      className={`fixed inset-0 z-[120] flex items-center justify-center p-4 backdrop-blur-md ${
+        isWhiteGlass ? 'bg-slate-900/35' : 'bg-black/75'
+      }`}
     >
       <div
         data-shake-tick={shakeTick}
-        className={`relative w-full max-w-[404px] rounded-2xl bg-[#141416]/95 border border-amber-400/25 shadow-[0_28px_80px_rgba(0,0,0,0.85),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_0_rgba(254,243,199,0.12)] overflow-hidden ${
+        className={`relative w-full max-w-[404px] rounded-2xl overflow-hidden ${
+          isWhiteGlass
+            ? 'wg-neu-card border border-white/95 shadow-[0_28px_70px_rgba(71,85,105,0.28)]'
+            : 'bg-[#141416]/95 border border-amber-400/25 shadow-[0_28px_80px_rgba(0,0,0,0.85),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_0_rgba(254,243,199,0.12)]'
+        } ${
           status === 'error' ? 'animate-atx-captcha-shake' : ''
         }`}
       >
@@ -958,11 +972,13 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
           <div className="text-center space-y-1">
             <h2
               id="atx-puzzle-captcha-title"
-              className="font-display font-bold text-lg text-white tracking-tight"
+              className={`font-display font-bold text-lg tracking-tight ${
+                isWhiteGlass ? 'text-slate-900' : 'text-white'
+              }`}
             >
               {title}
             </h2>
-            <p className="text-[11px] text-slate-400">
+            <p className={`text-[11px] ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
               {status === 'success'
                 ? 'Security check passed · Continuing securely'
                 : 'Drag the gold arrow right to align the cutout'}
@@ -977,6 +993,8 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
                 ? 'border-emerald-400/70'
                 : status === 'error'
                 ? 'border-rose-500/70'
+                : isWhiteGlass
+                ? 'border-slate-300/80 shadow-md'
                 : 'border-amber-400/25'
             }`}
           >
@@ -1033,7 +1051,9 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
           {/* Smooth Horizontal Slider Track */}
           <div
             ref={trackRef}
-            className={`relative h-[48px] rounded-xl bg-[#0e0f13] border select-none overflow-hidden transition-all duration-200 ${trackShellBorder}`}
+            className={`relative h-[48px] rounded-xl border select-none overflow-hidden transition-all duration-200 ${
+              isWhiteGlass ? 'bg-[#e6edf5]' : 'bg-[#0e0f13]'
+            } ${trackShellBorder}`}
           >
             {/* Dynamic Progress Fill */}
             <div
@@ -1051,11 +1071,17 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
               <span
                 className={`transition-opacity duration-150 ${
                   status === 'success'
-                    ? 'text-emerald-300 font-semibold opacity-100'
+                    ? isWhiteGlass
+                      ? 'text-emerald-700 font-semibold opacity-100'
+                      : 'text-emerald-300 font-semibold opacity-100'
                     : status === 'error'
-                    ? 'text-rose-300 font-semibold opacity-100'
+                    ? isWhiteGlass
+                      ? 'text-rose-700 font-semibold opacity-100'
+                      : 'text-rose-300 font-semibold opacity-100'
                     : ratio > 0.14
                     ? 'opacity-0'
+                    : isWhiteGlass
+                    ? 'text-slate-600 opacity-100'
                     : 'text-slate-400 opacity-100'
                 }`}
               >
@@ -1092,7 +1118,7 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
                   ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 shadow-[0_0_18px_rgba(16,185,129,0.55)] cursor-default'
                   : status === 'error'
                   ? 'bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-[0_0_16px_rgba(244,63,94,0.45)]'
-                  : 'bg-gradient-to-b from-[#FDE68A] via-[#F5B041] to-[#D4AF37] text-slate-950 shadow-[0_4px_14px_rgba(0,0,0,0.65),0_0_16px_rgba(245,176,65,0.32),inset_0_1px_1px_rgba(255,255,255,0.65)] hover:brightness-105'
+                  : 'bg-gradient-to-b from-[#FDE68A] via-[#F5B041] to-[#D4AF37] text-slate-950 shadow-[0_4px_14px_rgba(0,0,0,0.45),0_0_16px_rgba(245,176,65,0.32),inset_0_1px_1px_rgba(255,255,255,0.65)] hover:brightness-105'
               }`}
             >
               {status === 'success' ? (
@@ -1106,7 +1132,11 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
           </div>
 
           {/* Footer Controls: Close (X) & Refresh (↻) bottom-left */}
-          <div className="flex items-center justify-between pt-1 border-t border-white/[0.07]">
+          <div
+            className={`flex items-center justify-between pt-2 border-t ${
+              isWhiteGlass ? 'border-slate-200/90' : 'border-white/[0.07]'
+            }`}
+          >
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -1115,7 +1145,11 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
                 }}
                 aria-label="Close verification"
                 title="Close"
-                className="w-9 h-9 rounded-lg neu-obsidian-button flex items-center justify-center text-slate-300 hover:text-amber-300 cursor-pointer"
+                className={`w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer ${
+                  isWhiteGlass
+                    ? 'wg-neu-button text-slate-700 hover:text-amber-700'
+                    : 'neu-obsidian-button text-slate-300 hover:text-amber-300'
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1126,7 +1160,11 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
                   onClick={handleRefresh}
                   disabled={status === 'success'}
                   aria-label="Refresh puzzle"
-                  className="w-9 h-9 rounded-lg neu-obsidian-button flex items-center justify-center text-slate-300 hover:text-amber-300 disabled:opacity-45 cursor-pointer"
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center disabled:opacity-45 cursor-pointer ${
+                    isWhiteGlass
+                      ? 'wg-neu-button text-slate-700 hover:text-amber-700'
+                      : 'neu-obsidian-button text-slate-300 hover:text-amber-300'
+                  }`}
                 >
                   <RefreshCw
                     className={`w-4 h-4 transition-transform duration-500 ${
@@ -1136,15 +1174,27 @@ export const PuzzleSliderCaptchaModal: React.FC<PuzzleSliderCaptchaModalProps> =
                 </button>
                 <span
                   role="tooltip"
-                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 -top-8 px-2 py-0.5 rounded bg-[#0c0d11] border border-amber-400/30 text-[10px] font-medium text-amber-200 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                  className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -top-8 px-2 py-0.5 rounded border text-[10px] font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 ${
+                    isWhiteGlass
+                      ? 'bg-white border-slate-200 text-slate-800 shadow-sm'
+                      : 'bg-[#0c0d11] border-amber-400/30 text-amber-200'
+                  }`}
                 >
                   Refresh
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <div
+              className={`flex items-center gap-1.5 text-[11px] ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
+              <ShieldCheck
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                }`}
+              />
               <span>{brandName} Security</span>
             </div>
           </div>

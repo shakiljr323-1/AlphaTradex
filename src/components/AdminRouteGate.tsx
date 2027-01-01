@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { sendEmailVerification } from 'firebase/auth';
 import { ArrowLeft, Lock, ShieldAlert } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { useTheme } from '../context/ThemeContext';
 import { AUTH_ACTION_CODE_SETTINGS, sanitizeAuthErrorMessage } from '../lib/firebase';
 import { SuperAdminPanel } from './SuperAdminPanel';
 import { AlphatradexLogo3D } from './AlphatradexLogo3D';
@@ -11,6 +12,7 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
 }) => {
   const { authUser, authReady, isAdminUser, signInWithGoogle, signInWithEmail, signOutUser } =
     usePlatform();
+  const { isWhiteGlass } = useTheme();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -54,7 +56,12 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
   };
 
   if (!authReady) {
-    return <div className="min-h-screen bg-[#050811]" aria-busy="true" />;
+    return (
+      <div
+        className={`min-h-screen ${isWhiteGlass ? 'bg-[#EEF2F7]' : 'bg-[#050811]'}`}
+        aria-busy="true"
+      />
+    );
   }
 
   if (authUser && authUser.emailVerified && isAdminUser) {
@@ -67,30 +74,60 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
 
   return (
     <div className="relative z-10 min-h-screen flex items-center justify-center p-6">
-      <div className="neu-obsidian-panel max-w-md w-full rounded-3xl overflow-hidden">
-        <div className="glass-obsidian-bar px-6 py-5 text-white flex items-center justify-between border-b border-amber-400/20">
+      <div
+        className={`max-w-md w-full rounded-3xl overflow-hidden ${
+          isWhiteGlass ? 'wg-neu-card' : 'neu-obsidian-panel'
+        }`}
+      >
+        <div
+          className={`px-6 py-5 flex items-center justify-between border-b ${
+            isWhiteGlass
+              ? 'wg-glass-bar border-slate-200/90 text-slate-900'
+              : 'glass-obsidian-bar border-amber-400/20 text-white'
+          }`}
+        >
           <div className="flex items-center gap-3">
             <AlphatradexLogo3D variant="mark" size="md" companyName="Alphatrdx.com" />
             <div>
               <h1 className="font-display font-bold text-base text-gold-gradient">
                 Super Admin Sign-In Gate
               </h1>
-              <p className="text-[11px] font-mono text-slate-400">Restricted Route · /shakil</p>
+              <p
+                className={`text-[11px] font-mono ${
+                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
+                Restricted Route · /shakil
+              </p>
             </div>
           </div>
-          <div className="neu-obsidian-inset w-9 h-9 rounded-xl flex items-center justify-center">
-            <Lock className="w-4 h-4 text-amber-400" />
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+            }`}
+          >
+            <Lock className={`w-4 h-4 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`} />
           </div>
         </div>
 
         <div className="p-6 space-y-4">
           {authUser && !authUser.emailVerified && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-100 space-y-2.5">
-              <div className="flex items-center gap-2 font-semibold text-amber-300">
+            <div
+              className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                isWhiteGlass
+                  ? 'bg-amber-50 border-amber-300 text-amber-900'
+                  : 'bg-amber-500/10 border-amber-400/30 text-amber-100'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 font-semibold ${
+                  isWhiteGlass ? 'text-amber-800' : 'text-amber-300'
+                }`}
+              >
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>Email Verification Required</span>
               </div>
-              <p className="text-amber-100/85">
+              <p className={isWhiteGlass ? 'text-amber-900/90' : 'text-amber-100/85'}>
                 Please verify your email address before accessing administrative controls, or sign
                 in with the authorized Google administrator account.
               </p>
@@ -99,7 +136,7 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
                   type="button"
                   disabled={busy}
                   onClick={handleSendVerification}
-                  className="neu-gold-button px-3 py-1.5 rounded-lg text-xs disabled:opacity-60"
+                  className="neu-gold-button px-3 py-1.5 rounded-lg text-xs text-slate-950 font-bold disabled:opacity-60 cursor-pointer"
                 >
                   Send Verification Email
                 </button>
@@ -107,7 +144,11 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
                   type="button"
                   disabled={busy}
                   onClick={handleRefreshVerification}
-                  className="neu-obsidian-button px-3 py-1.5 rounded-lg text-slate-100 font-semibold disabled:opacity-60"
+                  className={`px-3 py-1.5 rounded-lg font-semibold disabled:opacity-60 cursor-pointer ${
+                    isWhiteGlass
+                      ? 'wg-neu-button text-slate-800 hover:text-amber-800'
+                      : 'neu-obsidian-button text-slate-100'
+                  }`}
                 >
                   Refresh Status
                 </button>
@@ -115,7 +156,11 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
                   type="button"
                   disabled={busy}
                   onClick={signOutUser}
-                  className="neu-obsidian-button px-3 py-1.5 rounded-lg text-amber-200 font-semibold"
+                  className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                    isWhiteGlass
+                      ? 'wg-neu-button text-amber-800 hover:text-slate-900'
+                      : 'neu-obsidian-button text-amber-200'
+                  }`}
                 >
                   Switch Account
                 </button>
@@ -124,19 +169,29 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
           )}
 
           {authUser && authUser.emailVerified && !isAdminUser && (
-            <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-400/30 text-xs text-red-200 space-y-2">
-              <div className="flex items-center gap-2 font-semibold text-red-300">
+            <div
+              className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                isWhiteGlass
+                  ? 'bg-red-50 border-red-300 text-red-900'
+                  : 'bg-red-500/10 border-red-400/30 text-red-200'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 font-semibold ${
+                  isWhiteGlass ? 'text-red-700' : 'text-red-300'
+                }`}
+              >
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>Unauthorized Account ({authUser.email})</span>
               </div>
-              <p className="text-red-200/85">
+              <p className={isWhiteGlass ? 'text-red-800' : 'text-red-200/85'}>
                 This account does not hold Super Admin privileges. Sign in with an authorized
                 administrator account to continue.
               </p>
               <button
                 type="button"
                 onClick={signOutUser}
-                className="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-500 text-white font-semibold transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold transition-colors cursor-pointer"
               >
                 Switch Account
               </button>
@@ -144,13 +199,25 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
           )}
 
           {infoMsg && (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-xs text-emerald-200">
+            <div
+              className={`p-3 rounded-xl border text-xs ${
+                isWhiteGlass
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-200'
+              }`}
+            >
               {infoMsg}
             </div>
           )}
 
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-400/30 text-xs text-red-200">
+            <div
+              className={`p-3 rounded-xl border text-xs ${
+                isWhiteGlass
+                  ? 'bg-red-50 border-red-300 text-red-800'
+                  : 'bg-red-500/10 border-red-400/30 text-red-200'
+              }`}
+            >
               {errorMsg}
             </div>
           )}
@@ -179,17 +246,21 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
                 setBusy(false);
               }
             }}
-            className="neu-gold-button w-full py-2.5 px-4 rounded-xl text-sm disabled:opacity-60"
+            className="neu-gold-button w-full py-2.5 px-4 rounded-xl text-sm text-slate-950 font-bold disabled:opacity-60 cursor-pointer"
           >
             Sign In with Authorized Google Admin
           </button>
 
           <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-amber-400/15" />
-            <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">
+            <div className={`h-px flex-1 ${isWhiteGlass ? 'bg-slate-300/80' : 'bg-amber-400/15'}`} />
+            <span
+              className={`text-[11px] font-mono uppercase tracking-wider ${
+                isWhiteGlass ? 'text-slate-500' : 'text-slate-400'
+              }`}
+            >
               or credentials
             </span>
-            <div className="h-px flex-1 bg-amber-400/15" />
+            <div className={`h-px flex-1 ${isWhiteGlass ? 'bg-slate-300/80' : 'bg-amber-400/15'}`} />
           </div>
 
           <form
@@ -231,7 +302,11 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Admin email"
-              className="neu-obsidian-inset w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/60"
+              className={`w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none ${
+                isWhiteGlass
+                  ? 'wg-input'
+                  : 'neu-obsidian-inset text-white placeholder:text-slate-500 focus:border-amber-400/60'
+              }`}
             />
             <input
               type="password"
@@ -239,22 +314,38 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Admin password"
-              className="neu-obsidian-inset w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/60"
+              className={`w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none ${
+                isWhiteGlass
+                  ? 'wg-input'
+                  : 'neu-obsidian-inset text-white placeholder:text-slate-500 focus:border-amber-400/60'
+              }`}
             />
             <button
               type="submit"
               disabled={busy}
-              className="neu-obsidian-button w-full py-2.5 px-4 rounded-xl text-amber-100 hover:text-white text-sm font-semibold disabled:opacity-60"
+              className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold disabled:opacity-60 cursor-pointer ${
+                isWhiteGlass
+                  ? 'wg-neu-button text-slate-900 hover:text-amber-800'
+                  : 'neu-obsidian-button text-amber-100 hover:text-white'
+              }`}
             >
               Authenticate Admin
             </button>
           </form>
 
-          <div className="pt-3 border-t border-amber-400/15 flex justify-center">
+          <div
+            className={`pt-3 border-t flex justify-center ${
+              isWhiteGlass ? 'border-slate-200' : 'border-amber-400/15'
+            }`}
+          >
             <button
               type="button"
               onClick={() => onExitAdmin(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-amber-200 transition-colors"
+              className={`inline-flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                isWhiteGlass
+                  ? 'text-slate-600 hover:text-amber-700'
+                  : 'text-slate-400 hover:text-amber-200'
+              }`}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Return to Alphatrdx.com

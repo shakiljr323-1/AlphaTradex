@@ -646,6 +646,95 @@ html[data-theme="white-glass"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(217, 119, 6, 0.55);
 }
 
+/* Semantic surface harmonization inside White 3D Glassy Neumorphism mode
+   (keeps Tailwind color utilities untouched so contrast stays explicit & reliable). */
+html[data-theme="white-glass"] .obsidian-spotlight-canvas {
+  background-color: #eef2f7;
+  background-image:
+    radial-gradient(circle at 22% 16%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0) 52%),
+    radial-gradient(circle at 82% 24%, rgba(245, 158, 11, 0.11) 0%, rgba(245, 158, 11, 0) 48%),
+    radial-gradient(circle at 72% 84%, rgba(14, 165, 233, 0.085) 0%, rgba(14, 165, 233, 0) 50%),
+    linear-gradient(160deg, #f7f9fc 0%, #edf2f8 52%, #e4ebf4 100%);
+}
+
+html[data-theme="white-glass"] .glass-obsidian-gold {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(241, 245, 249, 0.8) 100%);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.16),
+    -10px -10px 26px rgba(255, 255, 255, 0.86),
+    14px 18px 36px rgba(100, 116, 139, 0.18);
+}
+
+html[data-theme="white-glass"] .glass-obsidian-bar {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 250, 252, 0.92) 50%, rgba(255, 255, 255, 0.88) 100%);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  border-color: rgba(203, 213, 225, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 10px 28px rgba(100, 116, 139, 0.14);
+}
+
+html[data-theme="white-glass"] .neu-obsidian-panel,
+html[data-theme="white-glass"] .neu-obsidian-card {
+  background: linear-gradient(148deg, #ffffff 0%, #eaeff6 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    -9px -9px 22px rgba(255, 255, 255, 0.94),
+    11px 13px 28px rgba(148, 163, 184, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+html[data-theme="white-glass"] .neu-obsidian-tile {
+  background: linear-gradient(145deg, #ffffff 0%, #e9eef5 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    -7px -7px 16px rgba(255, 255, 255, 0.94),
+    8px 10px 20px rgba(148, 163, 184, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+html[data-theme="white-glass"] .neu-obsidian-inset {
+  background-color: #e8eef5;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  box-shadow:
+    inset 4px 4px 9px rgba(148, 163, 184, 0.32),
+    inset -4px -4px 9px rgba(255, 255, 255, 0.96);
+}
+
+html[data-theme="white-glass"] .neu-obsidian-button {
+  background: linear-gradient(148deg, #ffffff 0%, #e8eef6 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    -5px -5px 12px rgba(255, 255, 255, 0.96),
+    6px 7px 16px rgba(148, 163, 184, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+html[data-theme="white-glass"] .neu-obsidian-button:hover:not(:disabled) {
+  border-color: rgba(217, 119, 6, 0.45);
+}
+
+html[data-theme="white-glass"] .neu-obsidian-button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 3px 3px 8px rgba(148, 163, 184, 0.36),
+    inset -3px -3px 8px rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme="white-glass"] .neu-gold-button {
+  background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 62%, #d97706 100%);
+  border: 1px solid rgba(254, 243, 199, 0.92);
+  box-shadow:
+    -4px -4px 12px rgba(255, 255, 255, 0.9),
+    6px 10px 22px rgba(217, 119, 6, 0.3),
+    inset 0 1px 1px rgba(255, 255, 255, 0.72);
+}
+
 /* Reusable White 3D Glassy Neumorphism surface classes */
 .wg-glass-panel {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 249, 0.78) 100%);

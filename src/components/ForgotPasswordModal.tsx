@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { PuzzleSliderCaptchaModal } from './PuzzleSliderCaptchaModal';
+import { useTheme } from '../context/ThemeContext';
 
 export interface ForgotPasswordModalProps {
   isOpen: boolean;
@@ -74,6 +75,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   logoUrl,
   brandName = 'ALPHATRDX',
 }) => {
+  const { isWhiteGlass } = useTheme();
   const [email, setEmail] = useState(initialEmail);
   const [touched, setTouched] = useState(false);
   const [step, setStep] = useState<ResetStep>('input');
@@ -231,9 +233,17 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
             onCloseRef.current();
           }
         }}
-        className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+        className={`fixed inset-0 z-[110] flex items-center justify-center p-4 backdrop-blur-md ${
+          isWhiteGlass ? 'bg-slate-900/35' : 'bg-black/75'
+        }`}
       >
-        <div className="relative w-full max-w-[440px] rounded-2xl bg-[#141416]/95 border border-amber-400/25 shadow-[0_28px_80px_rgba(0,0,0,0.86),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_0_rgba(254,243,199,0.12)] overflow-hidden">
+        <div
+          className={`relative w-full max-w-[440px] rounded-2xl overflow-hidden ${
+            isWhiteGlass
+              ? 'wg-neu-card border border-white/95 shadow-[0_28px_70px_rgba(71,85,105,0.28)]'
+              : 'bg-[#141416]/95 border border-amber-400/25 shadow-[0_28px_80px_rgba(0,0,0,0.86),-6px_-6px_20px_rgba(255,255,255,0.03),inset_0_1px_0_rgba(254,243,199,0.12)]'
+          }`}
+        >
           {/* Sleek Gold Top Accent Border */}
           <div
             className="h-[3px] w-full"
@@ -253,8 +263,16 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div
-                  className={`w-11 h-11 rounded-xl neu-obsidian-inset flex items-center justify-center shrink-0 ${
-                    step === 'sent' ? 'text-emerald-400' : 'text-amber-300'
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                    isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                  } ${
+                    step === 'sent'
+                      ? isWhiteGlass
+                        ? 'text-emerald-700'
+                        : 'text-emerald-400'
+                      : isWhiteGlass
+                      ? 'text-amber-700'
+                      : 'text-amber-300'
                   }`}
                 >
                   {step === 'sent' ? (
@@ -266,11 +284,17 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                 <div>
                   <h2
                     id="atx-forgot-password-title"
-                    className="font-display font-bold text-lg text-white tracking-tight"
+                    className={`font-display font-bold text-lg tracking-tight ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
                   >
                     {step === 'sent' ? 'Check Your Email' : 'Reset Your Password'}
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p
+                    className={`text-xs mt-0.5 ${
+                      isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                    }`}
+                  >
                     {brandName} Account Recovery
                   </p>
                 </div>
@@ -281,7 +305,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                 disabled={step === 'sending'}
                 onClick={() => onCloseRef.current()}
                 aria-label="Close password reset modal"
-                className="w-9 h-9 rounded-lg neu-obsidian-button flex items-center justify-center text-slate-400 hover:text-amber-300 disabled:opacity-45 cursor-pointer shrink-0"
+                className={`w-9 h-9 rounded-lg flex items-center justify-center disabled:opacity-45 cursor-pointer shrink-0 ${
+                  isWhiteGlass
+                    ? 'wg-neu-button text-slate-600 hover:text-amber-700'
+                    : 'neu-obsidian-button text-slate-400 hover:text-amber-300'
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -293,32 +321,78 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-400/35 space-y-2"
+                  className={`p-4 rounded-xl border space-y-2 ${
+                    isWhiteGlass
+                      ? 'bg-emerald-50 border-emerald-300'
+                      : 'bg-emerald-950/40 border-emerald-400/35'
+                  }`}
                 >
-                  <p className="text-sm font-semibold text-emerald-200">
+                  <p
+                    className={`text-sm font-semibold ${
+                      isWhiteGlass ? 'text-emerald-800' : 'text-emerald-200'
+                    }`}
+                  >
                     Reset link request received
                   </p>
-                  <p className="text-xs text-slate-200/90 leading-relaxed">
+                  <p
+                    className={`text-xs leading-relaxed ${
+                      isWhiteGlass ? 'text-slate-700' : 'text-slate-200/90'
+                    }`}
+                  >
                     If an account is registered with{' '}
-                    <span className="font-mono font-semibold text-emerald-300">
+                    <span
+                      className={`font-mono font-semibold ${
+                        isWhiteGlass ? 'text-emerald-800' : 'text-emerald-300'
+                      }`}
+                    >
                       {maskEmailDisplay(submittedEmail)}
                     </span>
                     , a secure Firebase password reset link has been sent.
                   </p>
                 </div>
 
-                <div className="rounded-xl neu-obsidian-inset p-4 space-y-2.5 text-xs text-slate-300">
-                  <div className="font-semibold text-amber-200">Next steps</div>
+                <div
+                  className={`rounded-xl p-4 space-y-2.5 text-xs ${
+                    isWhiteGlass
+                      ? 'wg-neu-inset text-slate-700'
+                      : 'neu-obsidian-inset text-slate-300'
+                  }`}
+                >
+                  <div
+                    className={`font-semibold ${
+                      isWhiteGlass ? 'text-amber-800' : 'text-amber-200'
+                    }`}
+                  >
+                    Next steps
+                  </div>
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-amber-400 shrink-0">01.</span>
+                    <span
+                      className={`font-mono shrink-0 ${
+                        isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                      }`}
+                    >
+                      01.
+                    </span>
                     <span>Open your inbox and look for the message from Firebase Auth.</span>
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-amber-400 shrink-0">02.</span>
+                    <span
+                      className={`font-mono shrink-0 ${
+                        isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                      }`}
+                    >
+                      02.
+                    </span>
                     <span>Check your Spam or Promotions folder if it does not arrive within 2 minutes.</span>
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-amber-400 shrink-0">03.</span>
+                    <span
+                      className={`font-mono shrink-0 ${
+                        isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                      }`}
+                    >
+                      03.
+                    </span>
                     <span>Use the link to verify your email and choose a strong new password.</span>
                   </div>
                 </div>
@@ -328,7 +402,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     type="button"
                     onClick={handleResendClick}
                     disabled={cooldownSec > 0}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold disabled:cursor-not-allowed cursor-pointer ${
+                      isWhiteGlass
+                        ? 'text-amber-700 hover:text-amber-800 disabled:text-slate-400'
+                        : 'text-amber-300 hover:text-amber-200 disabled:text-slate-400'
+                    }`}
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span className="tabular-nums">
@@ -342,7 +420,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                       setStep('input');
                       setErrorMsg('');
                     }}
-                    className="text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
+                    className={`text-xs font-medium cursor-pointer ${
+                      isWhiteGlass
+                        ? 'text-slate-600 hover:text-slate-900'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
                   >
                     Use another email
                   </button>
@@ -360,7 +442,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
             ) : (
               /* Input / Sending / Error Form */
               <form onSubmit={handleRequestSubmit} className="space-y-4" noValidate>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <p
+                  className={`text-xs sm:text-sm leading-relaxed ${
+                    isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                  }`}
+                >
                   Enter the email address linked to your {brandName} account. After a quick puzzle check, we will send a verified reset link directly to your inbox.
                 </p>
 
@@ -368,14 +454,22 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="atx-reset-email-input"
-                      className="text-xs font-semibold text-slate-300"
+                      className={`text-xs font-semibold ${
+                        isWhiteGlass ? 'text-slate-800' : 'text-slate-300'
+                      }`}
                     >
                       Registered Email Address
                     </label>
                     {email.trim().length > 0 && (
                       <span
                         className={`text-[11px] font-medium inline-flex items-center gap-1 ${
-                          isEmailValid ? 'text-emerald-400' : 'text-amber-400'
+                          isEmailValid
+                            ? isWhiteGlass
+                              ? 'text-emerald-700'
+                              : 'text-emerald-400'
+                            : isWhiteGlass
+                            ? 'text-amber-700'
+                            : 'text-amber-400'
                         }`}
                       >
                         {isEmailValid ? (
@@ -391,7 +485,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   </div>
 
                   <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Mail
+                      className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${
+                        isWhiteGlass ? 'text-slate-500' : 'text-slate-400'
+                      }`}
+                    />
                     <input
                       ref={inputRef}
                       id="atx-reset-email-input"
@@ -411,19 +509,29 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                       onBlur={() => setTouched(true)}
                       placeholder="you@domain.com"
                       aria-invalid={touched && !isEmailValid}
-                      className={`w-full pl-10 pr-4 py-3 rounded-xl neu-obsidian-inset text-sm text-amber-50 placeholder:text-slate-500 focus:outline-none focus:ring-2 transition-all ${
+                      className={`w-full pl-10 pr-4 py-3 rounded-xl text-sm focus:outline-none focus:ring-2 transition-all ${
+                        isWhiteGlass
+                          ? 'wg-input'
+                          : 'neu-obsidian-inset text-amber-50 placeholder:text-slate-500'
+                      } ${
                         touched && !isEmailValid
-                          ? 'border-rose-500/60 focus:ring-rose-500/40'
+                          ? 'border-rose-500/70 focus:ring-rose-500/40'
                           : isEmailValid
-                          ? 'border-emerald-400/50 focus:ring-emerald-400/35'
-                          : 'focus:ring-amber-400/50 focus:border-amber-400/55'
+                          ? 'border-emerald-500/60 focus:ring-emerald-400/35'
+                          : 'focus:ring-amber-400/50 focus:border-amber-400/65'
                       }`}
                     />
                   </div>
 
                   {/* Typo Detection Suggestion */}
                   {typoSuggestion && typoSuggestion !== cleanEmail && (
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-amber-300 bg-amber-950/35 border border-amber-400/25 rounded-lg px-3 py-1.5">
+                    <div
+                      className={`flex items-center justify-between gap-2 text-[11px] rounded-lg px-3 py-1.5 border ${
+                        isWhiteGlass
+                          ? 'text-amber-900 bg-amber-50 border-amber-300'
+                          : 'text-amber-300 bg-amber-950/35 border-amber-400/25'
+                      }`}
+                    >
                       <span>
                         Did you mean <strong className="font-mono">{typoSuggestion}</strong>?
                       </span>
@@ -433,7 +541,9 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                           setEmail(typoSuggestion);
                           setTouched(true);
                         }}
-                        className="font-semibold underline underline-offset-2 hover:text-amber-200 cursor-pointer shrink-0"
+                        className={`font-semibold underline underline-offset-2 cursor-pointer shrink-0 ${
+                          isWhiteGlass ? 'hover:text-amber-950' : 'hover:text-amber-200'
+                        }`}
                       >
                         Fix
                       </button>
@@ -446,9 +556,17 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   <div
                     role="alert"
                     aria-live="assertive"
-                    className="flex items-start gap-2 p-3 rounded-xl bg-rose-950/45 border border-rose-500/45 text-xs text-rose-200 leading-relaxed"
+                    className={`flex items-start gap-2 p-3 rounded-xl border text-xs leading-relaxed ${
+                      isWhiteGlass
+                        ? 'bg-rose-50 border-rose-300 text-rose-800'
+                        : 'bg-rose-950/45 border-rose-500/45 text-rose-200'
+                    }`}
                   >
-                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <AlertCircle
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        isWhiteGlass ? 'text-rose-600' : 'text-rose-400'
+                      }`}
+                    />
                     <span>
                       {errorMsg || 'Please enter a valid email address (for example, name@domain.com).'}
                     </span>
@@ -456,8 +574,16 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                 )}
 
                 {/* Security Assurance Note */}
-                <div className="flex items-start gap-2 text-[11px] text-slate-400 leading-relaxed pt-1">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div
+                  className={`flex items-start gap-2 text-[11px] leading-relaxed pt-1 ${
+                    isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
+                  <ShieldCheck
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  />
                   <span>
                     For your privacy, we never disclose whether an email is registered. Reset links expire automatically after use.
                   </span>
@@ -469,7 +595,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     type="button"
                     disabled={step === 'sending'}
                     onClick={() => onCloseRef.current()}
-                    className="px-5 py-3.5 rounded-full neu-obsidian-button text-slate-200 hover:text-amber-300 text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    className={`px-5 py-3.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                      isWhiteGlass
+                        ? 'wg-neu-button text-slate-700 hover:text-amber-800'
+                        : 'neu-obsidian-button text-slate-200 hover:text-amber-300'
+                    }`}
                   >
                     Cancel
                   </button>
