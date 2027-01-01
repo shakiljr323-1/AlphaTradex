@@ -2381,20 +2381,26 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             <div className="space-y-5">
               {/* Row 1: Wallet Overview Section (Deposit Wallet, Income Wallet, Pump.fun Wallet + Transfer to Package Funding) */}
               <section aria-labelledby="wallet-overview-heading" className="space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3.5 ${
+                    isWhiteGlass
+                      ? 'rounded-2xl border border-slate-300/90 bg-white/95 backdrop-blur-md p-4 shadow-[0_8px_24px_rgba(100,116,139,0.14)]'
+                      : ''
+                  }`}
+                >
                   <div>
                     <h2
                       id="wallet-overview-heading"
                       className={`font-display font-bold text-base sm:text-lg tracking-tight flex items-center gap-2 ${
-                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                        isWhiteGlass ? 'text-slate-950' : 'text-white'
                       }`}
                     >
                       <Wallet className={`w-4 h-4 ${isWhiteGlass ? 'text-orange-600' : 'text-orange-400'}`} />
                       <span>Wallet Overview</span>
                     </h2>
-                    <p className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                    <p className={`text-xs mt-0.5 leading-relaxed ${isWhiteGlass ? 'text-slate-700 font-medium' : 'text-slate-400'}`}>
                       Combined Vault Liquidity:{' '}
-                      <strong className={`font-mono tabular-nums ${isWhiteGlass ? 'text-slate-900' : 'text-slate-200'}`}>
+                      <strong className={`font-mono font-bold tabular-nums ${isWhiteGlass ? 'text-slate-950' : 'text-slate-200'}`}>
                         ${(userProfile.usdBalance + userProfile.profitBalance).toFixed(2)}
                       </strong>{' '}
                       · Transfer from Income Wallet or fund AI trading packages directly from either balance.
@@ -2404,21 +2410,21 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowDepositModal(true)}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isWhiteGlass
-                          ? 'border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 shadow-sm'
+                          ? 'border-sky-700 bg-sky-600 hover:bg-sky-700 text-white shadow-sm'
                           : 'border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200'
                       }`}
                     >
-                      <PlusCircle className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-sky-700' : 'text-sky-400'}`} />
+                      <PlusCircle className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-white' : 'text-sky-400'}`} />
                       <span>Deposit Funds</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => selectNav('pools-board')}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isWhiteGlass
-                          ? 'border-cyan-300 bg-cyan-50 hover:bg-cyan-100 text-cyan-900 shadow-sm'
+                          ? 'border-cyan-500/75 bg-cyan-50 hover:bg-cyan-100 text-cyan-950 shadow-sm'
                           : 'border-cyan-500/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200'
                       }`}
                     >
@@ -2428,9 +2434,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => selectNav('member-id-card')}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isWhiteGlass
-                          ? 'border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-900 shadow-sm'
+                          ? 'border-orange-500/75 bg-orange-50 hover:bg-orange-100 text-orange-950 shadow-sm'
                           : 'border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-orange-200'
                       }`}
                     >
@@ -2440,9 +2446,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => selectNav('monthly-statement')}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isWhiteGlass
-                          ? 'border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 shadow-sm'
+                          ? 'border-indigo-500/75 bg-indigo-50 hover:bg-indigo-100 text-indigo-950 shadow-sm'
                           : 'border-indigo-500/45 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200'
                       }`}
                     >
@@ -2461,9 +2467,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         });
                         notify('ok', 'Verified Profit Certificate PDF downloaded.');
                       }}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isWhiteGlass
-                          ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 shadow-sm'
+                          ? 'border-amber-500/80 bg-amber-50 hover:bg-amber-100 text-amber-950 shadow-sm'
                           : 'border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'
                       }`}
                     >
@@ -2473,9 +2479,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => selectNav('transaction-history')}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isWhiteGlass
-                          ? 'border-slate-300 bg-white/95 hover:border-sky-400 text-slate-800 shadow-sm'
+                          ? 'border-slate-400/80 bg-slate-50 hover:bg-slate-100 hover:border-sky-500 text-slate-900 shadow-sm'
                           : 'border-slate-700 bg-slate-900/85 hover:border-sky-500/60 text-slate-200'
                       }`}
                     >
@@ -2485,9 +2491,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowWalletTransferBar((v) => !v)}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isWhiteGlass
-                          ? 'border-slate-300 bg-white/95 hover:border-emerald-400 text-slate-800 shadow-sm'
+                          ? 'border-slate-400/80 bg-slate-50 hover:bg-slate-100 hover:border-emerald-500 text-slate-900 shadow-sm'
                           : 'border-slate-700 bg-slate-900/85 hover:border-emerald-500/60 text-slate-200'
                       }`}
                     >
@@ -2506,7 +2512,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         );
                         selectNav('activate-trading');
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 border border-orange-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
                     >
                       <Zap className="w-3.5 h-3.5" />
                       <span>Fund AI Package</span>
@@ -5462,14 +5468,24 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           )}
 
           {/* Vault Portal Footer */}
-          <footer className="pt-4 mt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+          <footer
+            className={`pt-4 mt-4 border-t flex flex-wrap items-center justify-between gap-3 text-xs ${
+              isWhiteGlass
+                ? 'border-slate-300/90 text-slate-700'
+                : 'border-slate-800/80 text-slate-400'
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span>© {new Date().getFullYear()} {platformConfig.companyName}</span>
               {onOpenHomePage && (
                 <button
                   type="button"
                   onClick={() => onOpenHomePage('terms')}
-                  className="font-semibold text-slate-300 hover:text-orange-400 underline underline-offset-4 transition-colors"
+                  className={`font-semibold underline underline-offset-4 transition-colors ${
+                    isWhiteGlass
+                      ? 'text-slate-900 hover:text-orange-700'
+                      : 'text-slate-300 hover:text-orange-400'
+                  }`}
                 >
                   Terms &amp; Conditions
                 </button>
@@ -5479,7 +5495,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   href={platformConfig.supportLinks.telegramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-semibold text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                  className={`font-semibold inline-flex items-center gap-1 ${
+                    isWhiteGlass
+                      ? 'text-sky-800 hover:text-sky-950'
+                      : 'text-sky-400 hover:text-sky-300'
+                  }`}
                 >
                   Telegram Support <ExternalLink className="w-3 h-3" />
                 </a>
@@ -5489,7 +5509,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   href={platformConfig.supportLinks.whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-semibold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1"
+                  className={`font-semibold inline-flex items-center gap-1 ${
+                    isWhiteGlass
+                      ? 'text-emerald-800 hover:text-emerald-950'
+                      : 'text-emerald-400 hover:text-emerald-300'
+                  }`}
                 >
                   WhatsApp Support <ExternalLink className="w-3 h-3" />
                 </a>
@@ -5497,13 +5521,19 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               {platformConfig.supportLinks?.supportEmail && (
                 <a
                   href={`mailto:${platformConfig.supportLinks.supportEmail}`}
-                  className="font-semibold text-slate-300 hover:text-orange-400"
+                  className={`font-semibold ${
+                    isWhiteGlass
+                      ? 'text-slate-900 hover:text-orange-700'
+                      : 'text-slate-300 hover:text-orange-400'
+                  }`}
                 >
                   {platformConfig.supportLinks.supportEmail}
                 </a>
               )}
             </div>
-            <span>Domain: Alphatrdx.com · Crypto Settlement Only</span>
+            <span className={isWhiteGlass ? 'font-medium text-slate-600' : ''}>
+              Domain: Alphatrdx.com · Crypto Settlement Only
+            </span>
           </footer>
         </main>
       </div>

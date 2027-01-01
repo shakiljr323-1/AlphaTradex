@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft, ExternalLink, FileText, Mail, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 
 interface TermsAndConditionsViewProps {
   onBack: () => void;
@@ -10,18 +11,23 @@ export const TermsAndConditionsView: React.FC<TermsAndConditionsViewProps> = ({
   onBack,
   backLabel = 'Back to Home Overview',
 }) => {
+  const { isWhiteGlass } = useTheme();
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 hover:text-white bg-[#0B111E]/85 border border-slate-700/80 px-3.5 py-2 rounded-lg transition-colors"
+          className={`inline-flex items-center gap-2 text-xs font-semibold border px-3.5 py-2 rounded-lg transition-colors cursor-pointer ${
+            isWhiteGlass
+              ? 'text-slate-900 hover:text-amber-800 bg-white border-slate-300 shadow-sm hover:bg-slate-50'
+              : 'text-slate-300 hover:text-white bg-[#0B111E]/85 border-slate-700/80'
+          }`}
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           {backLabel}
         </button>
-        <span className="text-xs font-mono text-slate-400">
+        <span className={`text-xs font-mono font-medium ${isWhiteGlass ? 'text-slate-700' : 'text-slate-400'}`}>
           Last Updated: November 24, 2026 | Domain: Alphatrdx.com
         </span>
       </div>

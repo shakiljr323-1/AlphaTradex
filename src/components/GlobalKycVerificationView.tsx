@@ -33,6 +33,7 @@ import {
   validateKycDocumentNumber,
 } from '../constants/globalKycCountries';
 import { usePlatform } from '../context/PlatformContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   decodeDocumentBarcodeFromVideo,
   FreeDocumentScanResult,
@@ -60,6 +61,7 @@ const REGIONS = [
 
 export const GlobalKycVerificationView: React.FC = () => {
   const { userProfile, authUser, platformConfig, submitKycUpdate } = usePlatform();
+  const { isWhiteGlass } = useTheme();
 
   const kycSettings = platformConfig.kycSettings || DEFAULT_GLOBAL_KYC_SETTINGS;
   const disabledSet = useMemo(
@@ -514,24 +516,36 @@ export const GlobalKycVerificationView: React.FC = () => {
       case 'approved':
         return {
           label: 'Verified',
-          tone: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
-          badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+          tone: isWhiteGlass
+            ? 'border-emerald-400 bg-emerald-50/95 text-emerald-950 shadow-sm'
+            : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+          badge: isWhiteGlass
+            ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+            : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
           Icon: CheckCircle2,
           desc: 'Your global identity verification is approved. All platform trading, deposit, reward claim, and withdrawal limits are unlocked.',
         };
       case 'pending':
         return {
           label: 'Pending Review',
-          tone: 'border-amber-500/35 bg-amber-500/10 text-amber-200',
-          badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+          tone: isWhiteGlass
+            ? 'border-amber-400 bg-amber-50/95 text-amber-950 shadow-sm'
+            : 'border-amber-500/35 bg-amber-500/10 text-amber-200',
+          badge: isWhiteGlass
+            ? 'bg-amber-100 text-amber-900 border-amber-400'
+            : 'bg-amber-500/20 text-amber-300 border-amber-500/40',
           Icon: Clock,
           desc: 'Your identity documents and auto-scanned KYC dossier are queued for Super Admin compliance inspection.',
         };
       case 'rejected':
         return {
           label: userProfile.kycResubmissionRequested ? 'Re-submission Requested' : 'Rejected',
-          tone: 'border-rose-500/35 bg-rose-500/10 text-rose-200',
-          badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+          tone: isWhiteGlass
+            ? 'border-rose-400 bg-rose-50/95 text-rose-950 shadow-sm'
+            : 'border-rose-500/35 bg-rose-500/10 text-rose-200',
+          badge: isWhiteGlass
+            ? 'bg-rose-100 text-rose-900 border-rose-400'
+            : 'bg-rose-500/20 text-rose-300 border-rose-500/40',
           Icon: XCircle,
           desc:
             userProfile.kycRejectionReason ||
@@ -540,8 +554,12 @@ export const GlobalKycVerificationView: React.FC = () => {
       default:
         return {
           label: 'Unverified',
-          tone: 'border-slate-700 bg-slate-900/80 text-slate-200',
-          badge: 'bg-slate-800 text-slate-300 border-slate-700',
+          tone: isWhiteGlass
+            ? 'border-slate-300 bg-white/95 text-slate-900 shadow-sm'
+            : 'border-slate-700 bg-slate-900/80 text-slate-200',
+          badge: isWhiteGlass
+            ? 'bg-slate-100 text-slate-800 border-slate-300'
+            : 'bg-slate-800 text-slate-300 border-slate-700',
           Icon: ShieldAlert,
           desc: 'Upload your National ID, Passport, or Driving License — our 100% Free built-in QR, PDF417 barcode & MRZ scanner auto-fills your document details instantly.',
         };
@@ -561,12 +579,22 @@ export const GlobalKycVerificationView: React.FC = () => {
       <div className={`rounded-2xl border p-6 ${statusMeta.tone}`}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className="h-12 w-12 rounded-xl bg-slate-950/60 border border-white/10 flex items-center justify-center shrink-0">
+            <div
+              className={`h-12 w-12 rounded-xl border flex items-center justify-center shrink-0 ${
+                isWhiteGlass
+                  ? 'bg-white border-slate-300 shadow-sm'
+                  : 'bg-slate-950/60 border-white/10'
+              }`}
+            >
               <statusMeta.Icon className="h-6 w-6" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-xl font-semibold text-white tracking-tight">
+                <h2
+                  className={`text-xl font-semibold tracking-tight ${
+                    isWhiteGlass ? 'text-slate-950' : 'text-white'
+                  }`}
+                >
                   Global KYC Verification Center
                 </h2>
                 <span
@@ -574,19 +602,39 @@ export const GlobalKycVerificationView: React.FC = () => {
                 >
                   {statusMeta.label}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                    isWhiteGlass
+                      ? 'border-emerald-400 bg-emerald-100 text-emerald-900'
+                      : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                  }`}
+                >
                   <QrCode className="h-3 w-3" />
                   100% Free Auto QR &amp; OCR
                 </span>
               </div>
-              <p className="mt-1.5 text-sm text-slate-300 max-w-2xl leading-relaxed">
+              <p
+                className={`mt-1.5 text-sm max-w-2xl leading-relaxed ${
+                  isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                }`}
+              >
                 {statusMeta.desc}
               </p>
               {userProfile.kycStatus === 'rejected' && userProfile.kycRejectionReason && (
-                <div className="mt-3 inline-flex items-start gap-2 rounded-lg border border-rose-400/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-200">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+                <div
+                  className={`mt-3 inline-flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+                    isWhiteGlass
+                      ? 'border-rose-400 bg-rose-100 text-rose-950'
+                      : 'border-rose-400/40 bg-rose-950/60 text-rose-200'
+                  }`}
+                >
+                  <AlertTriangle
+                    className={`h-4 w-4 shrink-0 mt-0.5 ${isWhiteGlass ? 'text-rose-700' : 'text-rose-400'}`}
+                  />
                   <div>
-                    <span className="font-semibold text-rose-300">Compliance Feedback: </span>
+                    <span className={`font-semibold ${isWhiteGlass ? 'text-rose-800' : 'text-rose-300'}`}>
+                      Compliance Feedback:{' '}
+                    </span>
                     {userProfile.kycRejectionReason}
                   </div>
                 </div>
@@ -594,9 +642,17 @@ export const GlobalKycVerificationView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-col items-start lg:items-end gap-1.5 text-xs text-slate-400 shrink-0 tabular-nums">
-            <div className="flex items-center gap-2 text-slate-300 font-medium">
-              <Globe className="h-3.5 w-3.5 text-emerald-400" />
+          <div
+            className={`flex flex-col items-start lg:items-end gap-1.5 text-xs shrink-0 tabular-nums ${
+              isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+            }`}
+          >
+            <div
+              className={`flex items-center gap-2 font-medium ${
+                isWhiteGlass ? 'text-slate-900' : 'text-slate-300'
+              }`}
+            >
+              <Globe className={`h-3.5 w-3.5 ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`} />
               <span>195+ Countries Supported</span>
             </div>
             {userProfile.kycSubmittedAtMs ? (
@@ -611,8 +667,16 @@ export const GlobalKycVerificationView: React.FC = () => {
         </div>
 
         {/* Active Platform Policy Strip */}
-        <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
-          <span className="font-semibold uppercase tracking-wider text-slate-400">
+        <div
+          className={`mt-5 pt-4 border-t flex flex-wrap items-center gap-x-6 gap-y-2 text-xs ${
+            isWhiteGlass ? 'border-slate-300/80' : 'border-white/10'
+          }`}
+        >
+          <span
+            className={`font-semibold uppercase tracking-wider ${
+              isWhiteGlass ? 'text-slate-700' : 'text-slate-400'
+            }`}
+          >
             Platform KYC Policy:
           </span>
           {policyRequirements.map((item) => (
@@ -621,19 +685,21 @@ export const GlobalKycVerificationView: React.FC = () => {
                 className={`h-2 w-2 rounded-full ${
                   item.required
                     ? userProfile.kycStatus === 'approved'
-                      ? 'bg-emerald-400'
-                      : 'bg-amber-400'
-                    : 'bg-slate-600'
+                      ? isWhiteGlass ? 'bg-emerald-600' : 'bg-emerald-400'
+                      : isWhiteGlass ? 'bg-amber-600' : 'bg-amber-400'
+                    : isWhiteGlass ? 'bg-slate-400' : 'bg-slate-600'
                 }`}
               />
-              <span className="text-slate-300">{item.label}:</span>
+              <span className={isWhiteGlass ? 'text-slate-800 font-medium' : 'text-slate-300'}>
+                {item.label}:
+              </span>
               <span
                 className={
                   item.required
                     ? userProfile.kycStatus === 'approved'
-                      ? 'text-emerald-300 font-semibold'
-                      : 'text-amber-300 font-semibold'
-                    : 'text-slate-400'
+                      ? isWhiteGlass ? 'text-emerald-800 font-semibold' : 'text-emerald-300 font-semibold'
+                      : isWhiteGlass ? 'text-amber-800 font-semibold' : 'text-amber-300 font-semibold'
+                    : isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
                 }
               >
                 {item.required
@@ -652,22 +718,30 @@ export const GlobalKycVerificationView: React.FC = () => {
         <div
           className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
             feedback.type === 'ok'
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+              ? isWhiteGlass
+                ? 'border-emerald-400 bg-emerald-50 text-emerald-950 font-medium'
+                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+              : isWhiteGlass
+              ? 'border-rose-400 bg-rose-50 text-rose-950 font-medium'
               : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
           }`}
         >
           <div className="flex items-start gap-2.5">
             {feedback.type === 'ok' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+              <CheckCircle2
+                className={`h-4 w-4 shrink-0 mt-0.5 ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`}
+              />
             ) : (
-              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+              <AlertCircle
+                className={`h-4 w-4 shrink-0 mt-0.5 ${isWhiteGlass ? 'text-rose-700' : 'text-rose-400'}`}
+              />
             )}
             <span>{feedback.text}</span>
           </div>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-white"
+            className={isWhiteGlass ? 'text-slate-600 hover:text-slate-950' : 'text-slate-400 hover:text-white'}
             aria-label="Dismiss notification"
           >
             <X className="h-4 w-4" />
