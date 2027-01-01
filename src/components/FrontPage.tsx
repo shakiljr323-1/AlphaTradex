@@ -65,6 +65,8 @@ import { MultiCurrencyExchangerView } from './MultiCurrencyExchangerView';
 import { VirtualCardsEcosystemSection } from './VirtualCardsEcosystemSection';
 import { ActiveNodePackagesSection, UpcomingFuturesBoard } from './MidnightLaunchSections';
 import { NeumorphicIdentityGate } from './NeumorphicIdentityGate';
+import { PuzzleSliderCaptchaModal } from './PuzzleSliderCaptchaModal';
+import { ForgotPasswordModal } from './ForgotPasswordModal';
 
 interface FrontPageProps {
   activeSection: NavSection;
@@ -97,6 +99,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
     platformConfig,
     signInWithGoogle,
     signInWithEmail,
+    sendPasswordReset,
     signUpWithKyc,
   } = usePlatform();
 
@@ -132,6 +135,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
   const [showInlineGoogleTerms, setShowInlineGoogleTerms] = useState(false);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegPassword, setShowRegPassword] = useState(false);
+  const [captchaAction, setCaptchaAction] = useState<'signin' | 'signup' | null>(null);
+  const [forgotModalOpen, setForgotModalOpen] = useState(false);
   const [vaultFocus, setVaultFocus] = useState<'ai_vaults' | 'forex_copy' | 'coin_mining' | 'custody_mlm'>(() => {
     const saved = localStorage.getItem('vtv_onboarding_focus');
     if (saved === 'forex_copy' || saved === 'coin_mining' || saved === 'custody_mlm') return saved;
@@ -226,8 +231,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
     }
   };
 
-  const handleSignInSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSignIn = async () => {
     setErrorMsg('');
     setProviderNotEnabled(false);
     setSuccessMsg('');
@@ -253,6 +257,18 @@ export const FrontPage: React.FC<FrontPageProps> = ({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setProviderNotEnabled(false);
+    setSuccessMsg('');
+    if (!loginEmail.trim() || !loginPassword) {
+      setErrorMsg('Please enter your email and password.');
+      return;
+    }
+    setCaptchaAction('signin');
   };
 
   const handleSendPhoneOtp = async () => {
@@ -398,37 +414,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
     }
   };
 
-  const handleSignUpSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    setProviderNotEnabled(false);
-    setSuccessMsg('');
-
-    if (!fullName.trim() || !regEmail.trim() || regPassword.length < 6) {
-      setSignupStep(1);
-      setErrorMsg('Please complete all required account credentials on Step 1.');
-      return;
-    }
-    if (!phoneValidation.valid) {
-      setSignupStep(2);
-      setErrorMsg(phoneValidation.error || 'Please enter a valid Country and Phone Number on Step 2.');
-      return;
-    }
-    if (!idNumber.trim()) {
-      setErrorMsg('Please enter your Identity Document number.');
-      return;
-    }
-    if (!idPhotoData || !portraitPhotoData) {
-      setErrorMsg('Please upload both your Identity Document Photo and Client Portrait Photo for KYC.');
-      return;
-    }
-    if (!acceptedTerms) {
-      setErrorMsg(
-        'Please read and agree to the Terms & Conditions and Privacy Policy before registering.'
-      );
-      return;
-    }
-
+  const executeSignUp = async () => {
     setSubmitting(true);
     try {
       const result = await signUpWithKyc({
@@ -467,6 +453,40 @@ export const FrontPage: React.FC<FrontPageProps> = ({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setProviderNotEnabled(false);
+    setSuccessMsg('');
+
+    if (!fullName.trim() || !regEmail.trim() || regPassword.length < 6) {
+      setSignupStep(1);
+      setErrorMsg('Please complete all required account credentials on Step 1.');
+      return;
+    }
+    if (!phoneValidation.valid) {
+      setSignupStep(2);
+      setErrorMsg(phoneValidation.error || 'Please enter a valid Country and Phone Number on Step 2.');
+      return;
+    }
+    if (!idNumber.trim()) {
+      setErrorMsg('Please enter your Identity Document number.');
+      return;
+    }
+    if (!idPhotoData || !portraitPhotoData) {
+      setErrorMsg('Please upload both your Identity Document Photo and Client Portrait Photo for KYC.');
+      return;
+    }
+    if (!acceptedTerms) {
+      setErrorMsg(
+        'Please read and agree to the Terms & Conditions and Privacy Policy before registering.'
+      );
+      return;
+    }
+
+    setCaptchaAction('signup');
   };
 
   const handleGoogleAuth = async () => {
@@ -1077,10 +1097,17 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                             <label className="block text-xs font-semibold text-slate-300">
                               Password *
                             </label>
-                            <span className="text-[11px] text-amber-400/90 font-medium inline-flex items-center gap-1">
-                              <Lock className="w-3 h-3" />
-                              <span>256-bit Protected</span>
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setErrorMsg('');
+                                setSuccessMsg('');
+                                setForgotModalOpen(true);
+                              }}
+                              className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
+                            >
+                              Forgot password?
+                            </button>
                           </div>
                           <div className="relative">
                             <input
@@ -1770,6 +1797,29 @@ export const FrontPage: React.FC<FrontPageProps> = ({
             )}
           </div>
         </main>
+        <PuzzleSliderCaptchaModal
+          isOpen={captchaAction !== null}
+          onClose={() => setCaptchaAction(null)}
+          onSuccess={() => {
+            const action = captchaAction;
+            setCaptchaAction(null);
+            if (action === 'signin') {
+              void executeSignIn();
+            } else if (action === 'signup') {
+              void executeSignUp();
+            }
+          }}
+          logoUrl={platformConfig.liveOverrides?.brandLogoUrl}
+          brandName="ALPHATRDX"
+        />
+        <ForgotPasswordModal
+          isOpen={forgotModalOpen}
+          initialEmail={loginEmail}
+          onClose={() => setForgotModalOpen(false)}
+          onSendResetEmail={sendPasswordReset}
+          logoUrl={platformConfig.liveOverrides?.brandLogoUrl}
+          brandName="ALPHATRDX"
+        />
       </div>
     );
   }

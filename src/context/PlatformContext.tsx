@@ -7,6 +7,7 @@ import {
   reauthenticateWithCredential,
   reauthenticateWithPopup,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updateEmail,
@@ -231,6 +232,7 @@ interface PlatformContextValue {
     kycDraft?: Partial<KycDraft>
   ) => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
   signUpWithKyc: (params: {
     email: string;
     password: string;
@@ -2333,6 +2335,41 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const signInWithEmail = async (email: string, password: string) => {
     await signInWithEmailAndPassword(auth, email.trim(), password);
+  };
+
+  const sendPasswordReset = async (email: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail.length > 254 || /[\r\n]/.test(cleanEmail)) {
+      const err = new Error('Please enter a valid email address.') as Error & { code?: string };
+      err.code = 'auth/invalid-email';
+      throw err;
+    }
+
+    const continueUrl =
+      typeof window !== 'undefined' &&
+      (window.location.origin.startsWith('https://') ||
+        window.location.origin.startsWith('http://localhost'))
+        ? window.location.origin
+        : '';
+
+    try {
+      if (continueUrl) {
+        await sendPasswordResetEmail(auth, cleanEmail, {
+          url: continueUrl,
+          handleCodeInApp: false,
+        });
+      } else {
+        await sendPasswordResetEmail(auth, cleanEmail);
+      }
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      // Gracefully fall back if preview/custom domain is not yet allowlisted as a continue URI
+      if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri') {
+        await sendPasswordResetEmail(auth, cleanEmail);
+        return;
+      }
+      throw err;
+    }
   };
 
   const signUpWithKyc = async (params: {
@@ -8794,6 +8831,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         boosterNodes,
         signInWithGoogle,
         signInWithEmail,
+        sendPasswordReset,
         signUpWithKyc,
         submitKycUpdate,
         updateProfileAvatar,
