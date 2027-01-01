@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/*"],
+  "include": ["/api/*", "/__/auth/*", "/__/firebase/*"],
   "exclude": []
 }

@@ -178,7 +178,7 @@ const AppRouter: React.FC = () => {
     if (dashboardMode === 'mentor' && userProfile?.isMentor) {
       return (
         <>
-          <AiRobotBackdrop forceObsidian />
+          <AiRobotBackdrop />
           <MentorDashboard
             onSwitchToClientVault={switchToClientVault}
             onOpenHomePage={() => {

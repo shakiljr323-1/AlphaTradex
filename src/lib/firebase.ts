@@ -5,7 +5,6 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   RecaptchaVerifier,
-  signInWithCredential,
   signInWithPhoneNumber,
   signInWithPopup,
   signInWithRedirect,
@@ -106,9 +105,6 @@ export const firebaseConfig = {
   ),
 };
 
-const DEFAULT_FALLBACK_AUTH_DOMAIN = (appletFirebaseConfig.authDomain || '').trim();
-const GOOGLE_AUTH_FALLBACK_SESSION_KEY = 'atx_google_auth_fallback';
-
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   'auth/popup-closed-by-user':
     'Google sign-in popup was closed before completing. Please try again and select your Google account.',
@@ -197,20 +193,6 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-function getFallbackGoogleAuth() {
-  const existing = getApps().find((a) => a.name === 'google-auth-fallback');
-  const fallbackApp =
-    existing ||
-    initializeApp(
-      {
-        ...firebaseConfig,
-        authDomain: DEFAULT_FALLBACK_AUTH_DOMAIN || firebaseConfig.authDomain,
-      },
-      'google-auth-fallback'
-    );
-  return getAuth(fallbackApp);
-}
-
 function isRunningInsideIframe(): boolean {
   try {
     return typeof window !== 'undefined' && window.self !== window.top;
@@ -219,56 +201,7 @@ function isRunningInsideIframe(): boolean {
   }
 }
 
-async function signInViaFallbackAuthGateway(): Promise<UserCredential> {
-  const fallbackAuth = getFallbackGoogleAuth();
-  const fallbackResult = await signInWithPopup(fallbackAuth, googleProvider);
-  const credential = GoogleAuthProvider.credentialFromResult(fallbackResult);
-  try {
-    await signOut(fallbackAuth);
-  } catch {
-    // Ignore helper sign-out errors
-  }
-  if (!credential) {
-    throw Object.assign(
-      new Error('Unable to complete Google sign-in token exchange. Please try again.'),
-      { code: 'auth/internal-error' }
-    );
-  }
-  return signInWithCredential(auth, credential);
-}
-
 export async function signInWithGoogleSmart(): Promise<UserCredential | null> {
-  const hasDistinctFallback =
-    Boolean(DEFAULT_FALLBACK_AUTH_DOMAIN) &&
-    DEFAULT_FALLBACK_AUTH_DOMAIN.toLowerCase() !== firebaseConfig.authDomain.toLowerCase();
-
-  let preferFallback = false;
-  try {
-    preferFallback =
-      hasDistinctFallback &&
-      typeof sessionStorage !== 'undefined' &&
-      sessionStorage.getItem(GOOGLE_AUTH_FALLBACK_SESSION_KEY) === '1';
-  } catch {
-    preferFallback = false;
-  }
-
-  if (preferFallback) {
-    try {
-      return await signInViaFallbackAuthGateway();
-    } catch (fallbackErr) {
-      const fbCode = (fallbackErr as { code?: string })?.code || '';
-      if (
-        (fbCode === 'auth/popup-blocked' ||
-          fbCode === 'auth/operation-not-supported-in-this-environment') &&
-        !isRunningInsideIframe()
-      ) {
-        await signInWithRedirect(auth, googleProvider);
-        return null;
-      }
-      throw fallbackErr;
-    }
-  }
-
   try {
     return await signInWithPopup(auth, googleProvider);
   } catch (err) {
@@ -282,32 +215,6 @@ export async function signInWithGoogleSmart(): Promise<UserCredential | null> {
     ) {
       await signInWithRedirect(auth, googleProvider);
       return null;
-    }
-
-    // If custom authDomain fails due to network/Cloudflare/proxy/domain mismatch, retry via backup gateway
-    const isRecoverableDomainError =
-      code === 'auth/internal-error' ||
-      code === 'auth/network-request-failed' ||
-      code === 'auth/unauthorized-domain' ||
-      code === 'auth/auth-domain-config-required';
-
-    if (isRecoverableDomainError && hasDistinctFallback) {
-      try {
-        sessionStorage.setItem(GOOGLE_AUTH_FALLBACK_SESSION_KEY, '1');
-      } catch {
-        // Ignore storage restrictions
-      }
-      try {
-        return await signInViaFallbackAuthGateway();
-      } catch (fallbackErr) {
-        const fbCode = (fallbackErr as { code?: string })?.code || '';
-        if (fbCode === 'auth/popup-blocked') {
-          throw new Error(
-            'Switched to backup Google Sign-In gateway. Please click "Continue with Google" once more to sign in.'
-          );
-        }
-        throw fallbackErr;
-      }
     }
 
     throw err;

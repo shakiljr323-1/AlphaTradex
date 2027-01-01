@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
-import { ThemeSwitcher } from '../context/ThemeContext';
+import { ThemeSwitcher, useTheme } from '../context/ThemeContext';
 import { Investment } from '../types/platform';
 import {
   computeInvestmentMetrics,
@@ -71,6 +71,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
     claimInvestmentProfit,
     signOutUser,
   } = usePlatform();
+  const { isWhiteGlass } = useTheme();
 
   const [activeTab, setActiveTab] = useState<MentorSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -322,27 +323,53 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
   };
 
   return (
-    <div className="relative z-10 min-h-screen bg-[#060A13]/92 text-slate-100 flex">
-      {/* LEFT MENTOR SIDEBAR (248px Desktop + Mobile Drawer) */}
+    <div
+      className={`relative z-10 min-h-screen flex ${
+        isWhiteGlass
+          ? 'bg-transparent text-slate-900'
+          : 'bg-[#060A13]/92 text-slate-100'
+      }`}
+    >
+      {/* LEFT MENTOR SIDEBAR (264px Desktop + Mobile Drawer) */}
       <aside
         aria-label="Mentor Partner Navigation"
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#070C18]/98 backdrop-blur-xl border-r border-amber-500/20 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+          isWhiteGlass
+            ? 'wg-glass-bar border-r border-slate-300/70 shadow-[8px_0_32px_rgba(100,116,139,0.12)]'
+            : 'bg-[#070C18]/98 backdrop-blur-xl border-r border-amber-500/20'
+        } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         {/* Sidebar Header */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800/90 shrink-0">
+        <div
+          className={`h-16 px-4 flex items-center justify-between border-b shrink-0 ${
+            isWhiteGlass ? 'border-slate-300/65' : 'border-slate-800/90'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
-            <AlphatradexLogo3D
-              variant="mark"
-              size="sm"
-              companyName={platformConfig.companyName}
-            />
+            <div
+              className={`rounded-xl p-1 ${
+                isWhiteGlass ? 'wg-icon-well' : ''
+              }`}
+            >
+              <AlphatradexLogo3D
+                variant="mark"
+                size="sm"
+                companyName={platformConfig.companyName}
+              />
+            </div>
             <div className="min-w-0">
-              <div className="font-display font-bold text-white text-sm truncate">
+              <div
+                className={`font-display font-bold text-sm truncate ${
+                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                }`}
+              >
                 Mentor Portal
               </div>
-              <div className="text-[11px] font-mono text-amber-400/90 truncate">
+              <div
+                className={`text-[11px] font-mono truncate ${
+                  isWhiteGlass ? 'text-amber-700 font-semibold' : 'text-amber-400/90'
+                }`}
+              >
                 {userProfile.handle}
               </div>
             </div>
@@ -351,40 +378,74 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen(false)}
             aria-label="Close mentor sidebar"
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+            className={`lg:hidden p-1.5 rounded-lg transition-colors ${
+              isWhiteGlass
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Mentor Account Status Summary (Clean Unboxed Block) */}
-        <div className="px-4 py-3.5 border-b border-slate-800/80 bg-slate-900/40 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400">Partner Tier</span>
-            <span className="font-semibold text-amber-300">Gifted Mentor</span>
-          </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400">Override Rate</span>
-            <span className="font-mono font-semibold text-emerald-400 tabular-nums">
-              +{mentorCfg?.enabled ? mentorCfg.mentorCommissionPercent : 0}% L1
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400">Payout Gate</span>
-            <span
-              className={`font-medium ${
-                metricsSummary.isVolumeUnlocked ? 'text-emerald-400' : 'text-amber-300'
-              }`}
-            >
-              {metricsSummary.isVolumeUnlocked
-                ? 'Unlocked'
-                : `${metricsSummary.volumeProgressPct.toFixed(0)}% Volume`}
-            </span>
+        {/* Mentor Account Status Summary (Sculpted Recessed Well) */}
+        <div className="px-3.5 pt-3.5 pb-2">
+          <div
+            className={`rounded-2xl px-3.5 py-3 space-y-2 ${
+              isWhiteGlass
+                ? 'wg-neu-inset'
+                : 'border border-slate-800/80 bg-slate-900/40'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs">
+              <span className={isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}>
+                Partner Tier
+              </span>
+              <span
+                className={`font-semibold ${
+                  isWhiteGlass ? 'text-amber-800' : 'text-amber-300'
+                }`}
+              >
+                Gifted Mentor
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className={isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}>
+                Override Rate
+              </span>
+              <span
+                className={`font-mono font-semibold tabular-nums ${
+                  isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                }`}
+              >
+                +{mentorCfg?.enabled ? mentorCfg.mentorCommissionPercent : 0}% L1
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className={isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}>
+                Payout Gate
+              </span>
+              <span
+                className={`font-semibold tabular-nums ${
+                  metricsSummary.isVolumeUnlocked
+                    ? isWhiteGlass
+                      ? 'text-emerald-700'
+                      : 'text-emerald-400'
+                    : isWhiteGlass
+                    ? 'text-amber-800'
+                    : 'text-amber-300'
+                }`}
+              >
+                {metricsSummary.isVolumeUnlocked
+                  ? 'Unlocked'
+                  : `${metricsSummary.volumeProgressPct.toFixed(0)}% Volume`}
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <nav className="flex-1 overflow-y-auto px-3.5 py-3 space-y-1.5">
           {navItems.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
@@ -392,17 +453,37 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 key={id}
                 type="button"
                 onClick={() => selectSection(id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors text-left whitespace-nowrap ${
-                  active
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left whitespace-nowrap ${
+                  isWhiteGlass
+                    ? active
+                      ? 'wg-neu-card text-slate-900 border-amber-400/70'
+                      : 'text-slate-600 border border-transparent hover:text-slate-900 hover:bg-white/60'
+                    : active
                     ? 'bg-amber-500/15 text-amber-200 border border-amber-500/35'
                     : 'text-slate-300 border border-transparent hover:bg-slate-800/60 hover:text-white'
                 }`}
               >
-                <Icon
-                  className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-amber-400' : 'text-slate-500'
+                <span
+                  className={`inline-flex items-center justify-center w-6 h-6 rounded-lg shrink-0 ${
+                    isWhiteGlass
+                      ? active
+                        ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-slate-950 shadow-sm'
+                        : 'text-slate-500'
+                      : ''
                   }`}
-                />
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass
+                        ? active
+                          ? 'text-slate-950'
+                          : 'text-slate-500'
+                        : active
+                        ? 'text-amber-400'
+                        : 'text-slate-500'
+                    }`}
+                  />
+                </span>
                 <span className="truncate">{label}</span>
               </button>
             );
@@ -410,16 +491,28 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
         </nav>
 
         {/* Bottom Workspace Switcher & Sign Out */}
-        <div className="p-3 border-t border-slate-800/90 space-y-1.5 shrink-0">
+        <div
+          className={`p-3.5 border-t space-y-2 shrink-0 ${
+            isWhiteGlass ? 'border-slate-300/65' : 'border-slate-800/90'
+          }`}
+        >
           <button
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
               onSwitchToClientVault();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-200 hover:text-white bg-slate-900/80 hover:bg-slate-800 border border-slate-800 transition-colors"
+            className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+              isWhiteGlass
+                ? 'wg-neu-button text-slate-800 hover:text-amber-800'
+                : 'text-slate-200 hover:text-white bg-slate-900/80 hover:bg-slate-800 border border-slate-800'
+            }`}
           >
-            <ArrowLeft className="w-4 h-4 text-amber-400 shrink-0" />
+            <ArrowLeft
+              className={`w-4 h-4 shrink-0 ${
+                isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+              }`}
+            />
             <span className="truncate">Back to Client Vault</span>
           </button>
           {onOpenHomePage && (
@@ -429,18 +522,30 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 setMobileMenuOpen(false);
                 onOpenHomePage();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
+              className={`w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+                isWhiteGlass
+                  ? 'text-slate-600 hover:text-slate-900 hover:bg-white/65'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
             >
-              <Home className="w-4 h-4 text-slate-500 shrink-0" />
+              <Home
+                className={`w-4 h-4 shrink-0 ${
+                  isWhiteGlass ? 'text-slate-500' : 'text-slate-500'
+                }`}
+              />
               <span className="truncate">Home Page</span>
             </button>
           )}
           <button
             type="button"
             onClick={signOutUser}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
+            className={`w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+              isWhiteGlass
+                ? 'text-slate-600 hover:text-red-700 hover:bg-red-50/80'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
           >
-            <LogOut className="w-4 h-4 text-slate-500 shrink-0" />
+            <LogOut className="w-4 h-4 shrink-0 text-slate-500" />
             <span className="truncate">Sign Out</span>
           </button>
         </div>
@@ -449,30 +554,56 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
       {/* Mobile Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/70 lg:hidden"
+          className={`fixed inset-0 z-30 lg:hidden ${
+            isWhiteGlass ? 'bg-slate-900/35 backdrop-blur-sm' : 'bg-black/70'
+          }`}
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* MAIN CONTENT VIEWPORT */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Utility Bar (Breadcrumb left, 2 clean actions right) */}
-        <header className="sticky top-0 z-20 h-16 bg-[#080D1A]/95 backdrop-blur-xl border-b border-slate-800/90 px-4 sm:px-6 flex items-center justify-between gap-4">
+        {/* Top Utility Bar (Breadcrumb left, compact theme switcher + 2 clean actions right) */}
+        <header
+          className={`sticky top-0 z-20 h-16 px-4 sm:px-6 flex items-center justify-between gap-4 border-b ${
+            isWhiteGlass
+              ? 'wg-glass-bar border-slate-300/65'
+              : 'bg-[#080D1A]/95 backdrop-blur-xl border-slate-800/90'
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open mentor menu"
-              className="lg:hidden p-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
+              className={`lg:hidden p-2 rounded-xl transition-colors ${
+                isWhiteGlass
+                  ? 'wg-neu-button text-slate-700 hover:text-slate-900'
+                  : 'border border-slate-700 text-slate-300 hover:bg-slate-800'
+              }`}
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-              <span className="text-amber-400/90 font-medium hidden sm:inline whitespace-nowrap">
+              <span
+                className={`font-semibold hidden sm:inline whitespace-nowrap ${
+                  isWhiteGlass ? 'text-amber-700' : 'text-amber-400/90'
+                }`}
+              >
                 Mentor Portal
               </span>
-              <span className="text-slate-600 hidden sm:inline">/</span>
-              <h1 className="font-display font-semibold text-white truncate">
+              <span
+                className={`hidden sm:inline ${
+                  isWhiteGlass ? 'text-slate-400' : 'text-slate-600'
+                }`}
+              >
+                /
+              </span>
+              <h1
+                className={`font-display font-bold truncate ${
+                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                }`}
+              >
                 {activeTitle}
               </h1>
             </div>
@@ -483,15 +614,27 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
             <button
               type="button"
               onClick={onSwitchToClientVault}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                isWhiteGlass
+                  ? 'wg-neu-button text-slate-800 hover:text-slate-950'
+                  : 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500 hover:text-white'
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-slate-400" />
-              <span>Client Vault</span>
+              <ArrowLeft
+                className={`w-3.5 h-3.5 ${
+                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              />
+              <span className="hidden sm:inline">Client Vault</span>
             </button>
             <button
               type="button"
               onClick={() => selectSection('payouts')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition-colors whitespace-nowrap shrink-0"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+                isWhiteGlass
+                  ? 'wg-gold-button text-slate-950'
+                  : 'bg-amber-600 hover:bg-amber-500 text-white'
+              }`}
             >
               <span>Request Payout</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -500,22 +643,34 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
         </header>
 
         {/* Scrollable Workspace Body */}
-        <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
           {/* Feedback Notification Banner */}
           {feedback && (
             <div
               role="status"
-              className={`p-4 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+              className={`p-4 rounded-2xl border text-xs flex items-center justify-between gap-3 shadow-sm ${
                 feedback.type === 'ok'
-                  ? 'bg-emerald-950/70 border-emerald-700/70 text-emerald-200'
+                  ? isWhiteGlass
+                    ? 'bg-emerald-50/95 border-emerald-300 text-emerald-900'
+                    : 'bg-emerald-950/70 border-emerald-700/70 text-emerald-200'
+                  : isWhiteGlass
+                  ? 'bg-red-50/95 border-red-300 text-red-900'
                   : 'bg-red-950/70 border-red-700/70 text-red-200'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0 font-medium">
                 {feedback.type === 'ok' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <CheckCircle2
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                    }`}
+                  />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                  <AlertTriangle
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-red-700' : 'text-red-400'
+                    }`}
+                  />
                 )}
                 <span>{feedback.text}</span>
               </div>
@@ -523,7 +678,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 type="button"
                 onClick={() => setFeedback(null)}
                 aria-label="Dismiss message"
-                className="text-slate-400 hover:text-white shrink-0"
+                className={`shrink-0 ${
+                  isWhiteGlass
+                    ? 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -534,73 +693,186 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
           {activeTab === 'overview' && (
             <div className="space-y-6">
               {/* Executive Welcome & Metadata Line */}
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-slate-800/80">
-                <div>
-                  <h2 className="font-display font-bold text-xl sm:text-2xl text-white">
+              <div
+                className={`rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                  isWhiteGlass
+                    ? 'wg-glass-panel'
+                    : 'pb-4 border-b border-slate-800/80 rounded-none p-0 sm:p-0'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <h2
+                    className={`font-display font-extrabold text-xl sm:text-2xl tracking-tight ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     Welcome back, {userProfile.fullName}
                   </h2>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 mt-1">
-                    <span>Mentor Handle: {userProfile.handle}</span>
+                  <div
+                    className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${
+                      isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                    }`}
+                  >
+                    <span>Handle: {userProfile.handle}</span>
                     <span aria-hidden="true">·</span>
                     <span>
-                      Override Bonus: +{mentorCfg?.enabled ? mentorCfg.mentorCommissionPercent : 0}% on Direct L1
+                      Override: +{mentorCfg?.enabled ? mentorCfg.mentorCommissionPercent : 0}% on Direct L1
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
                       Volume Rule: {mentorCfg?.volumeMultiplier || 4}× Gifted Capital
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>
+                    <span
+                      className={
+                        isWeekend
+                          ? isWhiteGlass
+                            ? 'text-amber-800 font-medium'
+                            : 'text-amber-300'
+                          : isWhiteGlass
+                          ? 'text-emerald-700 font-medium'
+                          : 'text-emerald-400'
+                      }
+                    >
                       {isWeekend ? 'Weekend Market Pause' : 'Weekday Trading Active'}
                     </span>
                   </div>
                 </div>
-                <div className="text-xs text-slate-400 font-mono tabular-nums">
-                  Income Wallet Balance:{' '}
-                  <strong className="text-emerald-400 text-sm">
-                    ${userProfile.profitBalance.toFixed(2)}
-                  </strong>
+                <div
+                  className={`rounded-2xl px-4 py-3 shrink-0 flex items-center gap-3 ${
+                    isWhiteGlass ? 'wg-neu-inset' : ''
+                  }`}
+                >
+                  {isWhiteGlass && (
+                    <div className="wg-icon-well w-10 h-10 rounded-xl flex items-center justify-center">
+                      <Wallet className="w-5 h-5 text-emerald-700" />
+                    </div>
+                  )}
+                  <div className="text-left sm:text-right">
+                    <div
+                      className={`text-[11px] font-medium ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
+                      Income Wallet Balance
+                    </div>
+                    <div
+                      className={`font-mono font-bold text-lg tabular-nums ${
+                        isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                      }`}
+                    >
+                      ${userProfile.profitBalance.toFixed(2)}
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* 4-Column KPI Strip */}
+              {/* 4-Column 3D Neumorphic KPI Strip */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-5 space-y-1.5">
-                  <div className="text-xs text-slate-400">Gifted Mentor Capital</div>
-                  <div className="font-mono font-bold text-2xl text-white tabular-nums">
+                <div
+                  className={`rounded-2xl p-5 space-y-2 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                      Gifted Mentor Capital
+                    </span>
+                    {isWhiteGlass && (
+                      <span className="wg-icon-well w-8 h-8 rounded-xl flex items-center justify-center shrink-0">
+                        <Gift className="w-4 h-4 text-amber-700" />
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-2xl tabular-nums ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     ${metricsSummary.mentorGifted.toFixed(2)}
                   </div>
-                  <div className="text-xs text-slate-400 tabular-nums">
+                  <div className={`text-xs tabular-nums ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     {giftedVaultRows.length} active vault(s) · ${metricsSummary.dailyWeekdayYieldUsd.toFixed(2)}/weekday
                   </div>
                 </div>
 
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-5 space-y-1.5">
-                  <div className="text-xs text-slate-400">Brought L1 Volume</div>
-                  <div className="font-mono font-bold text-2xl text-amber-400 tabular-nums">
+                <div
+                  className={`rounded-2xl p-5 space-y-2 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                      Brought L1 Volume
+                    </span>
+                    {isWhiteGlass && (
+                      <span className="wg-icon-well w-8 h-8 rounded-xl flex items-center justify-center shrink-0">
+                        <TrendingUp className="w-4 h-4 text-amber-700" />
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-2xl tabular-nums ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  >
                     ${metricsSummary.mentorBrought.toFixed(2)}
                   </div>
-                  <div className="text-xs text-slate-400 tabular-nums">
+                  <div className={`text-xs tabular-nums ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     Target: ${metricsSummary.mentorRequired.toFixed(2)} ({metricsSummary.volumeProgressPct.toFixed(1)}%)
                   </div>
                 </div>
 
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-5 space-y-1.5">
-                  <div className="text-xs text-slate-400">Total Mentor &amp; Team Earnings</div>
-                  <div className="font-mono font-bold text-2xl text-emerald-400 tabular-nums">
+                <div
+                  className={`rounded-2xl p-5 space-y-2 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                      Total Mentor &amp; Team Earnings
+                    </span>
+                    {isWhiteGlass && (
+                      <span className="wg-icon-well w-8 h-8 rounded-xl flex items-center justify-center shrink-0">
+                        <Award className="w-4 h-4 text-emerald-700" />
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-2xl tabular-nums ${
+                      isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                    }`}
+                  >
                     ${(metricsSummary.totalCommissionEarned + metricsSummary.totalClaimedGiftedProfit).toFixed(2)}
                   </div>
-                  <div className="text-xs text-slate-400 tabular-nums">
+                  <div className={`text-xs tabular-nums ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     Override: ${metricsSummary.mentorOverrideEarned.toFixed(2)} · Claimable: ${metricsSummary.totalClaimableNow.toFixed(2)}
                   </div>
                 </div>
 
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-5 space-y-1.5">
-                  <div className="text-xs text-slate-400">Referred Network</div>
-                  <div className="font-mono font-bold text-2xl text-white tabular-nums">
+                <div
+                  className={`rounded-2xl p-5 space-y-2 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                      Referred Network
+                    </span>
+                    {isWhiteGlass && (
+                      <span className="wg-icon-well w-8 h-8 rounded-xl flex items-center justify-center shrink-0">
+                        <Users className="w-4 h-4 text-sky-700" />
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-2xl tabular-nums ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     {mentorDownline.length}
                   </div>
-                  <div className="text-xs text-slate-400 tabular-nums">
+                  <div className={`text-xs tabular-nums ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     {metricsSummary.l1Count} Direct L1 · {metricsSummary.l2Count + metricsSummary.l3Count} L2–L3 · {metricsSummary.fundedCount} Funded
                   </div>
                 </div>
@@ -609,16 +881,28 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
               {/* Volume Unlock Requirement & Shareable Referral Desk (2-Column Balanced Row) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                 {/* Volume Unlock Progress */}
-                <div className="lg:col-span-7 bg-[#0B111E] border border-slate-800 rounded-xl p-6 flex flex-col justify-between space-y-5">
+                <div
+                  className={`lg:col-span-7 rounded-2xl p-6 flex flex-col justify-between space-y-5 ${
+                    isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <h3 className="font-display font-semibold text-base text-white">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h3
+                        className={`font-display font-bold text-base ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-white'
+                        }`}
+                      >
                         Withdrawal Volume Unlock Progress
                       </h3>
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
                           metricsSummary.isVolumeUnlocked
-                            ? 'text-emerald-400'
+                            ? isWhiteGlass
+                              ? 'text-emerald-700'
+                              : 'text-emerald-400'
+                            : isWhiteGlass
+                            ? 'text-amber-800'
                             : 'text-amber-300'
                         }`}
                       >
@@ -635,9 +919,17 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                         )}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 leading-relaxed">
+                    <p
+                      className={`text-xs leading-relaxed ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
                       Your gifted trading vault earns weekday profits immediately. Profit withdrawals unlock once your Direct Level-1 referred investors activate at least{' '}
-                      <span className="text-slate-200 font-mono">
+                      <span
+                        className={`font-mono font-semibold ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-slate-200'
+                        }`}
+                      >
                         ${metricsSummary.mentorRequired.toFixed(2)}
                       </span>{' '}
                       in combined package volume ({mentorCfg?.volumeMultiplier || 4}× gifted capital).
@@ -646,22 +938,39 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs font-mono tabular-nums">
-                      <span className="text-slate-300">
-                        Brought: <strong className="text-white">${metricsSummary.mentorBrought.toFixed(2)}</strong>
+                      <span className={isWhiteGlass ? 'text-slate-700' : 'text-slate-300'}>
+                        Brought:{' '}
+                        <strong className={isWhiteGlass ? 'text-slate-900' : 'text-white'}>
+                          ${metricsSummary.mentorBrought.toFixed(2)}
+                        </strong>
                       </span>
-                      <span className="text-amber-300 font-semibold">
+                      <span
+                        className={`font-bold ${
+                          isWhiteGlass ? 'text-amber-700' : 'text-amber-300'
+                        }`}
+                      >
                         {metricsSummary.volumeProgressPct.toFixed(1)}%
                       </span>
                     </div>
-                    <div className="h-3 rounded-full bg-slate-800/90 overflow-hidden">
+                    <div
+                      className={`h-3.5 rounded-full overflow-hidden ${
+                        isWhiteGlass ? 'wg-neu-inset p-0.5' : 'bg-slate-800/90'
+                      }`}
+                    >
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
-                          metricsSummary.isVolumeUnlocked ? 'bg-emerald-500' : 'bg-amber-500'
+                          metricsSummary.isVolumeUnlocked
+                            ? 'bg-gradient-to-r from-emerald-500 to-emerald-600'
+                            : 'bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600'
                         }`}
                         style={{ width: `${metricsSummary.volumeProgressPct}%` }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 tabular-nums">
+                    <div
+                      className={`flex items-center justify-between text-[11px] font-mono tabular-nums ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-500'
+                      }`}
+                    >
                       <span>$0</span>
                       <span>25%</span>
                       <span>50%</span>
@@ -670,8 +979,12 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <span className="text-slate-300">
+                  <div
+                    className={`pt-4 border-t flex flex-wrap items-center justify-between gap-3 text-xs ${
+                      isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800'
+                    }`}
+                  >
+                    <span className={isWhiteGlass ? 'text-slate-700' : 'text-slate-300'}>
                       {metricsSummary.isVolumeUnlocked
                         ? 'Volume requirement completed. You can submit Mentor payout requests anytime.'
                         : `Remaining L1 volume needed: $${metricsSummary.mentorRemaining.toFixed(2)}`}
@@ -679,7 +992,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => selectSection('team-volume')}
-                      className="text-amber-400 hover:text-amber-300 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                      className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
+                        isWhiteGlass
+                          ? 'text-amber-800 hover:text-amber-950'
+                          : 'text-amber-400 hover:text-amber-300'
+                      }`}
                     >
                       <span>Inspect Team Volume</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -688,30 +1005,66 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 </div>
 
                 {/* Shareable Mentor Invite Controls */}
-                <div className="lg:col-span-5 bg-[#0B111E] border border-slate-800 rounded-xl p-6 flex flex-col justify-between space-y-5">
+                <div
+                  className={`lg:col-span-5 rounded-2xl p-6 flex flex-col justify-between space-y-5 ${
+                    isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
                   <div className="space-y-1">
-                    <h3 className="font-display font-semibold text-base text-white">
+                    <h3
+                      className={`font-display font-bold text-base ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       Mentor Referral Credentials
                     </h3>
-                    <p className="text-xs text-slate-400">
+                    <p
+                      className={`text-xs ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
                       Share your Mentor ID or link to onboard direct L1 clients and earn +{mentorCfg?.mentorCommissionPercent || 0}% Mentor Override plus L1–L3 commissions.
                     </p>
                   </div>
 
                   <div className="space-y-3">
                     <div className="space-y-1">
-                      <div className="text-xs text-slate-400">Mentor Referral ID</div>
-                      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                        <span className="font-mono font-bold text-sm text-amber-400 truncate">
+                      <div
+                        className={`text-xs font-medium ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
+                        Mentor Referral ID
+                      </div>
+                      <div
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl ${
+                          isWhiteGlass
+                            ? 'wg-neu-inset'
+                            : 'bg-slate-900 border border-slate-800'
+                        }`}
+                      >
+                        <span
+                          className={`font-mono font-bold text-sm truncate ${
+                            isWhiteGlass ? 'text-amber-800' : 'text-amber-400'
+                          }`}
+                        >
                           {userHandle}
                         </span>
                         <button
                           type="button"
                           onClick={() => copyValue('mentor-id', userHandle)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-slate-300 hover:text-white shrink-0"
+                          className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
+                            isWhiteGlass
+                              ? 'text-slate-700 hover:text-slate-950'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
                         >
                           {copiedKey === 'mentor-id' ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <Check
+                              className={`w-3.5 h-3.5 ${
+                                isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                              }`}
+                            />
                           ) : (
                             <Copy className="w-3.5 h-3.5" />
                           )}
@@ -721,18 +1074,42 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <div className="text-xs text-slate-400">Direct Registration Link</div>
-                      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                        <span className="font-mono text-xs text-slate-200 truncate">
+                      <div
+                        className={`text-xs font-medium ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
+                        Direct Registration Link
+                      </div>
+                      <div
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl ${
+                          isWhiteGlass
+                            ? 'wg-neu-inset'
+                            : 'bg-slate-900 border border-slate-800'
+                        }`}
+                      >
+                        <span
+                          className={`font-mono text-xs truncate ${
+                            isWhiteGlass ? 'text-slate-800' : 'text-slate-200'
+                          }`}
+                        >
                           {referralLink}
                         </span>
                         <button
                           type="button"
                           onClick={() => copyValue('mentor-link', referralLink)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300 shrink-0"
+                          className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
+                            isWhiteGlass
+                              ? 'text-amber-800 hover:text-amber-950'
+                              : 'text-amber-400 hover:text-amber-300'
+                          }`}
                         >
                           {copiedKey === 'mentor-link' ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <Check
+                              className={`w-3.5 h-3.5 ${
+                                isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                              }`}
+                            />
                           ) : (
                             <Share2 className="w-3.5 h-3.5" />
                           )}
@@ -742,8 +1119,16 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-400 font-mono tabular-nums">
+                  <div
+                    className={`pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${
+                      isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800'
+                    }`}
+                  >
+                    <span
+                      className={`font-mono tabular-nums ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
                       {metricsSummary.clicks.toLocaleString()} link click(s)
                     </span>
                     <div className="flex items-center gap-2">
@@ -753,7 +1138,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                         )}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-3 py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 text-white font-medium transition-colors"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors shadow-sm"
                       >
                         WhatsApp
                       </a>
@@ -765,7 +1150,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                         )}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-3 py-1.5 rounded-lg bg-sky-700/80 hover:bg-sky-600 text-white font-medium transition-colors"
+                        className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold transition-colors shadow-sm"
                       >
                         Telegram
                       </a>
@@ -785,26 +1170,46 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
               {/* Quick Gifted Vaults & Recent Commissions Split */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Active Gifted Vaults Preview */}
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-6 space-y-4">
+                <div
+                  className={`rounded-2xl p-6 space-y-4 ${
+                    isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display font-semibold text-base text-white">
+                    <h3
+                      className={`font-display font-bold text-base ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       Gifted Mentor Vaults ({giftedVaultRows.length})
                     </h3>
                     <button
                       type="button"
                       onClick={() => selectSection('gifted-vaults')}
-                      className="text-xs font-medium text-amber-400 hover:text-amber-300"
+                      className={`text-xs font-semibold ${
+                        isWhiteGlass
+                          ? 'text-amber-800 hover:text-amber-950'
+                          : 'text-amber-400 hover:text-amber-300'
+                      }`}
                     >
                       Manage Vaults
                     </button>
                   </div>
 
                   {giftedVaultRows.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-6 text-center">
+                    <p
+                      className={`text-xs py-6 text-center ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
                       No gifted mentor vault packages found on your account yet.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-800/80">
+                    <div
+                      className={`divide-y ${
+                        isWhiteGlass ? 'divide-slate-300/65' : 'divide-slate-800/80'
+                      }`}
+                    >
                       {giftedVaultRows.slice(0, 4).map(({ inv, metrics }) => {
                         const volumeLocked = !metricsSummary.isVolumeUnlocked;
                         const unlockedForYield = !volumeLocked && hasPurchasedPackage;
@@ -821,10 +1226,18 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                             className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
                           >
                             <div className="min-w-0">
-                              <div className="font-medium text-white truncate">
+                              <div
+                                className={`font-semibold truncate ${
+                                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                                }`}
+                              >
                                 #{inv.packageNumber} · {inv.packageName}
                               </div>
-                              <div className="text-slate-400 font-mono tabular-nums mt-0.5">
+                              <div
+                                className={`font-mono tabular-nums mt-0.5 ${
+                                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                                }`}
+                              >
                                 ${inv.capital.toFixed(2)} (Non-withdrawable gift) · {inv.dailyPercent}%/day ·{' '}
                                 {volumeLocked
                                   ? `4× Vol: $${metricsSummary.mentorBrought.toFixed(0)}/$${metricsSummary.mentorRequired.toFixed(0)}`
@@ -836,15 +1249,25 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                 <div
                                   className={
                                     !unlockedForYield
-                                      ? 'text-slate-400 font-semibold'
+                                      ? isWhiteGlass
+                                        ? 'text-slate-600 font-semibold'
+                                        : 'text-slate-400 font-semibold'
                                       : claimLockedByDays
-                                      ? 'text-amber-300 font-semibold'
+                                      ? isWhiteGlass
+                                        ? 'text-amber-800 font-semibold'
+                                        : 'text-amber-300 font-semibold'
+                                      : isWhiteGlass
+                                      ? 'text-emerald-700 font-semibold'
                                       : 'text-emerald-400 font-semibold'
                                   }
                                 >
                                   +${(unlockedForYield ? metrics.claimableNowProfit : 0).toFixed(2)}
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div
+                                  className={`text-[11px] ${
+                                    isWhiteGlass ? 'text-slate-500' : 'text-slate-500'
+                                  }`}
+                                >
                                   {volumeLocked
                                     ? '4× Vol Needed'
                                     : !hasPurchasedPackage
@@ -858,7 +1281,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => selectSection('team-volume')}
-                                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                  className={`px-3 py-1.5 rounded-xl font-semibold transition-all whitespace-nowrap ${
+                                    isWhiteGlass
+                                      ? 'wg-neu-button text-amber-900 border-amber-400/60'
+                                      : 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300'
+                                  }`}
                                 >
                                   Bring Volume
                                 </button>
@@ -866,14 +1293,22 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                 <button
                                   type="button"
                                   onClick={onSwitchToClientVault}
-                                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                  className={`px-3 py-1.5 rounded-xl font-semibold transition-all whitespace-nowrap ${
+                                    isWhiteGlass
+                                      ? 'wg-neu-button text-amber-900 border-amber-400/60'
+                                      : 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300'
+                                  }`}
                                 >
                                   Buy Package
                                 </button>
                               ) : claimLockedByDays ? (
                                 <span
                                   title={`Weekly profit claims are open on Fridays only (UTC). Next claim window: ${metrics.profitClaimUnlockDateLabel}.`}
-                                  className="px-2.5 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-300 font-mono text-[11px] font-semibold whitespace-nowrap"
+                                  className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-semibold whitespace-nowrap border ${
+                                    isWhiteGlass
+                                      ? 'bg-amber-100/90 border-amber-300 text-amber-900'
+                                      : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                                  }`}
                                 >
                                   Friday ({metrics.daysRemainingForProfitClaim}d)
                                 </span>
@@ -882,7 +1317,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   type="button"
                                   disabled={!canClaim || busyId === inv.id}
                                   onClick={() => handleClaimGiftedProfit(inv)}
-                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap"
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap shadow-sm"
                                 >
                                   {busyId === inv.id ? 'Claiming...' : 'Claim'}
                                 </button>
@@ -896,43 +1331,75 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 </div>
 
                 {/* Recent Commissions Preview */}
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-6 space-y-4">
+                <div
+                  className={`rounded-2xl p-6 space-y-4 ${
+                    isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display font-semibold text-base text-white">
+                    <h3
+                      className={`font-display font-bold text-base ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       Recent Commission Credits
                     </h3>
                     <button
                       type="button"
                       onClick={() => selectSection('commissions')}
-                      className="text-xs font-medium text-amber-400 hover:text-amber-300"
+                      className={`text-xs font-semibold ${
+                        isWhiteGlass
+                          ? 'text-amber-800 hover:text-amber-950'
+                          : 'text-amber-400 hover:text-amber-300'
+                      }`}
                     >
                       View Full Ledger
                     </button>
                   </div>
 
                   {mentorCommissions.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-6 text-center">
+                    <p
+                      className={`text-xs py-6 text-center ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
                       No commissions credited yet. Share your Mentor Referral Link to earn overrides when clients activate packages.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-800/80">
+                    <div
+                      className={`divide-y ${
+                        isWhiteGlass ? 'divide-slate-300/65' : 'divide-slate-800/80'
+                      }`}
+                    >
                       {mentorCommissions.slice(0, 5).map((c) => (
                         <div
                           key={c.id}
                           className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="font-medium text-white truncate">
+                            <div
+                              className={`font-semibold truncate ${
+                                isWhiteGlass ? 'text-slate-900' : 'text-white'
+                              }`}
+                            >
                               {c.commissionType === 'mentor'
                                 ? `Mentor Override (${c.ratePercent}%)`
                                 : `Level ${c.level} Referral (${c.ratePercent}%)`}{' '}
                               · {c.fromName}
                             </div>
-                            <div className="text-slate-400 font-mono tabular-nums mt-0.5">
+                            <div
+                              className={`font-mono tabular-nums mt-0.5 ${
+                                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                              }`}
+                            >
                               Volume ${c.investmentAmount.toFixed(2)} · {formatTimestamp(c.createdAt)}
                             </div>
                           </div>
-                          <div className="font-mono font-semibold text-emerald-400 tabular-nums shrink-0">
+                          <div
+                            className={`font-mono font-bold tabular-nums shrink-0 ${
+                              isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                            }`}
+                          >
                             +${c.commissionUsd.toFixed(2)}
                           </div>
                         </div>
@@ -947,18 +1414,40 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
           {/* TAB 2: GIFTED VAULTS & YIELD */}
           {activeTab === 'gifted-vaults' && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-slate-800/80">
+              <div
+                className={`rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isWhiteGlass
+                    ? 'wg-glass-panel'
+                    : 'pb-4 border-b border-slate-800/80 rounded-none p-0 sm:p-0'
+                }`}
+              >
                 <div>
-                  <h2 className="font-display font-bold text-xl text-white">
+                  <h2
+                    className={`font-display font-bold text-xl ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     Gifted Mentor Vaults &amp; Daily Yield
                   </h2>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p
+                    className={`text-xs mt-1 ${
+                      isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                    }`}
+                  >
                     Track weekday algorithmic returns accrued on your Admin-gifted Mentor trading capital and claim profit to your Income Wallet.
                   </p>
                 </div>
-                <div className="text-xs font-mono text-slate-400 tabular-nums">
+                <div
+                  className={`rounded-2xl px-4 py-2.5 text-xs font-mono tabular-nums shrink-0 ${
+                    isWhiteGlass ? 'wg-neu-inset text-slate-600' : 'text-slate-400'
+                  }`}
+                >
                   Claimable Across All Vaults:{' '}
-                  <strong className="text-emerald-400 text-sm">
+                  <strong
+                    className={`text-sm ${
+                      isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                    }`}
+                  >
                     ${metricsSummary.totalClaimableNow.toFixed(2)}
                   </strong>
                 </div>
@@ -966,47 +1455,110 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
               {/* Yield Summary Strip */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-slate-400">Total Gifted Principal</div>
-                  <div className="font-mono font-bold text-xl text-white tabular-nums">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                    Total Gifted Principal
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     ${metricsSummary.mentorGifted.toFixed(2)}
                   </div>
                 </div>
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-slate-400">Weekday Yield Rate</div>
-                  <div className="font-mono font-bold text-xl text-amber-400 tabular-nums">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                    Weekday Yield Rate
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  >
                     ${metricsSummary.dailyWeekdayYieldUsd.toFixed(2)}/day
                   </div>
                 </div>
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-slate-400">Total Accrued Yield</div>
-                  <div className="font-mono font-bold text-xl text-white tabular-nums">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                    Total Accrued Yield
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     ${metricsSummary.totalAccruedGiftedProfit.toFixed(2)}
                   </div>
                 </div>
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-slate-400">Claimed to Income Wallet</div>
-                  <div className="font-mono font-bold text-xl text-emerald-400 tabular-nums">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                    Claimed to Income Wallet
+                  </div>
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                    }`}
+                  >
                     ${metricsSummary.totalClaimedGiftedProfit.toFixed(2)}
                   </div>
                 </div>
               </div>
 
               {!metricsSummary.isVolumeUnlocked && (
-                <div className="p-4 rounded-xl border border-amber-600/60 bg-amber-950/40 text-xs text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div
+                  className={`p-4 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    isWhiteGlass
+                      ? 'bg-amber-50/95 border-amber-300 text-amber-950 shadow-sm'
+                      : 'border-amber-600/60 bg-amber-950/40 text-amber-100'
+                  }`}
+                >
                   <div className="flex items-start gap-2.5">
-                    <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <Lock
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                      }`}
+                    />
                     <span>
                       <strong>4× Volume Unlock Required:</strong> Gifted capital is non-withdrawable. Daily yield unlocks once your referred investment volume reaches{' '}
-                      <strong className="font-mono text-white">${metricsSummary.mentorRequired.toFixed(2)}</strong>{' '}
-                      (current: <strong className="font-mono text-amber-300">${metricsSummary.mentorBrought.toFixed(2)}</strong> — remaining{' '}
-                      <strong className="font-mono text-white">${metricsSummary.mentorRemaining.toFixed(2)}</strong>). Only daily earned profit/commission can be claimed and withdrawn (minimum $50.00).
+                      <strong className={`font-mono ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
+                        ${metricsSummary.mentorRequired.toFixed(2)}
+                      </strong>{' '}
+                      (current:{' '}
+                      <strong className={`font-mono ${isWhiteGlass ? 'text-amber-800' : 'text-amber-300'}`}>
+                        ${metricsSummary.mentorBrought.toFixed(2)}
+                      </strong>{' '}
+                      — remaining{' '}
+                      <strong className={`font-mono ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
+                        ${metricsSummary.mentorRemaining.toFixed(2)}
+                      </strong>
+                      ). Only daily earned profit/commission can be claimed and withdrawn (minimum $50.00).
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => selectSection('team-volume')}
-                    className="px-3.5 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-200 font-semibold whitespace-nowrap shrink-0"
+                    className={`px-3.5 py-2 rounded-xl font-semibold whitespace-nowrap shrink-0 transition-all ${
+                      isWhiteGlass
+                        ? 'wg-gold-button text-slate-950'
+                        : 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-200'
+                    }`}
                   >
                     Team &amp; Volume Tracker
                   </button>
@@ -1014,8 +1566,18 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
               )}
 
               {(platformConfig.globalPaused || isWeekend) && (
-                <div className="p-4 rounded-xl border border-amber-700/60 bg-amber-950/40 text-xs text-amber-200 flex items-center gap-2.5">
-                  <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                <div
+                  className={`p-4 rounded-2xl border text-xs flex items-center gap-2.5 ${
+                    isWhiteGlass
+                      ? 'bg-amber-50/90 border-amber-300 text-amber-900'
+                      : 'border-amber-700/60 bg-amber-950/40 text-amber-200'
+                  }`}
+                >
+                  <Clock
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  />
                   <span>
                     {platformConfig.globalPaused
                       ? 'Profit claiming is temporarily paused while global trading maintenance is active.'
@@ -1025,31 +1587,53 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
               )}
 
               {/* High-Density Gifted Vault Table */}
-              <div className="bg-[#0B111E] border border-slate-800 rounded-xl overflow-hidden">
+              <div
+                className={`rounded-2xl overflow-hidden ${
+                  isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800'
+                }`}
+              >
                 {giftedVaultRows.length === 0 ? (
                   <div className="p-10 text-center space-y-2">
-                    <p className="text-sm font-medium text-white">
+                    <p
+                      className={`text-sm font-semibold ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       No gifted mentor vaults active
                     </p>
-                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                    <p
+                      className={`text-xs max-w-md mx-auto ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
                       When administration gifts a Mentor trading capital package to your account, it appears here with live weekday profit tracking.
                     </p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-900/80 border-b border-slate-800 text-slate-400">
+                      <thead
+                        className={
+                          isWhiteGlass
+                            ? 'wg-table-head'
+                            : 'bg-slate-900/80 border-b border-slate-800 text-slate-400'
+                        }
+                      >
                         <tr>
-                          <th className="py-3 px-4 font-medium">Vault &amp; AI Strategy</th>
-                          <th className="py-3 px-4 font-medium text-right">Gifted Capital</th>
-                          <th className="py-3 px-4 font-medium text-right">Daily Rate</th>
-                          <th className="py-3 px-4 font-medium text-right">Trading Days</th>
-                          <th className="py-3 px-4 font-medium text-right">Claimed</th>
-                          <th className="py-3 px-4 font-medium text-right">Claimable Now</th>
-                          <th className="py-3 px-4 font-medium text-right">Action</th>
+                          <th className="py-3 px-4 font-semibold">Vault &amp; AI Strategy</th>
+                          <th className="py-3 px-4 font-semibold text-right">Gifted Capital</th>
+                          <th className="py-3 px-4 font-semibold text-right">Daily Rate</th>
+                          <th className="py-3 px-4 font-semibold text-right">Trading Days</th>
+                          <th className="py-3 px-4 font-semibold text-right">Claimed</th>
+                          <th className="py-3 px-4 font-semibold text-right">Claimable Now</th>
+                          <th className="py-3 px-4 font-semibold text-right">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/80">
+                      <tbody
+                        className={`divide-y ${
+                          isWhiteGlass ? 'divide-slate-300/65' : 'divide-slate-800/80'
+                        }`}
+                      >
                         {giftedVaultRows.map(({ inv, metrics }) => {
                           const volumeLocked = !metricsSummary.isVolumeUnlocked;
                           const unlockedForYield = !volumeLocked && hasPurchasedPackage;
@@ -1064,34 +1648,66 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                           return (
                             <tr
                               key={inv.id}
-                              className="hover:bg-slate-900/40 transition-colors"
+                              className={
+                                isWhiteGlass
+                                  ? 'hover:bg-white/60 transition-colors'
+                                  : 'hover:bg-slate-900/40 transition-colors'
+                              }
                             >
                               <td className="py-3.5 px-4">
-                                <div className="font-semibold text-white">
+                                <div
+                                  className={`font-semibold ${
+                                    isWhiteGlass ? 'text-slate-900' : 'text-white'
+                                  }`}
+                                >
                                   Package #{inv.packageNumber} · {inv.packageName}
                                 </div>
-                                <div className="text-slate-400 mt-0.5">
+                                <div
+                                  className={`mt-0.5 ${
+                                    isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                                  }`}
+                                >
                                   {inv.aiMode} · Started {formatTimestamp(inv.createdAt)} · Non-withdrawable Gift ·{' '}
                                   {volumeLocked
                                     ? `4× Vol: $${metricsSummary.mentorBrought.toFixed(2)} / $${metricsSummary.mentorRequired.toFixed(2)}`
                                     : 'Weekly Friday Claim'}
                                 </div>
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono font-semibold text-white tabular-nums">
+                              <td
+                                className={`py-3.5 px-4 text-right font-mono font-semibold tabular-nums ${
+                                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                                }`}
+                              >
                                 ${inv.capital.toFixed(2)}
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono text-amber-300 tabular-nums">
+                              <td
+                                className={`py-3.5 px-4 text-right font-mono font-medium tabular-nums ${
+                                  isWhiteGlass ? 'text-amber-800' : 'text-amber-300'
+                                }`}
+                              >
                                 {volumeLocked
                                   ? 'Locked (4× Vol)'
                                   : `${inv.dailyPercent}% ($${metrics.dailyDollarTarget.toFixed(2)})`}
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono text-slate-300 tabular-nums">
+                              <td
+                                className={`py-3.5 px-4 text-right font-mono tabular-nums ${
+                                  isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                                }`}
+                              >
                                 {volumeLocked ? 0 : metrics.completedProfitDays} / {inv.totalProfitDays}
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono text-slate-300 tabular-nums">
+                              <td
+                                className={`py-3.5 px-4 text-right font-mono tabular-nums ${
+                                  isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                                }`}
+                              >
                                 ${inv.claimedProfit.toFixed(2)}
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-400 tabular-nums">
+                              <td
+                                className={`py-3.5 px-4 text-right font-mono font-bold tabular-nums ${
+                                  isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                                }`}
+                              >
                                 ${(unlockedForYield ? metrics.claimableNowProfit : 0).toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 text-right">
@@ -1099,7 +1715,11 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => selectSection('team-volume')}
-                                    className="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                    className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all whitespace-nowrap ${
+                                      isWhiteGlass
+                                        ? 'wg-neu-button text-amber-900'
+                                        : 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300'
+                                    }`}
                                   >
                                     4× Volume Required
                                   </button>
@@ -1107,14 +1727,22 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   <button
                                     type="button"
                                     onClick={onSwitchToClientVault}
-                                    className="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 font-semibold transition-colors whitespace-nowrap"
+                                    className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all whitespace-nowrap ${
+                                      isWhiteGlass
+                                        ? 'wg-neu-button text-amber-900'
+                                        : 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300'
+                                    }`}
                                   >
                                     Buy Package to Claim
                                   </button>
                                 ) : claimLockedByDays ? (
                                   <span
                                     title={`Weekly profit claims are open on Fridays only (UTC). Next claim window: ${metrics.profitClaimUnlockDateLabel}.`}
-                                    className="inline-block px-3 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-300 font-mono text-[11px] font-semibold whitespace-nowrap"
+                                    className={`inline-block px-3 py-1.5 rounded-xl font-mono text-[11px] font-semibold whitespace-nowrap border ${
+                                      isWhiteGlass
+                                        ? 'bg-amber-100/90 border-amber-300 text-amber-900'
+                                        : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                                    }`}
                                   >
                                     Friday ({metrics.daysRemainingForProfitClaim}d)
                                   </span>
@@ -1123,7 +1751,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                     type="button"
                                     disabled={!canClaim || busyId === inv.id}
                                     onClick={() => handleClaimGiftedProfit(inv)}
-                                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap"
+                                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors whitespace-nowrap shadow-sm"
                                   >
                                     {busyId === inv.id ? 'Claiming...' : 'Claim Yield'}
                                   </button>
@@ -1143,22 +1771,48 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
           {/* TAB 3: TEAM & VOLUME TRACKER */}
           {activeTab === 'team-volume' && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-slate-800/80">
+              <div
+                className={`rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isWhiteGlass
+                    ? 'wg-glass-panel'
+                    : 'pb-4 border-b border-slate-800/80 rounded-none p-0 sm:p-0'
+                }`}
+              >
                 <div>
-                  <h2 className="font-display font-bold text-xl text-white">
+                  <h2
+                    className={`font-display font-bold text-xl ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     Referred Team &amp; Volume Tracker
                   </h2>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p
+                    className={`text-xs mt-1 ${
+                      isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                    }`}
+                  >
                     Shows only clients registered through your own referral link (Level 1) and the Level 2 &amp; Level 3 sub-levels strictly under your team.
                   </p>
                 </div>
-                <div className="text-xs font-mono text-slate-400 tabular-nums">
-                  Direct L1 Volume:{' '}
-                  <strong className="text-amber-400 text-sm">
+                <div
+                  className={`rounded-2xl px-4 py-2.5 text-xs font-mono tabular-nums shrink-0 ${
+                    isWhiteGlass ? 'wg-neu-inset text-slate-600' : 'text-slate-400'
+                  }`}
+                >
+                  Direct L1:{' '}
+                  <strong
+                    className={`text-sm ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  >
                     ${metricsSummary.directL1Volume.toFixed(2)}
                   </strong>{' '}
-                  · Total Network:{' '}
-                  <strong className="text-white text-sm">
+                  · Network:{' '}
+                  <strong
+                    className={`text-sm ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     ${metricsSummary.totalTeamVolume.toFixed(2)}
                   </strong>
                 </div>
@@ -1175,7 +1829,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
               {/* Filter & Search Toolbar */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex items-center p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+                  <div
+                    className={`inline-flex items-center p-1 rounded-xl text-xs ${
+                      isWhiteGlass
+                        ? 'wg-segment'
+                        : 'bg-slate-900 border border-slate-800'
+                    }`}
+                  >
                     {(
                       [
                         { id: 'all', label: `All Levels (${mentorDownline.length})` },
@@ -1188,9 +1848,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                         key={String(opt.id)}
                         type="button"
                         onClick={() => setTeamLevelFilter(opt.id)}
-                        className={`px-3 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
+                        className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap ${
                           teamLevelFilter === opt.id
-                            ? 'bg-amber-600 text-white'
+                            ? isWhiteGlass
+                              ? 'wg-gold-button text-slate-950'
+                              : 'bg-amber-600 text-white'
+                            : isWhiteGlass
+                            ? 'text-slate-600 hover:text-slate-900'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
@@ -1199,7 +1863,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                     ))}
                   </div>
 
-                  <div className="inline-flex items-center p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+                  <div
+                    className={`inline-flex items-center p-1 rounded-xl text-xs ${
+                      isWhiteGlass
+                        ? 'wg-segment'
+                        : 'bg-slate-900 border border-slate-800'
+                    }`}
+                  >
                     {(
                       [
                         { id: 'all', label: `All Members (${mentorDownline.length})` },
@@ -1211,9 +1881,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setTeamFundedFilter(opt.id)}
-                        className={`px-3 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
+                        className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap ${
                           teamFundedFilter === opt.id
-                            ? 'bg-slate-700 text-white'
+                            ? isWhiteGlass
+                              ? 'wg-neu-card text-slate-900'
+                              : 'bg-slate-700 text-white'
+                            : isWhiteGlass
+                            ? 'text-slate-600 hover:text-slate-900'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
@@ -1224,27 +1898,43 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 </div>
 
                 <div className="relative w-full md:w-72">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search
+                    className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${
+                      isWhiteGlass ? 'text-slate-500' : 'text-slate-400'
+                    }`}
+                  />
                   <input
                     type="text"
                     value={teamSearch}
                     onChange={(e) => setTeamSearch(e.target.value)}
                     placeholder="Search client name or handle..."
-                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs ${
+                      isWhiteGlass
+                        ? 'wg-input'
+                        : 'border border-slate-800 bg-slate-900 text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500'
+                    }`}
                   />
                 </div>
               </div>
 
               {/* Team Data Table */}
-              <div className="bg-[#0B111E] border border-slate-800 rounded-xl overflow-hidden">
+              <div
+                className={`rounded-2xl overflow-hidden ${
+                  isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800'
+                }`}
+              >
                 {filteredDownline.length === 0 ? (
                   <div className="p-10 text-center space-y-2">
-                    <p className="text-sm font-medium text-white">
+                    <p
+                      className={`text-sm font-semibold ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       {mentorDownline.length === 0
                         ? 'No referred clients yet'
                         : 'No team members match your filters'}
                     </p>
-                    <p className="text-xs text-slate-400">
+                    <p className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                       {mentorDownline.length === 0
                         ? 'Share your Mentor Referral Link from Overview to onboard clients and build your volume.'
                         : 'Try clearing your search query or switching level filters.'}
@@ -1253,51 +1943,87 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-900/80 border-b border-slate-800 text-slate-400">
+                      <thead
+                        className={
+                          isWhiteGlass
+                            ? 'wg-table-head'
+                            : 'bg-slate-900/80 border-b border-slate-800 text-slate-400'
+                        }
+                      >
                         <tr>
-                          <th className="py-3 px-4 font-medium">Client Name &amp; Handle</th>
-                          <th className="py-3 px-4 font-medium">Tier</th>
-                          <th className="py-3 px-4 font-medium">Joined</th>
-                          <th className="py-3 px-4 font-medium">Status</th>
-                          <th className="py-3 px-4 font-medium text-right">Invested Volume</th>
+                          <th className="py-3 px-4 font-semibold">Client Name &amp; Handle</th>
+                          <th className="py-3 px-4 font-semibold">Tier</th>
+                          <th className="py-3 px-4 font-semibold">Joined</th>
+                          <th className="py-3 px-4 font-semibold">Status</th>
+                          <th className="py-3 px-4 font-semibold text-right">Invested Volume</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/80">
+                      <tbody
+                        className={`divide-y ${
+                          isWhiteGlass ? 'divide-slate-300/65' : 'divide-slate-800/80'
+                        }`}
+                      >
                         {filteredDownline.map((r) => {
                           const invested = Number(r.totalInvestedUsd || 0);
                           return (
                             <tr
                               key={r.id}
-                              className="hover:bg-slate-900/40 transition-colors"
+                              className={
+                                isWhiteGlass
+                                  ? 'hover:bg-white/60 transition-colors'
+                                  : 'hover:bg-slate-900/40 transition-colors'
+                              }
                             >
                               <td className="py-3.5 px-4">
-                                <div className="font-medium text-white">{r.refereeName}</div>
-                                <div className="font-mono text-[11px] text-slate-400">
+                                <div
+                                  className={`font-semibold ${
+                                    isWhiteGlass ? 'text-slate-900' : 'text-white'
+                                  }`}
+                                >
+                                  {r.refereeName}
+                                </div>
+                                <div
+                                  className={`font-mono text-[11px] ${
+                                    isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                                  }`}
+                                >
                                   {r.refereeHandle}
                                 </div>
                               </td>
-                              <td className="py-3.5 px-4 text-slate-300">
+                              <td className={`py-3.5 px-4 ${isWhiteGlass ? 'text-slate-700' : 'text-slate-300'}`}>
                                 {r.level === 1
                                   ? 'Direct Level 1 (Your Link · Counts for Unlock)'
                                   : r.level === 2
                                   ? 'Level 2 (Under Your L1 Team)'
                                   : 'Level 3 (Under Your L2 Team)'}
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-slate-400 tabular-nums">
+                              <td
+                                className={`py-3.5 px-4 font-mono tabular-nums ${
+                                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                                }`}
+                              >
                                 {formatTimestamp(r.createdAt)}
                               </td>
                               <td className="py-3.5 px-4">
                                 <span
                                   className={
                                     invested > 0
-                                      ? 'text-emerald-400 font-medium'
+                                      ? isWhiteGlass
+                                        ? 'text-emerald-700 font-semibold'
+                                        : 'text-emerald-400 font-medium'
+                                      : isWhiteGlass
+                                      ? 'text-slate-600'
                                       : 'text-slate-400'
                                   }
                                 >
                                   {invested > 0 ? 'Funded Investor' : 'Registered'}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono font-semibold text-white tabular-nums">
+                              <td
+                                className={`py-3.5 px-4 text-right font-mono font-bold tabular-nums ${
+                                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                                }`}
+                              >
                                 ${invested.toFixed(2)}
                               </td>
                             </tr>
@@ -1314,18 +2040,40 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
           {/* TAB 4: OVERRIDE COMMISSIONS */}
           {activeTab === 'commissions' && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-slate-800/80">
+              <div
+                className={`rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isWhiteGlass
+                    ? 'wg-glass-panel'
+                    : 'pb-4 border-b border-slate-800/80 rounded-none p-0 sm:p-0'
+                }`}
+              >
                 <div>
-                  <h2 className="font-display font-bold text-xl text-white">
+                  <h2
+                    className={`font-display font-bold text-xl ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     Mentor Override &amp; Referral Commissions
                   </h2>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p
+                    className={`text-xs mt-1 ${
+                      isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                    }`}
+                  >
                     Breakdown of all automatic Income Wallet commission payouts earned across your Mentor Override and 3-tier referral network.
                   </p>
                 </div>
-                <div className="text-xs font-mono text-slate-400 tabular-nums">
+                <div
+                  className={`rounded-2xl px-4 py-2.5 text-xs font-mono tabular-nums shrink-0 ${
+                    isWhiteGlass ? 'wg-neu-inset text-slate-600' : 'text-slate-400'
+                  }`}
+                >
                   Lifetime Commissions:{' '}
-                  <strong className="text-emerald-400 text-sm">
+                  <strong
+                    className={`text-sm ${
+                      isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                    }`}
+                  >
                     ${metricsSummary.totalCommissionEarned.toFixed(2)}
                   </strong>
                 </div>
@@ -1333,35 +2081,73 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
               {/* 4-Column Commission Tier Totals */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-[#0B111E] border border-amber-500/35 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-amber-300">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass
+                      ? 'wg-kpi-card border-amber-400/60'
+                      : 'bg-[#0B111E] border border-amber-500/35'
+                  }`}
+                >
+                  <div
+                    className={`text-xs font-medium ${
+                      isWhiteGlass ? 'text-amber-800' : 'text-amber-300'
+                    }`}
+                  >
                     Mentor Override (+{mentorCfg?.enabled ? mentorCfg.mentorCommissionPercent : 0}%)
                   </div>
-                  <div className="font-mono font-bold text-xl text-amber-400 tabular-nums">
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  >
                     ${metricsSummary.mentorOverrideEarned.toFixed(2)}
                   </div>
                 </div>
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-slate-400">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     Level 1 Direct ({platformConfig.mlmRates.level1}%)
                   </div>
-                  <div className="font-mono font-bold text-xl text-emerald-400 tabular-nums">
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                    }`}
+                  >
                     ${metricsSummary.level1Earned.toFixed(2)}
                   </div>
                 </div>
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-slate-400">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     Level 2 Network ({platformConfig.mlmRates.level2}%)
                   </div>
-                  <div className="font-mono font-bold text-xl text-sky-400 tabular-nums">
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-sky-700' : 'text-sky-400'
+                    }`}
+                  >
                     ${metricsSummary.level2Earned.toFixed(2)}
                   </div>
                 </div>
-                <div className="bg-[#0B111E] border border-slate-800 rounded-xl p-4 space-y-1">
-                  <div className="text-xs text-slate-400">
+                <div
+                  className={`rounded-2xl p-4 space-y-1 ${
+                    isWhiteGlass ? 'wg-kpi-card' : 'bg-[#0B111E] border border-slate-800'
+                  }`}
+                >
+                  <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     Level 3 Network ({platformConfig.mlmRates.level3}%)
                   </div>
-                  <div className="font-mono font-bold text-xl text-slate-200 tabular-nums">
+                  <div
+                    className={`font-mono font-bold text-xl tabular-nums ${
+                      isWhiteGlass ? 'text-slate-900' : 'text-slate-200'
+                    }`}
+                  >
                     ${metricsSummary.level3Earned.toFixed(2)}
                   </div>
                 </div>
@@ -1369,7 +2155,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
               {/* Filter & Search Bar */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="inline-flex items-center p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+                <div
+                  className={`inline-flex items-center p-1 rounded-xl text-xs ${
+                    isWhiteGlass
+                      ? 'wg-segment'
+                      : 'bg-slate-900 border border-slate-800'
+                  }`}
+                >
                   {(
                     [
                       { id: 'all', label: 'All Credits' },
@@ -1381,9 +2173,13 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setCommFilter(opt.id)}
-                      className={`px-3 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
+                      className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap ${
                         commFilter === opt.id
-                          ? 'bg-amber-600 text-white'
+                          ? isWhiteGlass
+                            ? 'wg-gold-button text-slate-950'
+                            : 'bg-amber-600 text-white'
+                          : isWhiteGlass
+                          ? 'text-slate-600 hover:text-slate-900'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
@@ -1393,50 +2189,86 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                 </div>
 
                 <div className="relative w-full md:w-72">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search
+                    className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${
+                      isWhiteGlass ? 'text-slate-500' : 'text-slate-400'
+                    }`}
+                  />
                   <input
                     type="text"
                     value={commSearch}
                     onChange={(e) => setCommSearch(e.target.value)}
                     placeholder="Search investor name..."
-                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs ${
+                      isWhiteGlass
+                        ? 'wg-input'
+                        : 'border border-slate-800 bg-slate-900 text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500'
+                    }`}
                   />
                 </div>
               </div>
 
               {/* Commissions Table */}
-              <div className="bg-[#0B111E] border border-slate-800 rounded-xl overflow-hidden">
+              <div
+                className={`rounded-2xl overflow-hidden ${
+                  isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800'
+                }`}
+              >
                 {filteredCommissions.length === 0 ? (
                   <div className="p-10 text-center space-y-2">
-                    <p className="text-sm font-medium text-white">No commission records found</p>
-                    <p className="text-xs text-slate-400">
+                    <p
+                      className={`text-sm font-semibold ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
+                      No commission records found
+                    </p>
+                    <p className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                       Mentor Override and Level 1–3 referral commissions credit instantly whenever your team funds an AI trading package.
                     </p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-900/80 border-b border-slate-800 text-slate-400">
+                      <thead
+                        className={
+                          isWhiteGlass
+                            ? 'wg-table-head'
+                            : 'bg-slate-900/80 border-b border-slate-800 text-slate-400'
+                        }
+                      >
                         <tr>
-                          <th className="py-3 px-4 font-medium">Commission Type</th>
-                          <th className="py-3 px-4 font-medium">From Investor</th>
-                          <th className="py-3 px-4 font-medium text-right">Package Volume</th>
-                          <th className="py-3 px-4 font-medium text-right">Rate</th>
-                          <th className="py-3 px-4 font-medium">Date</th>
-                          <th className="py-3 px-4 font-medium text-right">Credited</th>
+                          <th className="py-3 px-4 font-semibold">Commission Type</th>
+                          <th className="py-3 px-4 font-semibold">From Investor</th>
+                          <th className="py-3 px-4 font-semibold text-right">Package Volume</th>
+                          <th className="py-3 px-4 font-semibold text-right">Rate</th>
+                          <th className="py-3 px-4 font-semibold">Date</th>
+                          <th className="py-3 px-4 font-semibold text-right">Credited</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/80">
+                      <tbody
+                        className={`divide-y ${
+                          isWhiteGlass ? 'divide-slate-300/65' : 'divide-slate-800/80'
+                        }`}
+                      >
                         {filteredCommissions.map((c) => (
                           <tr
                             key={c.id}
-                            className="hover:bg-slate-900/40 transition-colors"
+                            className={
+                              isWhiteGlass
+                                ? 'hover:bg-white/60 transition-colors'
+                                : 'hover:bg-slate-900/40 transition-colors'
+                            }
                           >
-                            <td className="py-3.5 px-4 font-medium">
+                            <td className="py-3.5 px-4 font-semibold">
                               <span
                                 className={
                                   c.commissionType === 'mentor'
-                                    ? 'text-amber-300'
+                                    ? isWhiteGlass
+                                      ? 'text-amber-800'
+                                      : 'text-amber-300'
+                                    : isWhiteGlass
+                                    ? 'text-slate-800'
                                     : 'text-slate-200'
                                 }
                               >
@@ -1445,17 +2277,35 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                   : `Level ${c.level} Referral`}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 text-white">{c.fromName}</td>
-                            <td className="py-3.5 px-4 text-right font-mono text-slate-300 tabular-nums">
+                            <td className={`py-3.5 px-4 ${isWhiteGlass ? 'text-slate-900 font-medium' : 'text-white'}`}>
+                              {c.fromName}
+                            </td>
+                            <td
+                              className={`py-3.5 px-4 text-right font-mono tabular-nums ${
+                                isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                              }`}
+                            >
                               ${c.investmentAmount.toFixed(2)}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono text-slate-300 tabular-nums">
+                            <td
+                              className={`py-3.5 px-4 text-right font-mono tabular-nums ${
+                                isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                              }`}
+                            >
                               {c.ratePercent}%
                             </td>
-                            <td className="py-3.5 px-4 font-mono text-slate-400 tabular-nums">
+                            <td
+                              className={`py-3.5 px-4 font-mono tabular-nums ${
+                                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                              }`}
+                            >
                               {formatTimestamp(c.createdAt)}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-400 tabular-nums">
+                            <td
+                              className={`py-3.5 px-4 text-right font-mono font-bold tabular-nums ${
+                                isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                              }`}
+                            >
                               +${c.commissionUsd.toFixed(2)}
                             </td>
                           </tr>

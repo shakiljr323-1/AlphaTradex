@@ -107,6 +107,45 @@ export default {
       });
     }
 
+    if (
+      normalizedPath === '/__/auth' ||
+      normalizedPath.startsWith('/__/auth/') ||
+      normalizedPath === '/__/firebase' ||
+      normalizedPath.startsWith('/__/firebase/')
+    ) {
+      const projectId =
+        (env && typeof env.FIREBASE_PROJECT_ID === 'string' && env.FIREBASE_PROJECT_ID.trim()) ||
+        'shining-matrix-wbvhw';
+      const targetUrl = new URL(url.pathname + url.search, `https://${projectId}.firebaseapp.com`);
+      const proxyHeaders = new Headers(request.headers);
+      proxyHeaders.delete('host');
+      proxyHeaders.delete('cf-connecting-ip');
+      proxyHeaders.delete('cf-ipcountry');
+      proxyHeaders.delete('cf-ray');
+      proxyHeaders.delete('cf-visitor');
+      const init = {
+        method: request.method,
+        headers: proxyHeaders,
+        redirect: 'manual',
+      };
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        init.body = request.body;
+      }
+      const upstream = await fetch(targetUrl.toString(), init);
+      const responseHeaders = new Headers(upstream.headers);
+      responseHeaders.delete('content-encoding');
+      responseHeaders.delete('content-length');
+      responseHeaders.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+      if (normalizedPath === '/__/auth/handler' || normalizedPath === '/__/auth/iframe') {
+        responseHeaders.set('Cache-Control', 'no-store');
+      }
+      return new Response(upstream.body, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: responseHeaders,
+      });
+    }
+
     if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
       return env.ASSETS.fetch(request);
     }

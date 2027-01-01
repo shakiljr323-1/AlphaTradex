@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { BarChart3, Layers, TrendingUp, Users } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { MlmCommission, ReferralLinkRecord } from '../types/platform';
 
 interface ReferralAnalyticsProps {
@@ -54,37 +55,115 @@ interface CustomTooltipProps {
     payload?: ChartDatum;
   }>;
   label?: string;
+  isWhiteGlass?: boolean;
 }
 
-const AnalyticsTooltip: React.FC<CustomTooltipProps> = ({ active, payload, label }) => {
+const AnalyticsTooltip: React.FC<CustomTooltipProps> = ({
+  active,
+  payload,
+  label,
+  isWhiteGlass = false,
+}) => {
   if (!active || !payload || payload.length === 0) return null;
   const datum = payload[0]?.payload;
 
   return (
-    <div className="rounded-xl border border-slate-700/90 bg-[#070C18]/98 px-3.5 py-3 shadow-xl text-xs space-y-1.5 min-w-[200px]">
-      <div className="border-b border-slate-800 pb-1.5">
-        <div className="font-semibold text-white">{label}</div>
-        {datum?.sublabel && <div className="text-[11px] text-slate-400">{datum.sublabel}</div>}
+    <div
+      className={`rounded-2xl px-3.5 py-3 text-xs space-y-1.5 min-w-[210px] ${
+        isWhiteGlass
+          ? 'wg-glass-panel border-slate-300/80 text-slate-900'
+          : 'border border-slate-700/90 bg-[#070C18]/98 shadow-xl'
+      }`}
+    >
+      <div
+        className={`border-b pb-1.5 ${
+          isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800'
+        }`}
+      >
+        <div
+          className={`font-semibold ${
+            isWhiteGlass ? 'text-slate-900' : 'text-white'
+          }`}
+        >
+          {label}
+        </div>
+        {datum?.sublabel && (
+          <div
+            className={`text-[11px] ${
+              isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+            }`}
+          >
+            {datum.sublabel}
+          </div>
+        )}
       </div>
       <div className="space-y-1 font-mono tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-sky-300 font-sans">Referred Users</span>
-          <span className="font-semibold text-white">{datum?.users ?? 0}</span>
+          <span
+            className={`font-sans ${
+              isWhiteGlass ? 'text-sky-700 font-medium' : 'text-sky-300'
+            }`}
+          >
+            Referred Users
+          </span>
+          <span
+            className={`font-semibold ${
+              isWhiteGlass ? 'text-slate-900' : 'text-white'
+            }`}
+          >
+            {datum?.users ?? 0}
+          </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-emerald-300 font-sans">Funded Investors</span>
-          <span className="font-semibold text-emerald-400">{datum?.fundedUsers ?? 0}</span>
+          <span
+            className={`font-sans ${
+              isWhiteGlass ? 'text-emerald-700 font-medium' : 'text-emerald-300'
+            }`}
+          >
+            Funded Investors
+          </span>
+          <span
+            className={`font-semibold ${
+              isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+            }`}
+          >
+            {datum?.fundedUsers ?? 0}
+          </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-amber-300 font-sans">Trading Volume</span>
-          <span className="font-semibold text-amber-400">
+          <span
+            className={`font-sans ${
+              isWhiteGlass ? 'text-amber-800 font-medium' : 'text-amber-300'
+            }`}
+          >
+            Trading Volume
+          </span>
+          <span
+            className={`font-semibold ${
+              isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+            }`}
+          >
             {formatFullUsd(datum?.volumeUsd ?? 0)}
           </span>
         </div>
         {datum && datum.commissionsUsd > 0 && (
-          <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-800/80">
-            <span className="text-slate-400 font-sans">Earned Overrides</span>
-            <span className="font-semibold text-emerald-300">
+          <div
+            className={`flex items-center justify-between gap-4 pt-1 border-t ${
+              isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/80'
+            }`}
+          >
+            <span
+              className={`font-sans ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
+              Earned Overrides
+            </span>
+            <span
+              className={`font-semibold ${
+                isWhiteGlass ? 'text-emerald-700' : 'text-emerald-300'
+              }`}
+            >
               +{formatFullUsd(datum.commissionsUsd)}
             </span>
           </div>
@@ -100,6 +179,7 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
   mentorBroughtVolume = 0,
   mentorRequiredVolume = 0,
 }) => {
+  const { isWhiteGlass } = useTheme();
   const [viewMode, setViewMode] = useState<AnalyticsViewMode>('tiers');
 
   // Map commissions by level and by sender UID for rich attribution
@@ -247,23 +327,43 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
   return (
     <section
       aria-label="Referral Distribution and Trading Volume Analytics"
-      className="bg-[#0B111E] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-5"
+      className={`rounded-2xl p-5 sm:p-6 space-y-5 ${
+        isWhiteGlass ? 'wg-neu-card' : 'bg-[#0B111E] border border-slate-800 rounded-xl'
+      }`}
     >
       {/* Header & Mode Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+      <div
+        className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b ${
+          isWhiteGlass ? 'border-slate-300/65' : 'border-slate-800/80'
+        }`}
+      >
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-amber-400 shrink-0" />
-            <h3 className="font-display font-semibold text-base text-white">
+            <BarChart3
+              className={`w-4 h-4 shrink-0 ${
+                isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+              }`}
+            />
+            <h3
+              className={`font-display font-bold text-base ${
+                isWhiteGlass ? 'text-slate-900' : 'text-white'
+              }`}
+            >
               Referral Analytics — User Distribution &amp; Trading Volume
             </h3>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
             Live breakdown of referred investors and cumulative trading volume across your Mentor downline network.
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs self-start lg:self-auto">
+        <div
+          className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-xl text-xs self-start lg:self-auto ${
+            isWhiteGlass
+              ? 'wg-segment'
+              : 'bg-slate-900 border border-slate-800'
+          }`}
+        >
           {(
             [
               { id: 'tiers', label: 'By Tier (L1–L3)', Icon: Layers },
@@ -277,9 +377,13 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setViewMode(id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-amber-600 text-white'
+                    ? isWhiteGlass
+                      ? 'wg-gold-button text-slate-950'
+                      : 'bg-amber-600 text-white'
+                    : isWhiteGlass
+                    ? 'text-slate-600 hover:text-slate-900'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
                 }`}
               >
@@ -293,39 +397,93 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
 
       {/* Compact Metric Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3.5 py-3">
-          <div className="text-[11px] text-slate-400">Referred Users</div>
-          <div className="mt-1 font-mono font-bold text-lg text-white tabular-nums">
+        <div
+          className={`rounded-xl px-3.5 py-3 ${
+            isWhiteGlass
+              ? 'wg-neu-inset'
+              : 'border border-slate-800/90 bg-slate-950/60'
+          }`}
+        >
+          <div className={`text-[11px] font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+            Referred Users
+          </div>
+          <div
+            className={`mt-1 font-mono font-bold text-lg tabular-nums ${
+              isWhiteGlass ? 'text-slate-900' : 'text-white'
+            }`}
+          >
             {summary.totalUsers}
-            <span className="ml-1.5 text-xs font-normal text-emerald-400">
+            <span
+              className={`ml-1.5 text-xs font-medium ${
+                isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+              }`}
+            >
               ({summary.fundedUsers} funded)
             </span>
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3.5 py-3">
-          <div className="text-[11px] text-slate-400">Network Trading Volume</div>
-          <div className="mt-1 font-mono font-bold text-lg text-amber-400 tabular-nums">
+        <div
+          className={`rounded-xl px-3.5 py-3 ${
+            isWhiteGlass
+              ? 'wg-neu-inset'
+              : 'border border-slate-800/90 bg-slate-950/60'
+          }`}
+        >
+          <div className={`text-[11px] font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+            Network Trading Volume
+          </div>
+          <div
+            className={`mt-1 font-mono font-bold text-lg tabular-nums ${
+              isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+            }`}
+          >
             {formatFullUsd(summary.totalVolumeUsd)}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3.5 py-3">
-          <div className="text-[11px] text-slate-400">Avg. Volume / Funded User</div>
-          <div className="mt-1 font-mono font-bold text-lg text-sky-400 tabular-nums">
+        <div
+          className={`rounded-xl px-3.5 py-3 ${
+            isWhiteGlass
+              ? 'wg-neu-inset'
+              : 'border border-slate-800/90 bg-slate-950/60'
+          }`}
+        >
+          <div className={`text-[11px] font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+            Avg. Volume / Funded User
+          </div>
+          <div
+            className={`mt-1 font-mono font-bold text-lg tabular-nums ${
+              isWhiteGlass ? 'text-sky-700' : 'text-sky-400'
+            }`}
+          >
             {formatFullUsd(summary.avgPerFunded)}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3.5 py-3">
-          <div className="text-[11px] text-slate-400">
+        <div
+          className={`rounded-xl px-3.5 py-3 ${
+            isWhiteGlass
+              ? 'wg-neu-inset'
+              : 'border border-slate-800/90 bg-slate-950/60'
+          }`}
+        >
+          <div className={`text-[11px] font-medium ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
             {mentorRequiredVolume > 0 ? 'Unlock Target Progress' : 'Funded Conversion Rate'}
           </div>
-          <div className="mt-1 font-mono font-bold text-lg text-emerald-400 tabular-nums">
+          <div
+            className={`mt-1 font-mono font-bold text-lg tabular-nums ${
+              isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+            }`}
+          >
             {mentorRequiredVolume > 0
               ? `${summary.unlockPct.toFixed(1)}%`
               : `${summary.fundedRatePct.toFixed(1)}%`}
-            <span className="ml-1.5 text-xs font-normal text-slate-400">
+            <span
+              className={`ml-1.5 text-xs font-medium ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
               L1 {summary.l1SharePct.toFixed(0)}%
             </span>
           </div>
@@ -333,14 +491,20 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
       </div>
 
       {/* Bar Chart Container */}
-      <div className="relative rounded-xl border border-slate-800/90 bg-[#070C18]/70 p-4">
+      <div
+        className={`relative rounded-2xl p-4 ${
+          isWhiteGlass
+            ? 'bg-white/65 border border-white/95 shadow-[inset_2px_2px_8px_rgba(148,163,184,0.2),inset_-2px_-2px_8px_rgba(255,255,255,0.95)]'
+            : 'border border-slate-800/90 bg-[#070C18]/70'
+        }`}
+      >
         {viewMode === 'contributors' && topContributorsData.length === 0 ? (
           <div className="h-[280px] flex flex-col items-center justify-center text-center px-4 space-y-2">
-            <Users className="w-8 h-8 text-slate-600" />
-            <p className="text-sm font-medium text-slate-200">
+            <Users className={`w-8 h-8 ${isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}`} />
+            <p className={`text-sm font-semibold ${isWhiteGlass ? 'text-slate-800' : 'text-slate-200'}`}>
               No referred investors to rank yet
             </p>
-            <p className="text-xs text-slate-400 max-w-md">
+            <p className={`text-xs max-w-md ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
               Once clients sign up via your Mentor Referral Link and activate trading packages, your highest-volume contributors will appear here automatically.
             </p>
           </div>
@@ -352,11 +516,15 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
                 margin={{ top: 14, right: 16, left: 2, bottom: 6 }}
                 barGap={6}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke={isWhiteGlass ? '#cbd5e1' : '#1e293b'}
+                  vertical={false}
+                />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={{ stroke: '#334155' }}
+                  tick={{ fill: isWhiteGlass ? '#334155' : '#94a3b8', fontSize: 11, fontWeight: 500 }}
+                  axisLine={{ stroke: isWhiteGlass ? '#94a3b8' : '#334155' }}
                   tickLine={false}
                 />
                 {viewMode !== 'contributors' && (
@@ -364,7 +532,7 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
                     yAxisId="users"
                     orientation="left"
                     allowDecimals={false}
-                    tick={{ fill: '#38bdf8', fontSize: 11 }}
+                    tick={{ fill: isWhiteGlass ? '#0369a1' : '#38bdf8', fontSize: 11, fontWeight: 600 }}
                     axisLine={false}
                     tickLine={false}
                     width={36}
@@ -374,25 +542,33 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
                   yAxisId="volume"
                   orientation={viewMode === 'contributors' ? 'left' : 'right'}
                   tickFormatter={(v: number) => formatCompactUsd(v)}
-                  tick={{ fill: '#f59e0b', fontSize: 11 }}
+                  tick={{ fill: isWhiteGlass ? '#b45309' : '#f59e0b', fontSize: 11, fontWeight: 600 }}
                   axisLine={false}
                   tickLine={false}
                   width={56}
                 />
                 <Tooltip
-                  content={<AnalyticsTooltip />}
-                  cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                  content={<AnalyticsTooltip isWhiteGlass={isWhiteGlass} />}
+                  cursor={{
+                    fill: isWhiteGlass
+                      ? 'rgba(148, 163, 184, 0.14)'
+                      : 'rgba(148, 163, 184, 0.08)',
+                  }}
                 />
                 <Legend
-                  wrapperStyle={{ fontSize: '11px', paddingTop: '10px', color: '#cbd5e1' }}
+                  wrapperStyle={{
+                    fontSize: '11px',
+                    paddingTop: '10px',
+                    color: isWhiteGlass ? '#334155' : '#cbd5e1',
+                  }}
                 />
                 {viewMode !== 'contributors' && (
                   <Bar
                     yAxisId="users"
                     dataKey="users"
                     name="Referred Users"
-                    fill="#38bdf8"
-                    radius={[5, 5, 0, 0]}
+                    fill={isWhiteGlass ? '#0284c7' : '#38bdf8'}
+                    radius={[6, 6, 0, 0]}
                     maxBarSize={36}
                   />
                 )}
@@ -401,8 +577,8 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
                     yAxisId="users"
                     dataKey="fundedUsers"
                     name="Funded Users"
-                    fill="#10b981"
-                    radius={[5, 5, 0, 0]}
+                    fill={isWhiteGlass ? '#059669' : '#10b981'}
+                    radius={[6, 6, 0, 0]}
                     maxBarSize={36}
                   />
                 )}
@@ -410,8 +586,8 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
                   yAxisId="volume"
                   dataKey="volumeUsd"
                   name="Trading Volume (USD)"
-                  fill="#f59e0b"
-                  radius={[5, 5, 0, 0]}
+                  fill={isWhiteGlass ? '#d97706' : '#f59e0b'}
+                  radius={[6, 6, 0, 0]}
                   maxBarSize={40}
                 />
               </BarChart>
@@ -420,7 +596,7 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
         )}
 
         {!hasChartActivity && viewMode !== 'contributors' && (
-          <div className="mt-2 text-center text-[11px] text-slate-400">
+          <div className={`mt-2 text-center text-[11px] ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
             Bars reflect live Firestore data and update automatically as your referred investors sign up and fund packages.
           </div>
         )}
@@ -433,17 +609,29 @@ export const ReferralAnalytics: React.FC<ReferralAnalyticsProps> = ({
           return (
             <div
               key={row.label}
-              className="rounded-lg border border-slate-800/80 bg-slate-900/40 px-4 py-3 flex items-center justify-between gap-3 text-xs"
+              className={`rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs ${
+                isWhiteGlass
+                  ? 'wg-neu-tile'
+                  : 'border border-slate-800/80 bg-slate-900/40'
+              }`}
             >
               <div className="min-w-0">
-                <div className="font-semibold text-white">{row.label}</div>
-                <div className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
+                <div className={`font-semibold ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
+                  {row.label}
+                </div>
+                <div
+                  className={`text-[11px] mt-0.5 font-mono tabular-nums ${
+                    isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
                   {row.users} users · {row.fundedUsers} funded ({fundedRatio.toFixed(0)}%)
                 </div>
               </div>
               <div className="text-right font-mono tabular-nums shrink-0">
-                <div className="font-semibold text-amber-400">{formatFullUsd(row.volumeUsd)}</div>
-                <div className="text-[11px] text-emerald-400">
+                <div className={`font-bold ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`}>
+                  {formatFullUsd(row.volumeUsd)}
+                </div>
+                <div className={`text-[11px] font-semibold ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`}>
                   +{formatFullUsd(row.commissionsUsd)} comm.
                 </div>
               </div>
