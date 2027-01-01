@@ -16,18 +16,63 @@ export function isWebGLBlocked(): boolean {
 export interface SafeWebGLRendererResult {
   renderer: THREE.WebGLRenderer;
   isSoftwareGl: boolean;
+  hasFailed: () => boolean;
   release: () => void;
 }
 
 /**
- * Safely acquires a single WebGL context directly on the target canvas and constructs
- * THREE.WebGLRenderer without creating throwaway probe contexts or calling loseContext().
- * Returns null cleanly (without triggering Three.js console.error logs) if WebGL is
- * unavailable, blocked by browser GPU policy, or over the safe concurrent context budget.
+ * Verifies that the acquired WebGL2 context can actually compile and link a minimal
+ * GLSL ES 3.00 shader program before handing it to Three.js. Prevents cascading
+ * `THREE.WebGLProgram: Shader Error 0 / 1282 - VALIDATE_STATUS false` logs when a
+ * browser/headless GPU process silently fails shader linking while reporting isContextLost() === false.
+ */
+function canLinkMinimalWebGL2Shader(gl: WebGL2RenderingContext): boolean {
+  let vert: WebGLShader | null = null;
+  let frag: WebGLShader | null = null;
+  let program: WebGLProgram | null = null;
+  try {
+    vert = gl.createShader(gl.VERTEX_SHADER);
+    frag = gl.createShader(gl.FRAGMENT_SHADER);
+    program = gl.createProgram();
+    if (!vert || !frag || !program) return false;
+
+    gl.shaderSource(vert, '#version 300 es\nvoid main(){gl_Position=vec4(0.0,0.0,0.0,1.0);}');
+    gl.compileShader(vert);
+    if (!gl.getShaderParameter(vert, gl.COMPILE_STATUS)) return false;
+
+    gl.shaderSource(frag, '#version 300 es\nprecision mediump float;out vec4 c;void main(){c=vec4(0.0);}');
+    gl.compileShader(frag);
+    if (!gl.getShaderParameter(frag, gl.COMPILE_STATUS)) return false;
+
+    gl.attachShader(program, vert);
+    gl.attachShader(program, frag);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
+
+    return !gl.isContextLost();
+  } catch {
+    return false;
+  } finally {
+    if (program) {
+      if (vert) gl.detachShader(program, vert);
+      if (frag) gl.detachShader(program, frag);
+      gl.deleteProgram(program);
+    }
+    if (vert) gl.deleteShader(vert);
+    if (frag) gl.deleteShader(frag);
+  }
+}
+
+/**
+ * Safely acquires a single WebGL2 context directly on the target canvas and constructs
+ * THREE.WebGLRenderer without creating throwaway probe contexts.
+ * Returns null cleanly (without triggering Three.js console.error logs) if WebGL2 is
+ * unavailable, blocked by browser GPU policy, fails shader linking, or exceeds the safe budget.
  */
 export function createSafeWebGLRenderer(options?: {
   alpha?: boolean;
   powerPreference?: WebGLPowerPreference;
+  onFatalError?: () => void;
 }): SafeWebGLRendererResult | null {
   if (typeof document === 'undefined' || webglBlocked) {
     return null;
@@ -41,7 +86,7 @@ export function createSafeWebGLRenderer(options?: {
   const powerPreference = options?.powerPreference ?? 'default';
 
   const canvas = document.createElement('canvas');
-  let context: WebGL2RenderingContext | WebGLRenderingContext | null = null;
+  let context: WebGL2RenderingContext | null = null;
 
   const baseAttributes: WebGLContextAttributes = {
     alpha,
@@ -54,10 +99,8 @@ export function createSafeWebGLRenderer(options?: {
   };
 
   try {
-    context =
-      (canvas.getContext('webgl2', baseAttributes) as WebGL2RenderingContext | null) ||
-      (canvas.getContext('webgl', baseAttributes) as WebGLRenderingContext | null) ||
-      (canvas.getContext('experimental-webgl', baseAttributes) as WebGLRenderingContext | null);
+    // Three.js r163+ strictly requires WebGL2 (WebGL1 throws inside WebGLRenderer).
+    context = canvas.getContext('webgl2', baseAttributes) as WebGL2RenderingContext | null;
   } catch {
     context = null;
   }
@@ -77,12 +120,24 @@ export function createSafeWebGLRenderer(options?: {
     isSoftwareGl = true;
   }
 
+  if (!canLinkMinimalWebGL2Shader(context)) {
+    webglBlocked = true;
+    try {
+      context.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Ignore cleanup errors on broken context
+    }
+    return null;
+  }
+
+  const actualAntialias = Boolean(context.getContextAttributes()?.antialias);
+
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
       context,
-      antialias: !isSoftwareGl,
+      antialias: actualAntialias,
       alpha,
       powerPreference,
     });
@@ -91,21 +146,52 @@ export function createSafeWebGLRenderer(options?: {
     return null;
   }
 
+  let shaderFailed = false;
+  renderer.debug.onShaderError = (gl, program, glVertexShader, glFragmentShader) => {
+    const wasAlreadyFailed = shaderFailed;
+    shaderFailed = true;
+
+    const lost = gl.isContextLost();
+    const programLog = (gl.getProgramInfoLog(program) || '').trim();
+    const vertexLog = (gl.getShaderInfoLog(glVertexShader) || '').trim();
+    const fragmentLog = (gl.getShaderInfoLog(glFragmentShader) || '').trim();
+
+    // Only log genuine GLSL diagnostics on a healthy context; suppress empty cascading errors
+    // caused by a broken/lost WebGL2 driver or GPU process reset.
+    if (!lost && !wasAlreadyFailed && (programLog || vertexLog || fragmentLog)) {
+      console.error('THREE.WebGLProgram shader failure:', {
+        programLog,
+        vertexLog,
+        fragmentLog,
+      });
+    }
+
+    if (!wasAlreadyFailed) {
+      webglBlocked = true;
+      options?.onFatalError?.();
+    }
+  };
+
   activeWebGLCount += 1;
   let released = false;
+
+  const hasFailed = () => shaderFailed || webglBlocked || context.isContextLost();
 
   const release = () => {
     if (released) return;
     released = true;
     activeWebGLCount = Math.max(0, activeWebGLCount - 1);
     try {
+      if (shaderFailed && !context.isContextLost()) {
+        renderer.forceContextLoss();
+      }
       renderer.dispose();
     } catch {
       // Ignore dispose errors on lost context
     }
   };
 
-  return { renderer, isSoftwareGl, release };
+  return { renderer, isSoftwareGl, hasFailed, release };
 }
 
 /**

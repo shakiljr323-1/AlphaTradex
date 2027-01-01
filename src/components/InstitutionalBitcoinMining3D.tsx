@@ -558,13 +558,23 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const safeGl = createSafeWebGLRenderer({ alpha: true, powerPreference: 'default' });
+    let contextLost = false;
+    let isMounted = true;
+
+    const safeGl = createSafeWebGLRenderer({
+      alpha: true,
+      powerPreference: 'default',
+      onFatalError: () => {
+        contextLost = true;
+        if (isMounted) setWebglUnavailable(true);
+      },
+    });
     if (!safeGl) {
       setWebglUnavailable(true);
       return;
     }
 
-    const { renderer, isSoftwareGl, release: releaseRenderer } = safeGl;
+    const { renderer, isSoftwareGl, hasFailed, release: releaseRenderer } = safeGl;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -587,9 +597,23 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
 
     // Procedural Studio Environment Map for Brushed Gold & Metallic Reflections
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    const roomEnv = new RoomEnvironment();
+    let envTarget: THREE.WebGLRenderTarget;
+    try {
+      envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    } finally {
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+    }
+
+    if (hasFailed() || renderer.getContext().isContextLost()) {
+      envTarget.dispose();
+      releaseRenderer();
+      if (isMounted) setWebglUnavailable(true);
+      return;
+    }
+
     scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(36, initWidth / initHeight, 0.1, 60);
     camera.position.set(3.55, 2.05, 4.95);
@@ -1092,7 +1116,7 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
     shadowPlane.position.y = -1.18;
     scene.add(shadowPlane);
 
-    if (!isSoftwareGl) {
+    if (!isSoftwareGl && !hasFailed()) {
       renderer.compile(scene, camera);
     }
 
@@ -1109,17 +1133,16 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
     resizeObserver.observe(container);
 
     // WebGL Context Loss Safety
-    let contextLost = false;
     let isStageVisible = true;
     const handleContextLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
       markWebGLContextLost();
-      setWebglUnavailable(true);
+      if (isMounted) setWebglUnavailable(true);
     };
     const handleContextRestored = () => {
       contextLost = false;
-      setWebglUnavailable(false);
+      if (isMounted) setWebglUnavailable(false);
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
@@ -1160,10 +1183,10 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
 
     const tick = () => {
       if (disposed || contextLost || !isStageVisible) return;
-      if (renderer.getContext().isContextLost()) {
+      if (hasFailed() || renderer.getContext().isContextLost()) {
         contextLost = true;
         markWebGLContextLost();
-        setWebglUnavailable(true);
+        if (isMounted) setWebglUnavailable(true);
         return;
       }
       const now = performance.now();
@@ -1277,6 +1300,7 @@ export const InstitutionalBitcoinMining3D: React.FC<InstitutionalBitcoinMining3D
     tick();
 
     return () => {
+      isMounted = false;
       disposed = true;
       stopVisibility();
       cancelAnimationFrame(frameId);

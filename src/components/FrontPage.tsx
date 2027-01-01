@@ -80,7 +80,6 @@ interface FrontPageProps {
   onOpenDashboard?: (
     targetNav?: 'dashboard' | 'forex-market' | 'pump-fun' | 'meme-launchpad' | 'booster'
   ) => void;
-  onOpenCountdownModal?: () => void;
 }
 
 export const FrontPage: React.FC<FrontPageProps> = ({
@@ -92,7 +91,6 @@ export const FrontPage: React.FC<FrontPageProps> = ({
   authGateNotice,
   onClearAuthNotice,
   onOpenDashboard,
-  onOpenCountdownModal,
 }) => {
   const {
     authUser,
@@ -2134,12 +2132,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
               onViewAllPlans={() => onSelectSection('plans')}
             />
 
-            {/* Module 3: Upcoming Futures & Ecosystem Headlines Board (Locked Until Dec 31, 12:00 AM) */}
-            <UpcomingFuturesBoard
-              countdownConfig={platformConfig.launchCountdownConfig}
-              onOpenCountdownModal={() => onOpenCountdownModal?.()}
-              onSelectSection={onSelectSection}
-            />
+            {/* Module 3: Ecosystem Modules Board */}
+            <UpcomingFuturesBoard onSelectSection={onSelectSection} />
 
             {/* Compact Platform Ecosystem Hub (3D Neumorphic Module Grid) */}
             <div className="space-y-3">

@@ -1196,7 +1196,7 @@ service cloud.firestore {
             && incoming().ultraProAccountActive == true
             && incoming().usdBalance is number
             && incoming().usdBalance >= 0
-            && incoming().usdBalance <= existing().usdBalance - 1000
+            && incoming().usdBalance <= existing().usdBalance - 999.999
             && (
               !('tradingBalance' in incoming())
               || (('tradingBalance' in existing()) && incoming().tradingBalance == existing().tradingBalance)

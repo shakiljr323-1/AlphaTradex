@@ -89,13 +89,24 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const safeGl = createSafeWebGLRenderer({ alpha: true, powerPreference: 'default' });
+    let contextLost = false;
+    let isStageVisible = true;
+    let isMounted = true;
+
+    const safeGl = createSafeWebGLRenderer({
+      alpha: true,
+      powerPreference: 'default',
+      onFatalError: () => {
+        contextLost = true;
+        if (isMounted) setWebglFailed(true);
+      },
+    });
     if (!safeGl) {
       setWebglFailed(true);
       return;
     }
 
-    const { renderer, isSoftwareGl, release: releaseRenderer } = safeGl;
+    const { renderer, isSoftwareGl, hasFailed, release: releaseRenderer } = safeGl;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -113,13 +124,11 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    let contextLost = false;
-    let isStageVisible = true;
     const onContextLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
       markWebGLContextLost();
-      setWebglFailed(true);
+      if (isMounted) setWebglFailed(true);
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
@@ -127,9 +136,24 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
 
     // Procedural RoomEnvironment for rich metallic & gold reflections
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    const roomEnv = new RoomEnvironment();
+    let envTarget: THREE.WebGLRenderTarget;
+    try {
+      envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    } finally {
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+    }
+
+    if (hasFailed() || renderer.getContext().isContextLost()) {
+      envTarget.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      releaseRenderer();
+      if (isMounted) setWebglFailed(true);
+      return;
+    }
+
     scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
     camera.position.set(0, 0.55, 6.2);
@@ -389,10 +413,10 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
 
     const animate = () => {
       if (disposed || contextLost || !isStageVisible) return;
-      if (renderer.getContext().isContextLost()) {
+      if (hasFailed() || renderer.getContext().isContextLost()) {
         contextLost = true;
         markWebGLContextLost();
-        setWebglFailed(true);
+        if (isMounted) setWebglFailed(true);
         return;
       }
       const delta = Math.min(clock.getDelta(), 0.1);
@@ -455,6 +479,7 @@ export const CoinMiningStage3D: React.FC<CoinMiningStage3DProps> = ({
     animate();
 
     return () => {
+      isMounted = false;
       disposed = true;
       stopVisibility();
       cancelAnimationFrame(frameId);

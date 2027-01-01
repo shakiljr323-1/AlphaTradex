@@ -3,13 +3,84 @@ import * as marketNewsHandler from './functions/api/market-news.js';
 import * as marketNewsRefreshHandler from './functions/api/market-news/refresh.js';
 import * as envHealthHandler from './functions/api/admin/env-health.js';
 import * as telegramTestHandler from './functions/api/admin/telegram-config/test.js';
+import * as healthHandler from './functions/api/health.js';
+import {
+  priceAlertTriggeredHandler,
+  promoRedeemBonusHandler,
+  promoValidateHandler,
+  verifyDepositHandler,
+  whitelistConfirmHandler,
+  whitelistRequestOtpHandler,
+  withdrawalOtpRequestHandler,
+  withdrawalOtpVerifyHandler,
+  withdrawalSubmitHandler,
+} from './functions/api/withdrawals.js';
+import {
+  totpDisableHandler,
+  totpEnableHandler,
+  totpPoliciesHandler,
+  totpRegenerateBackupCodesHandler,
+  totpSetupHandler,
+  totpVerifyActionHandler,
+  totpVerifyWithdrawalHandler,
+} from './functions/api/totp.js';
+import {
+  adminEmailBroadcastHandler,
+  adminEmailConfigHandler,
+  adminTelegramConfigHandler,
+  notificationsDispatchHandler,
+} from './functions/api/notifications.js';
+import {
+  aiMotionGuideHandler,
+  cryptoHeatmapHandler,
+  exchangerWaitlistHandler,
+  kycOcrExtractHandler,
+  kycProviderStatusHandler,
+} from './functions/api/public-services.js';
+import { buildCorsHeaders, optionsResponse } from './functions/api/_shared.js';
 
 const API_ROUTES = new Map([
+  // Existing active routes (kept intact)
   ['/api/send-email', sendEmailHandler],
   ['/api/market-news', marketNewsHandler],
   ['/api/market-news/refresh', marketNewsRefreshHandler],
   ['/api/admin/env-health', envHealthHandler],
   ['/api/admin/telegram-config/test', telegramTestHandler],
+
+  // Health & public services
+  ['/api/health', healthHandler],
+  ['/api/exchanger/waitlist', exchangerWaitlistHandler],
+  ['/api/kyc/provider-status', kycProviderStatusHandler],
+  ['/api/kyc/ocr-extract', kycOcrExtractHandler],
+  ['/api/crypto-heatmap', cryptoHeatmapHandler],
+  ['/api/ai-motion-guide/generate', aiMotionGuideHandler],
+
+  // Web3 deposits, withdrawals, OTP, whitelist, promos & price alerts
+  ['/api/web3/verify-deposit', verifyDepositHandler],
+  ['/api/withdrawals/otp/request', withdrawalOtpRequestHandler],
+  ['/api/withdrawals/otp/verify', withdrawalOtpVerifyHandler],
+  ['/api/withdrawals/submit', withdrawalSubmitHandler],
+  ['/api/security/whitelist/request-otp', whitelistRequestOtpHandler],
+  ['/api/security/whitelist/confirm', whitelistConfirmHandler],
+  ['/api/promo/validate', promoValidateHandler],
+  ['/api/promo/redeem-bonus', promoRedeemBonusHandler],
+  ['/api/alerts/price-triggered', priceAlertTriggeredHandler],
+
+  // Google Authenticator TOTP 2FA routes
+  ['/api/security/totp/setup', totpSetupHandler],
+  ['/api/security/totp/enable', totpEnableHandler],
+  ['/api/security/totp/verify-withdrawal', totpVerifyWithdrawalHandler],
+  ['/api/security/totp/verify-action', totpVerifyActionHandler],
+  ['/api/security/totp/policies', totpPoliciesHandler],
+  ['/api/security/totp/regenerate-backup-codes', totpRegenerateBackupCodesHandler],
+  ['/api/security/totp/disable', totpDisableHandler],
+
+  // Admin notification configs, broadcast & event dispatcher
+  ['/api/admin/email-config', adminEmailConfigHandler],
+  ['/api/admin/email-config/test', sendEmailHandler],
+  ['/api/admin/email/broadcast', adminEmailBroadcastHandler],
+  ['/api/admin/telegram-config', adminTelegramConfigHandler],
+  ['/api/notifications/dispatch', notificationsDispatchHandler],
 ]);
 
 const METHOD_EXPORT_MAP = {
@@ -22,7 +93,7 @@ const METHOD_EXPORT_MAP = {
   HEAD: 'onRequestHead',
 };
 
-function apiJsonError(status, error, code) {
+function apiJsonError(request, env, status, error, code) {
   return new Response(
     JSON.stringify({
       ok: false,
@@ -32,13 +103,7 @@ function apiJsonError(status, error, code) {
     }),
     {
       status,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      },
+      headers: buildCorsHeaders(request, env, 'GET, POST, DELETE, OPTIONS'),
     }
   );
 }
@@ -52,16 +117,11 @@ export default {
       const moduleHandlers = API_ROUTES.get(normalizedPath);
       if (!moduleHandlers) {
         if (request.method === 'OPTIONS') {
-          return new Response(null, {
-            status: 204,
-            headers: {
-              'Access-Control-Allow-Origin': '*',
-              'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-              'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-            },
-          });
+          return optionsResponse(request, env, 'GET, POST, DELETE, OPTIONS');
         }
         return apiJsonError(
+          request,
+          env,
           404,
           `API route ${normalizedPath} is not active on this Cloudflare Worker.`,
           'API_ROUTE_NOT_FOUND'
@@ -80,6 +140,8 @@ export default {
           .filter(([, name]) => typeof moduleHandlers[name] === 'function')
           .map(([m]) => m);
         const res = apiJsonError(
+          request,
+          env,
           405,
           `Method ${method} is not allowed on ${normalizedPath}.`,
           'METHOD_NOT_ALLOWED'
@@ -103,7 +165,7 @@ export default {
         next: () =>
           env?.ASSETS
             ? env.ASSETS.fetch(request)
-            : apiJsonError(404, 'Static assets binding missing.', 'ASSETS_MISSING'),
+            : apiJsonError(request, env, 404, 'Static assets binding missing.', 'ASSETS_MISSING'),
       });
     }
 

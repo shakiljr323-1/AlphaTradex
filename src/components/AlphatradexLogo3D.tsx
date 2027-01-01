@@ -423,13 +423,24 @@ const HeroLogoWebGLStage: React.FC<{
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    const safeGl = createSafeWebGLRenderer({ alpha: true, powerPreference: 'default' });
+    let contextLost = false;
+    let isStageVisible = true;
+    let isMounted = true;
+
+    const safeGl = createSafeWebGLRenderer({
+      alpha: true,
+      powerPreference: 'default',
+      onFatalError: () => {
+        contextLost = true;
+        if (isMounted) setWebglFailed(true);
+      },
+    });
     if (!safeGl) {
       setWebglFailed(true);
       return;
     }
 
-    const { renderer, isSoftwareGl, release: releaseRenderer } = safeGl;
+    const { renderer, isSoftwareGl, hasFailed, release: releaseRenderer } = safeGl;
 
     const width = Math.max(container.clientWidth, 260);
     const height = Math.max(container.clientHeight, 240);
@@ -446,13 +457,11 @@ const HeroLogoWebGLStage: React.FC<{
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    let contextLost = false;
-    let isStageVisible = true;
     const onContextLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
       markWebGLContextLost();
-      setWebglFailed(true);
+      if (isMounted) setWebglFailed(true);
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
@@ -463,9 +472,24 @@ const HeroLogoWebGLStage: React.FC<{
 
     // Studio reflection environment
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    const roomEnv = new RoomEnvironment();
+    let envTarget: THREE.WebGLRenderTarget;
+    try {
+      envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    } finally {
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+    }
+
+    if (hasFailed() || contextLost) {
+      envTarget.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      releaseRenderer();
+      if (isMounted) setWebglFailed(true);
+      return;
+    }
+
     scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
 
     // 3-point + studio softbox lighting
     const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1c1917, 0.95);
@@ -1151,7 +1175,7 @@ const HeroLogoWebGLStage: React.FC<{
     shadowPlane.rotation.x = -Math.PI / 2;
     scene.add(shadowPlane);
 
-    if (!isSoftwareGl) {
+    if (!isSoftwareGl && !hasFailed()) {
       renderer.compile(scene, camera);
     }
 
@@ -1449,8 +1473,14 @@ const HeroLogoWebGLStage: React.FC<{
         });
       }
 
+      if (hasFailed() || renderer.getContext().isContextLost()) {
+        contextLost = true;
+        markWebGLContextLost();
+        if (isMounted) setWebglFailed(true);
+        return;
+      }
       renderer.render(scene, camera);
-      if (prefersReducedMotion) return;
+      if (prefersReducedMotion || hasFailed()) return;
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     };
@@ -1472,6 +1502,7 @@ const HeroLogoWebGLStage: React.FC<{
     tick();
 
     return () => {
+      isMounted = false;
       disposed = true;
       stopVisibility();
       cancelAnimationFrame(frameId);
