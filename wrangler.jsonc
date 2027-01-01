@@ -1,7 +1,17 @@
 {
-"name": "alphatrdx",
-"compatibility_date": "2027-01-01",
-"routes": [
-"alphatrdx.com/api/send-email*"
-]
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alphatrdx",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "FIREBASE_PROJECT_ID": "shining-matrix-wbvhw",
+    "FIREBASE_DATABASE_ID": "ai-studio-501e6db6-ca8a-459b-ae53-8b96ff8beee1",
+    "RESEND_FROM_EMAIL": "ALPHATRDX <noreply@alphatrdx.com>"
+  }
 }

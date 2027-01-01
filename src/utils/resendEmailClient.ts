@@ -118,7 +118,7 @@ export async function sendViaSendEmailEndpoint(params: {
     const errMsg =
       (typeof data.error === 'string' && data.error.trim()) ||
       (res.status === 404 || res.status === 405
-        ? `Email function (/api/send-email) is not active on this deployment (HTTP ${res.status}). Deploy this repo as a Cloudflare Pages project (Git connect, root dir empty, output "dist") — not Workers Static Assets, Direct Upload of dist/, or GitHub Pages.`
+        ? `Email function (/api/send-email) is not active on this deployment (HTTP ${res.status}). Ensure Cloudflare Workers deploys with wrangler.jsonc + worker.js (run_worker_first: ["/api/*"]) or deploy via Cloudflare Pages.`
         : `Email delivery failed (HTTP ${res.status}).`);
     return {
       success: false,
