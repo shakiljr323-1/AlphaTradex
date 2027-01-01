@@ -10,8 +10,16 @@ import { AlphatradexLogo3D } from './AlphatradexLogo3D';
 export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) => void }> = ({
   onExitAdmin,
 }) => {
-  const { authUser, authReady, isAdminUser, signInWithGoogle, signInWithEmail, signOutUser } =
-    usePlatform();
+  const {
+    authUser,
+    authReady,
+    isAdminUser,
+    adminCheckReady,
+    authRedirectError,
+    signInWithGoogle,
+    signInWithEmail,
+    signOutUser,
+  } = usePlatform();
   const { isWhiteGlass } = useTheme();
 
   const [email, setEmail] = useState('');
@@ -71,6 +79,8 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
       </div>
     );
   }
+
+  const isCheckingAdmin = Boolean(authUser && authUser.emailVerified && !isAdminUser && !adminCheckReady);
 
   return (
     <div className="relative z-10 min-h-screen flex items-center justify-center p-6">
@@ -168,7 +178,19 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
             </div>
           )}
 
-          {authUser && authUser.emailVerified && !isAdminUser && (
+          {isCheckingAdmin && (
+            <div
+              className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${
+                isWhiteGlass
+                  ? 'bg-sky-50 border-sky-300 text-sky-900 font-medium'
+                  : 'bg-sky-500/10 border-sky-400/30 text-sky-200'
+              }`}
+            >
+              <span>Verifying administrator privileges for {authUser?.email}...</span>
+            </div>
+          )}
+
+          {authUser && authUser.emailVerified && !isAdminUser && adminCheckReady && (
             <div
               className={`p-3.5 rounded-xl border text-xs space-y-2 ${
                 isWhiteGlass
@@ -185,8 +207,8 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
                 <span>Unauthorized Account ({authUser.email})</span>
               </div>
               <p className={isWhiteGlass ? 'text-red-800' : 'text-red-200/85'}>
-                This account does not hold Super Admin privileges. Sign in with an authorized
-                administrator account to continue.
+                This Google account does not hold Super Admin privileges. Sign out and sign in with
+                your authorized administrator account to access /shakil.
               </p>
               <button
                 type="button"
@@ -210,7 +232,7 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
             </div>
           )}
 
-          {errorMsg && (
+          {(errorMsg || authRedirectError) && (
             <div
               className={`p-3 rounded-xl border text-xs ${
                 isWhiteGlass
@@ -218,13 +240,13 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
                   : 'bg-red-500/10 border-red-400/30 text-red-200'
               }`}
             >
-              {errorMsg}
+              {errorMsg || authRedirectError}
             </div>
           )}
 
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || isCheckingAdmin}
             onClick={async () => {
               setErrorMsg('');
               setInfoMsg('');
@@ -235,11 +257,22 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
                 const code = (err as { code?: string })?.code || '';
                 if (code === 'auth/unauthorized-domain') {
                   setErrorMsg(
-                    'Google Admin Sign-In is restricted to authorized alphatrdx.com domains. Open alphatrdx.com or authenticate with admin email and password.'
+                    'Google Admin Sign-In is restricted to authorized domains. Add the current hostname in Firebase Authorized Domains or open alphatrdx.com/shakil. [auth/unauthorized-domain]'
+                  );
+                } else if (
+                  code === 'auth/popup-blocked' ||
+                  code === 'auth/operation-not-supported-in-this-environment'
+                ) {
+                  setErrorMsg(
+                    `Google sign-in popup was blocked in this browser/preview. Allow popups or open https://alphatrdx.com/shakil in a new Chrome/Safari tab. [${code}]`
                   );
                 } else {
                   setErrorMsg(
-                    sanitizeAuthErrorMessage(err, 'Google administrator authentication failed. Please try again.')
+                    sanitizeAuthErrorMessage(
+                      err,
+                      'Google administrator authentication failed. Please try again.',
+                      true
+                    )
                   );
                 }
               } finally {
@@ -248,7 +281,7 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
             }}
             className="neu-gold-button w-full py-2.5 px-4 rounded-xl text-sm text-slate-950 font-bold disabled:opacity-60 cursor-pointer"
           >
-            Sign In with Authorized Google Admin
+            {busy ? 'Opening Google Sign-In...' : 'Sign In with Authorized Google Admin'}
           </button>
 
           <div className="flex items-center gap-3">

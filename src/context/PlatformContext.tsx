@@ -53,6 +53,7 @@ import {
   handleFirestoreError,
   isFirestoreOfflineError,
   OperationType,
+  sanitizeAuthErrorMessage,
   signInWithGoogleSmart,
 } from '../lib/firebase';
 import { clearGoogleChatToken } from '../lib/googleChat';
@@ -197,8 +198,10 @@ interface PlatformContextValue {
   userProfile: UserProfile | null;
   profileLoading: boolean;
   provisioningError: string | null;
+  authRedirectError: string | null;
   retryProfileSync: () => Promise<void>;
   isAdminUser: boolean;
+  adminCheckReady: boolean;
   platformConfig: PlatformConfig;
   investments: Investment[];
   deposits: CryptoDeposit[];
@@ -751,9 +754,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [provisioningError, setProvisioningError] = useState<string | null>(null);
+  const [authRedirectError, setAuthRedirectError] = useState<string | null>(null);
   const [authSyncTick, setAuthSyncTick] = useState(0);
   const provisioningInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const [isAdminDoc, setIsAdminDoc] = useState(false);
+  const [adminCheckReady, setAdminCheckReady] = useState(false);
   const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(DEFAULT_PLATFORM_CONFIG);
   const [marketingCardStats, setMarketingCardStats] = useState<MarketingCardStats>({
     totalGenerated: 0,
@@ -1634,6 +1639,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     void getRedirectResult(auth)
       .then(async (result) => {
         if (!active || !result?.user) return;
+        setAuthRedirectError(null);
         let draft: KycDraft | null = null;
         try {
           const rawDraft =
@@ -1645,10 +1651,25 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch {
           draft = null;
         }
-        await ensureUserProvisioned(result.user, draft);
+        try {
+          await ensureUserProvisioned(result.user, draft);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (active) setProvisioningError(msg);
+        }
       })
-      .catch(() => {
-        // Non-blocking: standard onAuthStateChanged listener handles active sessions
+      .catch((err) => {
+        if (!active) return;
+        const code = (err as { code?: string })?.code || '';
+        // Ignore benign missing/cancelled redirect state
+        if (code === 'auth/no-auth-event' || code === 'auth/null-user') return;
+        setAuthRedirectError(
+          sanitizeAuthErrorMessage(
+            err,
+            'Google redirect sign-in could not complete. Please allow popups or try again.',
+            true
+          )
+        );
       });
     return () => {
       active = false;
@@ -1664,6 +1685,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!user) {
         setUserProfile(null);
         setIsAdminDoc(false);
+        setAdminCheckReady(true);
         setInvestments([]);
         setDeposits([]);
         setWithdrawals([]);
@@ -1692,7 +1714,28 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
+      setAuthRedirectError(null);
       if (user.emailVerified) {
+        const isPrimarySuperAdmin =
+          (user.email || '').toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
+        if (isPrimarySuperAdmin) {
+          setAdminCheckReady(true);
+        } else {
+          setAdminCheckReady(false);
+        }
+
+        // Check /admins/{uid} immediately without blocking behind profile provisioning
+        const adminCheckPromise = (async () => {
+          try {
+            const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+            setIsAdminDoc(adminSnap.exists());
+          } catch {
+            setIsAdminDoc(false);
+          } finally {
+            setAdminCheckReady(true);
+          }
+        })();
+
         const rawDraft =
           localStorage.getItem(`vtv_kyc_draft_${user.uid}`) ||
           localStorage.getItem('vtv_pending_kyc_draft');
@@ -1710,14 +1753,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const msg = err instanceof Error ? err.message : String(err);
           setProvisioningError(msg);
         }
-
-        // Check /admins/{uid}
-        try {
-          const adminSnap = await getDoc(doc(db, 'admins', user.uid));
-          setIsAdminDoc(adminSnap.exists());
-        } catch {
-          setIsAdminDoc(false);
-        }
+        await adminCheckPromise;
+      } else {
+        setIsAdminDoc(false);
+        setAdminCheckReady(true);
       }
     });
     return () => unsub();
@@ -2318,6 +2357,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
 
+    setAuthRedirectError(null);
     const res = await signInWithGoogleSmart();
     if (!res) {
       // Redirect flow initiated on mobile/popup-blocked browser
@@ -2329,6 +2369,24 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch {
         // Ignore storage error
       }
+    }
+    if (isSuperAdminRouteUrl()) {
+      // Never let non-fatal profile provisioning issues masquerade as a failed /shakil Google login
+      try {
+        const adminSnap = await getDoc(doc(db, 'admins', res.user.uid));
+        setIsAdminDoc(adminSnap.exists());
+      } catch {
+        // Primary SUPER_ADMIN_EMAIL check still applies independently
+      } finally {
+        setAdminCheckReady(true);
+      }
+      try {
+        await ensureUserProvisioned(res.user, normalizedDraft);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setProvisioningError(msg);
+      }
+      return;
     }
     await ensureUserProvisioned(res.user, normalizedDraft);
   };
@@ -8800,8 +8858,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         userProfile,
         profileLoading,
         provisioningError,
+        authRedirectError,
         retryProfileSync,
         isAdminUser,
+        adminCheckReady,
         platformConfig,
         investments,
         deposits,

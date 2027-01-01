@@ -180,6 +180,7 @@ export default {
         'shining-matrix-wbvhw';
       const targetUrl = new URL(url.pathname + url.search, `https://${projectId}.firebaseapp.com`);
       const proxyHeaders = new Headers(request.headers);
+      proxyHeaders.set('X-Forwarded-Host', url.hostname);
       proxyHeaders.delete('host');
       proxyHeaders.delete('cf-connecting-ip');
       proxyHeaders.delete('cf-ipcountry');
@@ -193,19 +194,30 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         init.body = request.body;
       }
-      const upstream = await fetch(targetUrl.toString(), init);
-      const responseHeaders = new Headers(upstream.headers);
-      responseHeaders.delete('content-encoding');
-      responseHeaders.delete('content-length');
-      responseHeaders.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-      if (normalizedPath === '/__/auth/handler' || normalizedPath === '/__/auth/iframe') {
-        responseHeaders.set('Cache-Control', 'no-store');
+      try {
+        const upstream = await fetch(targetUrl.toString(), init);
+        const responseHeaders = new Headers(upstream.headers);
+        responseHeaders.delete('content-encoding');
+        responseHeaders.delete('content-length');
+        responseHeaders.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        if (normalizedPath === '/__/auth/handler' || normalizedPath === '/__/auth/iframe') {
+          responseHeaders.set('Cache-Control', 'no-store');
+        }
+        return new Response(upstream.body, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers: responseHeaders,
+        });
+      } catch (proxyErr) {
+        console.error('Auth proxy error:', proxyErr);
+        return apiJsonError(
+          request,
+          env,
+          502,
+          'Authentication proxy could not reach upstream handler.',
+          'AUTH_PROXY_ERROR'
+        );
       }
-      return new Response(upstream.body, {
-        status: upstream.status,
-        statusText: upstream.statusText,
-        headers: responseHeaders,
-      });
     }
 
     if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {

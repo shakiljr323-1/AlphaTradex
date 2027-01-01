@@ -134,21 +134,36 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
     'An account with this email already exists. Please switch to Sign In instead.',
   'auth/weak-password':
     'Please choose a stronger password with at least 6 characters.',
+  'auth/web-storage-unsupported':
+    'Browser cookies or storage are blocked (common in private mode or strict tracking protection). Enable cookies/storage for alphatrdx.com and retry.',
+  'auth/invalid-api-key':
+    'Authentication configuration key is invalid. Please check environment configuration.',
+  'auth/admin-restricted-operation':
+    'This authentication action is restricted by project policy. Please verify Firebase Auth settings.',
+  'auth/argument-error':
+    'Invalid authentication request configuration. Please refresh and try again.',
 };
 
-export function sanitizeAuthErrorMessage(err: unknown, fallback: string): string {
+export function sanitizeAuthErrorMessage(
+  err: unknown,
+  fallback: string,
+  includeCode = false
+): string {
   const code =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code || '').trim()
       : '';
+  const appendCode = (msg: string) =>
+    includeCode && code && !msg.includes(code) ? `${msg} [${code}]` : msg;
+
   if (code && AUTH_ERROR_MESSAGES[code]) {
-    return AUTH_ERROR_MESSAGES[code];
+    return appendCode(AUTH_ERROR_MESSAGES[code]);
   }
 
   const raw = (err instanceof Error ? err.message : typeof err === 'string' ? err : '').trim();
-  if (!raw) return fallback;
+  if (!raw) return appendCode(fallback);
   if (raw.startsWith('{') || raw.startsWith('[')) {
-    return fallback;
+    return appendCode(fallback);
   }
 
   const cleaned = raw
@@ -160,9 +175,9 @@ export function sanitizeAuthErrorMessage(err: unknown, fallback: string): string
     .trim();
 
   if (!cleaned || /^error\.?$/i.test(cleaned) || /project|firebase/i.test(cleaned)) {
-    return fallback;
+    return appendCode(fallback);
   }
-  return cleaned;
+  return appendCode(cleaned);
 }
 
 const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
