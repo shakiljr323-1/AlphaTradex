@@ -2,7 +2,7 @@ export interface CountryPhoneOption {
   code: string;
   name: string;
   flag: string;
-  /** Dial code including fixed mobile starting digit where standard (e.g. +8801 for Bangladesh). */
+  /** International E.164 country dial prefix (e.g. +880 for Bangladesh). */
   dialPrefix: string;
   minRemainingDigits: number;
   maxRemainingDigits: number;
@@ -14,10 +14,10 @@ export const COUNTRY_PHONE_OPTIONS: CountryPhoneOption[] = [
     code: 'BD',
     name: 'Bangladesh',
     flag: '🇧🇩',
-    dialPrefix: '+8801',
-    minRemainingDigits: 9,
-    maxRemainingDigits: 9,
-    placeholder: '712345678',
+    dialPrefix: '+880',
+    minRemainingDigits: 10,
+    maxRemainingDigits: 10,
+    placeholder: '1600000000',
   },
   {
     code: 'IN',
@@ -316,29 +316,46 @@ export function getCountryByCode(code?: string): CountryPhoneOption {
 }
 
 /**
- * Normalizes user-entered or pasted digits relative to the country's dialPrefix
- * (e.g. for Bangladesh +8801, strips pasted +8801 / 8801 / 01 so remaining digits are 9 digits).
+ * Normalizes user-entered or pasted digits relative to the country's dialPrefix.
+ * For Bangladesh (+880), strips pasted +880 / 00880 / 880 / leading 0 so remaining
+ * national digits are strictly 10 digits (e.g. 1600000000 -> E.164 +8801600000000).
  */
 export function normalizeRemainingPhoneDigits(
   country: CountryPhoneOption,
   rawInput: string
 ): string {
-  let digits = rawInput.replace(/\D/g, '');
+  let digits = String(rawInput || '').replace(/\D/g, '');
   const prefixDigits = country.dialPrefix.replace(/\D/g, '');
 
-  if (digits.startsWith(prefixDigits) && digits.length > country.maxRemainingDigits) {
+  if (digits.startsWith(`00${prefixDigits}`) && digits.length > country.maxRemainingDigits) {
+    digits = digits.slice(prefixDigits.length + 2);
+  } else if (digits.startsWith(prefixDigits) && digits.length > country.maxRemainingDigits) {
     digits = digits.slice(prefixDigits.length);
-  } else if (
-    country.code === 'BD' &&
-    digits.startsWith('01') &&
-    digits.length > country.maxRemainingDigits
-  ) {
-    digits = digits.slice(2);
+  } else if (country.code === 'BD') {
+    if (digits.startsWith('00880')) {
+      digits = digits.slice(5);
+    } else if (digits.startsWith('880') && digits.length >= 12) {
+      digits = digits.slice(3);
+    }
+    if (digits.startsWith('0') && digits.length >= 11) {
+      digits = digits.slice(1);
+    }
   } else if (digits.startsWith('0') && digits.length > country.maxRemainingDigits) {
     digits = digits.slice(1);
   }
 
   return digits.slice(0, country.maxRemainingDigits);
+}
+
+/**
+ * Produces strict E.164 format (e.g. +8801600000000 for Bangladesh).
+ */
+export function formatPhoneE164(
+  country: CountryPhoneOption,
+  rawRemaining: string
+): string {
+  const remaining = normalizeRemainingPhoneDigits(country, rawRemaining);
+  return `${country.dialPrefix}${remaining}`;
 }
 
 export function validateCountryPhoneNumber(
@@ -362,16 +379,28 @@ export function validateCountryPhoneNumber(
         country.minRemainingDigits === country.maxRemainingDigits
           ? ''
           : `–${country.maxRemainingDigits}`
-      } digits after ${country.dialPrefix} for ${country.name}.`,
+      } digits after ${country.dialPrefix} for ${country.name}${
+        country.code === 'BD' ? ' (e.g. 1600000000).' : '.'
+      }`,
     };
   }
 
-  if (!/^\+[0-9]{6,18}$/.test(fullNumber)) {
+  if (country.code === 'BD' && !/^\+8801[3-9]\d{8}$/.test(fullNumber)) {
     return {
       valid: false,
       remaining,
       fullNumber,
-      error: 'Enter a valid international phone number.',
+      error:
+        'Invalid Bangladesh mobile format. Enter 10 digits starting with 13–19 after +880 (e.g. +8801600000000).',
+    };
+  }
+
+  if (!/^\+[1-9]\d{6,14}$/.test(fullNumber)) {
+    return {
+      valid: false,
+      remaining,
+      fullNumber,
+      error: 'Enter a valid E.164 international phone number (e.g. +8801600000000).',
     };
   }
 

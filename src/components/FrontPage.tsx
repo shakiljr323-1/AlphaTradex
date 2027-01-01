@@ -45,6 +45,7 @@ import {
 import { resolveExchangerNavBadge } from '../constants/exchangerAssets';
 import {
   confirmFirebasePhoneOtp,
+  formatPhoneAuthError,
   sanitizeAuthErrorMessage,
   sendFirebasePhoneOtp,
 } from '../lib/firebase';
@@ -112,7 +113,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
   const [regPassword, setRegPassword] = useState('');
   const [selectedCountryCode, setSelectedCountryCode] = useState('BD');
   const [phoneRemainingDigits, setPhoneRemainingDigits] = useState('');
-  const [phoneOtpStep, setPhoneOtpStep] = useState<'idle' | 'sent' | 'verified' | 'queued'>('idle');
+  const [phoneOtpStep, setPhoneOtpStep] = useState<'idle' | 'sent' | 'verified' | 'failed'>('idle');
   const [phoneOtpCode, setPhoneOtpCode] = useState('');
   const [phoneVerifyBusy, setPhoneVerifyBusy] = useState(false);
   const [phoneStatusMsg, setPhoneStatusMsg] = useState<{
@@ -122,6 +123,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
   const [verifiedPhoneE164, setVerifiedPhoneE164] = useState('');
   const phoneConfirmRef = useRef<ConfirmationResult | null>(null);
   const phoneRecaptchaRef = useRef<HTMLDivElement | null>(null);
+  const phoneRecaptchaClearRef = useRef<(() => void) | null>(null);
   const [idType, setIdType] = useState<IdType>('NID');
   const [idNumber, setIdNumber] = useState('');
   const [idPhotoData, setIdPhotoData] = useState('');
@@ -287,12 +289,16 @@ export const FrontPage: React.FC<FrontPageProps> = ({
       });
       return;
     }
+
+    phoneRecaptchaClearRef.current?.();
+    phoneRecaptchaClearRef.current = null;
     setPhoneVerifyBusy(true);
     try {
-      const { confirmation } = await sendFirebasePhoneOtp(
+      const { confirmation, clearRecaptcha } = await sendFirebasePhoneOtp(
         phoneValidation.fullNumber,
         phoneRecaptchaRef.current
       );
+      phoneRecaptchaClearRef.current = clearRecaptcha;
       phoneConfirmRef.current = confirmation;
       setPhoneOtpStep('sent');
       setPhoneOtpCode('');
@@ -301,30 +307,21 @@ export const FrontPage: React.FC<FrontPageProps> = ({
         text: `6-digit SMS verification code sent to ${phoneValidation.fullNumber}. Enter the code below.`,
       });
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
-      if (
-        code === 'auth/operation-not-allowed' ||
-        code === 'auth/billing-not-enabled' ||
-        code === 'auth/unauthorized-domain' ||
-        code === 'auth/captcha-check-failed' ||
-        code === 'auth/internal-error'
-      ) {
-        setPhoneOtpStep('queued');
-        setPhoneStatusMsg({
-          type: 'info',
-          text: `Your phone number ${phoneValidation.fullNumber} is validated and queued for KYC compliance verification—you can complete Sign Up now!`,
-        });
-      } else if (code === 'auth/too-many-requests') {
-        setPhoneStatusMsg({
-          type: 'err',
-          text: 'Too many OTP requests for this number. Please wait a bit before trying again.',
-        });
-      } else {
-        setPhoneStatusMsg({
-          type: 'err',
-          text: (err as Error)?.message || 'Could not send verification SMS.',
-        });
-      }
+      const formatted = formatPhoneAuthError(err);
+      console.error('[Sign Up KYC SMS OTP Error]', {
+        code: formatted.code,
+        phone: phoneValidation.fullNumber,
+        country: selectedCountry.code,
+        hostname: typeof window !== 'undefined' ? window.location.hostname : '',
+        rawMessage: err instanceof Error ? err.message : String(err),
+        error: err,
+      });
+      phoneConfirmRef.current = null;
+      setPhoneOtpStep('failed');
+      setPhoneStatusMsg({
+        type: 'err',
+        text: `SMS failed for ${phoneValidation.fullNumber}: ${formatted.message}`,
+      });
     } finally {
       setPhoneVerifyBusy(false);
     }
@@ -1361,6 +1358,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                                     id="signup-country-select"
                                     value={selectedCountryCode}
                                     onChange={(e) => {
+                                      phoneRecaptchaClearRef.current?.();
+                                      phoneRecaptchaClearRef.current = null;
                                       setSelectedCountryCode(e.target.value);
                                       setPhoneRemainingDigits('');
                                       setPhoneOtpStep('idle');
@@ -1396,10 +1395,9 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                                         <CheckCircle2 className="w-3.5 h-3.5" />
                                         SMS Verified
                                       </span>
-                                    ) : phoneOtpStep === 'queued' ? (
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400">
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        Queued with KYC
+                                    ) : phoneOtpStep === 'failed' ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-400">
+                                        SMS Failed
                                       </span>
                                     ) : (
                                       <span className="text-[11px] font-mono text-slate-400">
@@ -1435,7 +1433,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                                           ) {
                                             setPhoneOtpStep('idle');
                                             setVerifiedPhoneE164('');
-                                          } else if (phoneOtpStep === 'queued') {
+                                          } else if (phoneOtpStep === 'failed') {
                                             setPhoneOtpStep('idle');
                                             setPhoneStatusMsg(null);
                                           }
@@ -1456,8 +1454,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                                       className={`px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all cursor-pointer ${
                                         isCurrentPhoneVerified
                                           ? 'bg-emerald-600 text-white cursor-default'
-                                          : phoneOtpStep === 'queued'
-                                          ? 'bg-sky-700 hover:bg-sky-600 text-white'
+                                          : phoneOtpStep === 'failed'
+                                          ? 'bg-rose-700 hover:bg-rose-600 text-white'
                                           : 'neu-obsidian-button text-amber-300 hover:text-amber-200 disabled:opacity-45'
                                       }`}
                                     >
@@ -1467,8 +1465,8 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                                         ? 'Sending...'
                                         : phoneOtpStep === 'sent'
                                         ? 'Resend OTP'
-                                        : phoneOtpStep === 'queued'
-                                        ? 'Saved ✓ (Retry SMS)'
+                                        : phoneOtpStep === 'failed'
+                                        ? 'Retry SMS'
                                         : 'Verify Number'}
                                     </button>
                                   </div>

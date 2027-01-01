@@ -227,47 +227,163 @@ function getPhoneVerifyAuth() {
   return getAuth(helperApp);
 }
 
+export function formatPhoneAuthError(err: unknown): { code: string; message: string } {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '').trim()
+      : '';
+  const rawMessage = (err instanceof Error ? err.message : typeof err === 'string' ? err : '').trim();
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'alphatrdx.com';
+
+  const withCode = (msg: string) => (code ? `${msg} [${code}]` : msg);
+
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return {
+        code,
+        message: withCode(
+          'SMS sending is blocked: enable Phone Sign-In and allow this country/region (+880) under Firebase Console → Authentication → Settings → SMS region policy.'
+        ),
+      };
+    case 'auth/billing-not-enabled':
+      return {
+        code,
+        message: withCode(
+          'SMS sending requires the Firebase Blaze (pay-as-you-go) billing plan to be enabled for this project.'
+        ),
+      };
+    case 'auth/unauthorized-domain':
+      return {
+        code,
+        message: withCode(
+          `Current domain "${host}" is not listed under Firebase Console → Authentication → Settings → Authorized domains.`
+        ),
+      };
+    case 'auth/captcha-check-failed':
+      return {
+        code,
+        message: withCode(
+          `reCAPTCHA verification failed or timed out on "${host}". Disable ad/script blockers, ensure "${host}" is an Authorized domain, and click Retry SMS.`
+        ),
+      };
+    case 'auth/invalid-app-credential':
+    case 'auth/missing-app-credential':
+      return {
+        code,
+        message: withCode(
+          `Firebase rejected the reCAPTCHA app credential for "${host}". Confirm Phone Auth, Authorized domains, and auth.alphatrdx.com proxy settings.`
+        ),
+      };
+    case 'auth/invalid-phone-number':
+      return {
+        code,
+        message: withCode(
+          'Phone number format was rejected. Use standard E.164 format (e.g. +8801600000000).'
+        ),
+      };
+    case 'auth/quota-exceeded':
+      return {
+        code,
+        message: withCode(
+          'Firebase SMS quota exceeded for this project or region. Check Firebase Console → Authentication → Usage or test with a Firebase test phone number.'
+        ),
+      };
+    case 'auth/too-many-requests':
+      return {
+        code,
+        message: withCode(
+          'Too many SMS OTP attempts for this phone number or IP. Please wait a few minutes before retrying.'
+        ),
+      };
+    case 'auth/app-not-authorized':
+      return {
+        code,
+        message: withCode(
+          'This web app API key is not authorized for Firebase Phone Auth. Check HTTP referrer restrictions in Google Cloud Credentials.'
+        ),
+      };
+    case 'auth/network-request-failed':
+      return {
+        code,
+        message: withCode(
+          'Network error reaching Firebase Phone Auth servers. Check your connection and retry.'
+        ),
+      };
+    case 'auth/internal-error':
+      return {
+        code,
+        message: withCode(
+          rawMessage ||
+            'Firebase Phone Auth returned an internal error. Verify Phone Sign-In, Blaze billing, Authorized domains, and SMS region policy.'
+        ),
+      };
+    default:
+      return {
+        code: code || 'auth/unknown-error',
+        message: withCode(rawMessage || 'Could not send verification SMS.'),
+      };
+  }
+}
+
 export async function sendFirebasePhoneOtp(
   e164PhoneNumber: string,
   recaptchaContainer: HTMLElement
 ): Promise<{ confirmation: ConfirmationResult; clearRecaptcha: () => void }> {
+  const normalizedPhone = e164PhoneNumber.replace(/[\s\-()]/g, '').trim();
+  if (!/^\+[1-9]\d{6,14}$/.test(normalizedPhone)) {
+    throw Object.assign(
+      new Error(`Invalid E.164 phone number "${normalizedPhone}". Expected format like +8801600000000.`),
+      { code: 'auth/invalid-phone-number' }
+    );
+  }
+
   const phoneAuth = getPhoneVerifyAuth();
+  try {
+    phoneAuth.useDeviceLanguage();
+  } catch {
+    // Non-fatal
+  }
+
+  // Always mount a brand-new child node so retries never hit "reCAPTCHA has already been rendered".
   recaptchaContainer.innerHTML = '';
-  const verifier = new RecaptchaVerifier(phoneAuth, recaptchaContainer, {
+  const widgetMount = document.createElement('div');
+  recaptchaContainer.appendChild(widgetMount);
+
+  const verifier = new RecaptchaVerifier(phoneAuth, widgetMount, {
     size: 'invisible',
   });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const confirmation = await Promise.race([
-      signInWithPhoneNumber(phoneAuth, e164PhoneNumber, verifier),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          const timeoutErr = Object.assign(
-            new Error('SMS verification timed out while loading reCAPTCHA.'),
-            { code: 'auth/captcha-check-failed' }
-          );
-          reject(timeoutErr);
-        }, 15000);
-      }),
-    ]);
-    if (timer) clearTimeout(timer);
-    return {
-      confirmation,
-      clearRecaptcha: () => {
-        try {
-          verifier.clear();
-        } catch {
-          // Ignore verifier cleanup error
-        }
-      },
-    };
-  } catch (err) {
-    if (timer) clearTimeout(timer);
+  const clearRecaptcha = () => {
     try {
       verifier.clear();
     } catch {
       // Ignore verifier cleanup error
     }
+    try {
+      widgetMount.remove();
+    } catch {
+      // Ignore DOM cleanup error
+    }
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const confirmation = await Promise.race([
+      signInWithPhoneNumber(phoneAuth, normalizedPhone, verifier),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const timeoutErr = Object.assign(
+            new Error('SMS verification timed out after 25s while waiting for reCAPTCHA or Firebase.'),
+            { code: 'auth/captcha-check-failed' }
+          );
+          reject(timeoutErr);
+        }, 25000);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    return { confirmation, clearRecaptcha };
+  } catch (err) {
+    if (timer) clearTimeout(timer);
+    clearRecaptcha();
     throw err;
   }
 }

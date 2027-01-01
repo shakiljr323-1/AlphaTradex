@@ -26,7 +26,11 @@ import {
   normalizeRemainingPhoneDigits,
   validateCountryPhoneNumber,
 } from '../constants/countries';
-import { confirmFirebasePhoneOtp, sendFirebasePhoneOtp } from '../lib/firebase';
+import {
+  confirmFirebasePhoneOtp,
+  formatPhoneAuthError,
+  sendFirebasePhoneOtp,
+} from '../lib/firebase';
 import { IdType, UserProfile } from '../types/platform';
 import { compressImageToDataUrl, formatTimestamp } from '../utils/investmentMath';
 import { buildReferralLink, getEffectiveReferralCode } from '../utils/referralCode';
@@ -1059,28 +1063,16 @@ export const ProfileManagementView: React.FC<ProfileManagementViewProps> = ({
                   setPhoneOtpCode('');
                   onNotify('ok', `SMS verification OTP sent to ${phoneCheck.fullNumber}.`);
                 } catch (err) {
-                  const code = (err as { code?: string })?.code || '';
-                  if (
-                    code === 'auth/operation-not-allowed' ||
-                    code === 'auth/billing-not-enabled' ||
-                    code === 'auth/unauthorized-domain' ||
-                    code === 'auth/captcha-check-failed' ||
-                    code === 'auth/internal-error'
-                  ) {
-                    await onUpdateUserPhone({
-                      countryCode: activePhoneCountry.code,
-                      countryName: activePhoneCountry.name,
-                      phoneDialPrefix: activePhoneCountry.dialPrefix,
-                      phoneNumber: phoneCheck.fullNumber,
-                      phoneVerified: false,
-                    });
-                    onNotify(
-                      'ok',
-                      `Phone number ${phoneCheck.fullNumber} saved and queued for Compliance verification.`
-                    );
-                  } else {
-                    onNotify('err', err instanceof Error ? err.message : 'Failed to send SMS OTP.');
-                  }
+                  const formatted = formatPhoneAuthError(err);
+                  console.error('[Profile Phone OTP Error]', {
+                    code: formatted.code,
+                    phone: phoneCheck.fullNumber,
+                    country: activePhoneCountry.code,
+                    hostname: typeof window !== 'undefined' ? window.location.hostname : '',
+                    rawMessage: err instanceof Error ? err.message : String(err),
+                    error: err,
+                  });
+                  onNotify('err', `SMS failed for ${phoneCheck.fullNumber}: ${formatted.message}`);
                 } finally {
                   setPhoneBusy(false);
                 }
