@@ -75,7 +75,7 @@ function normalizeFetchedBooster(data?: Partial<PlatformConfig> | null): Booster
       minClaimDays:
         typeof existing?.minClaimDays === 'number' && Number.isFinite(existing.minClaimDays)
           ? Math.max(0, Math.round(existing.minClaimDays))
-          : (fallback.minClaimDays ?? 7),
+          : (fallback.minClaimDays ?? 0),
       enabled: existing?.enabled !== false,
     };
   });
@@ -264,7 +264,7 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
           boostPowerLabel: '36.0 TH/u',
           profitDays: 200,
           capitalLockDays: 70,
-          minClaimDays: 7,
+          minClaimDays: 0,
           thermalEfficiency: '99.4%',
           description: 'High-throughput compute node configured by Super Admin.',
           accent: 'amber',
@@ -364,7 +364,7 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
           boostPowerLabel: (t.boostPowerLabel || '1.25 TH/u').trim().slice(0, 40),
           profitDays: Math.max(1, Math.min(1000, Math.round(Number(t.profitDays) || 200))),
           capitalLockDays: Math.max(0, Math.min(1000, Math.round(Number(t.capitalLockDays) || 70))),
-          minClaimDays: Math.max(0, Math.min(1000, Math.round(Number(t.minClaimDays ?? 7)))),
+          minClaimDays: Math.max(0, Math.min(1000, Math.round(Number(t.minClaimDays ?? 0)))),
           thermalEfficiency: (t.thermalEfficiency || '97.5%').trim().slice(0, 20),
           description: (t.description || '').trim().slice(0, 260),
           enabled: t.enabled !== false,
@@ -890,7 +890,7 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
                       type="number"
                       min="0"
                       max="1000"
-                      value={tier.minClaimDays ?? 7}
+                      value={tier.minClaimDays ?? 0}
                       onChange={(e) =>
                         updateTier(idx, {
                           minClaimDays: Math.max(0, Math.min(1000, Math.round(Number(e.target.value) || 0))),

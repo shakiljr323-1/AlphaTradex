@@ -39,12 +39,19 @@ function traceRoundRect(
  * Renders continuous candlestick streams, EMA ribbons, neural orderflow vectors,
  * and a geometric cybernetic AI Trading Robot HUD actively routing trades.
  */
-export const AiRobotBackdrop: React.FC = () => {
-  const { isGoldGlassy } = useTheme();
+interface AiRobotBackdropProps {
+  forceObsidian?: boolean;
+}
+
+export const AiRobotBackdrop: React.FC<AiRobotBackdropProps> = ({ forceObsidian = false }) => {
+  const { isWhiteGlass, isObsidianLite, isGoldGlassy } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const useWhiteGlass = !forceObsidian && isWhiteGlass;
+  const useObsidianLite = !forceObsidian && isObsidianLite;
+  const useGoldGlassy = !forceObsidian && isGoldGlassy;
 
   useEffect(() => {
-    if (isGoldGlassy) return;
+    if (useGoldGlassy || useWhiteGlass || useObsidianLite) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -496,14 +503,72 @@ export const AiRobotBackdrop: React.FC = () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
     };
-  }, [isGoldGlassy]);
+  }, [useGoldGlassy, useWhiteGlass, useObsidianLite]);
 
-  if (isGoldGlassy) {
+  if (useWhiteGlass) {
+    return (
+      <div
+        className="fixed inset-0 pointer-events-none z-0 overflow-hidden white-glass-backdrop"
+        aria-hidden="true"
+      >
+        {/* Soft sculptural pearl & champagne ambient orbs for 3D glassy depth */}
+        <div
+          className="absolute -top-28 left-[12%] h-[420px] w-[420px] rounded-full opacity-75"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 70%)',
+          }}
+        />
+        <div
+          className="absolute top-[18%] -right-24 h-[460px] w-[460px] rounded-full opacity-70"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(245,158,11,0.14) 0%, rgba(245,158,11,0) 70%)',
+          }}
+        />
+        <div
+          className="absolute -bottom-32 left-[32%] h-[420px] w-[420px] rounded-full opacity-65"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(14,165,233,0.10) 0%, rgba(14,165,233,0) 70%)',
+          }}
+        />
+        <div className="hidden lg:flex items-center justify-between absolute bottom-4 left-6 right-6 text-[10px] font-mono tracking-widest uppercase text-slate-500/70 select-none">
+          <span>ALPHATRDX.COM QUANT EXECUTION DESK</span>
+          <span>MON–FRI ALGORITHMIC ROUTING · USDT / SOL SETTLEMENT</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (useGoldGlassy) {
     return (
       <div
         className="fixed inset-0 pointer-events-none z-0 overflow-hidden gold-glassy-backdrop"
         aria-hidden="true"
       />
+    );
+  }
+
+  if (useObsidianLite) {
+    return (
+      <div
+        className="fixed inset-0 pointer-events-none z-0 overflow-hidden obsidian-spotlight-canvas"
+        aria-hidden="true"
+      >
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage:
+              'radial-gradient(ellipse 75% 45% at 50% 0%, rgba(245, 158, 11, 0.14) 0%, transparent 65%), radial-gradient(ellipse 60% 40% at 88% 92%, rgba(217, 119, 6, 0.1) 0%, transparent 62%), linear-gradient(rgba(251, 191, 36, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(251, 191, 36, 0.03) 1px, transparent 1px)',
+            backgroundSize: 'auto, auto, 64px 64px, 64px 64px',
+          }}
+        />
+        <div className="hidden lg:flex items-center justify-between absolute bottom-4 left-6 right-6 text-[10px] font-mono tracking-widest uppercase text-amber-200/45 select-none">
+          <span>ALPHATRDX.COM · OBSIDIAN LITE MODE</span>
+          <span>LOW-POWER STATIC BACKDROP</span>
+        </div>
+      </div>
     );
   }
 

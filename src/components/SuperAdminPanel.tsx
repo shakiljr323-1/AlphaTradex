@@ -2856,7 +2856,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                               aiMode: 'AI Institutional Hybrid',
                               profitDays: draftConfig.totalProfitDays || 200,
                               capitalLockDays: 90,
-                              minClaimDays: 7,
+                              minClaimDays: 0,
                               description: 'Configurable institutional AI strategy package.',
                             },
                           ],
@@ -3053,7 +3053,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                             type="number"
                             min={0}
                             max={1000}
-                            value={pkg.minClaimDays ?? 7}
+                            value={pkg.minClaimDays ?? 0}
                             onChange={(e) => {
                               const pkgs = [...draftConfig.packages];
                               pkgs[idx] = {

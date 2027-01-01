@@ -151,12 +151,26 @@
         window.__atxAppInstalled = true;
       });
       try {
-        if (window.localStorage.getItem('atx_site_theme') === 'gold-glassy') {
-          document.documentElement.dataset.theme = 'gold-glassy';
-          var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute('content', '#110D06');
+        var savedTheme = window.localStorage.getItem('atx_site_theme_v2');
+        var activeTheme =
+          savedTheme === 'obsidian-lite' || savedTheme === 'gold-glassy'
+            ? savedTheme
+            : 'white-glass';
+        document.documentElement.dataset.theme = activeTheme;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) {
+          m.setAttribute(
+            'content',
+            activeTheme === 'white-glass'
+              ? '#EEF2F7'
+              : activeTheme === 'gold-glassy'
+                ? '#110D06'
+                : '#090B10'
+          );
         }
-      } catch (e) {}
+      } catch (e) {
+        document.documentElement.dataset.theme = 'white-glass';
+      }
     </script>
     <style id="atx-splash-styles">
       :root {

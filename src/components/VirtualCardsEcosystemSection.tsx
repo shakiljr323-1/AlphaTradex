@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { useTheme } from '../context/ThemeContext';
 import { NavSection } from '../types/platform';
 
 type CardTierId = 'black-visa' | 'platinum-mastercard';
@@ -306,6 +307,7 @@ const InteractiveVirtualCard: React.FC<InteractiveVirtualCardProps> = ({
   isSelected,
   onSelect,
 }) => {
+  const { isWhiteGlass } = useTheme();
   const cardRef = useRef<HTMLButtonElement | null>(null);
   const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0, glareX: 50, glareY: 35, hovering: false });
   const isGold = card.network === 'visa';
@@ -518,15 +520,36 @@ const InteractiveVirtualCard: React.FC<InteractiveVirtualCardProps> = ({
       {/* Quiet Spec Line Beneath Each Card */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 text-xs">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-display font-bold text-white truncate">{card.name}</span>
-          <span aria-hidden="true" className="text-slate-600">
+          <span
+            className={`font-display font-bold truncate ${
+              isWhiteGlass ? 'text-slate-900' : 'text-white'
+            }`}
+          >
+            {card.name}
+          </span>
+          <span
+            aria-hidden="true"
+            className={isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}
+          >
             ·
           </span>
-          <span className="text-slate-400 truncate">{card.finishLabel}</span>
+          <span
+            className={`truncate ${
+              isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+            }`}
+          >
+            {card.finishLabel}
+          </span>
         </div>
         <span
           className={`font-mono text-[11px] font-semibold tabular-nums ${
-            isGold ? 'text-amber-300' : 'text-emerald-300'
+            isGold
+              ? isWhiteGlass
+                ? 'text-amber-800'
+                : 'text-amber-300'
+              : isWhiteGlass
+              ? 'text-emerald-800'
+              : 'text-emerald-300'
           }`}
         >
           {card.fxFee} · {card.fundingSource}
@@ -562,6 +585,7 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
       return null;
     }
   });
+  const { isWhiteGlass } = useTheme();
 
   const waitlistRef = useRef<HTMLDivElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
@@ -649,6 +673,15 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
   };
 
   const statusBadgeClass = (status: UpcomingFeatureItem['status']) => {
+    if (isWhiteGlass) {
+      if (status === 'Launching Soon') {
+        return 'text-amber-800 bg-amber-100 border-amber-300';
+      }
+      if (status === 'Q1 Release') {
+        return 'text-emerald-800 bg-emerald-100 border-emerald-300';
+      }
+      return 'text-sky-800 bg-sky-100 border-sky-300';
+    }
     if (status === 'Launching Soon') {
       return 'text-amber-200 bg-amber-500/15 border-amber-400/50';
     }
@@ -661,46 +694,72 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
   return (
     <section
       aria-labelledby="alphatrdx-virtual-cards-heading"
-      className="relative overflow-hidden rounded-2xl bg-[#090E1B]/90 backdrop-blur-xl border border-slate-800/90 p-5 sm:p-8 lg:p-10 shadow-2xl space-y-10"
+      className={`relative overflow-hidden rounded-3xl p-5 sm:p-8 lg:p-10 space-y-10 ${
+        isWhiteGlass
+          ? 'wg-glass-panel'
+          : 'bg-[#090E1B]/90 backdrop-blur-xl border border-slate-800/90 shadow-2xl'
+      }`}
     >
       {/* Subtle Ambient Institutional Lighting */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-28 -left-24 w-96 h-96 rounded-full bg-amber-500/10 blur-[120px]"
+        className={`pointer-events-none absolute -top-28 -left-24 w-96 h-96 rounded-full blur-[120px] ${
+          isWhiteGlass ? 'bg-amber-400/15' : 'bg-amber-500/10'
+        }`}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-16 -right-24 w-96 h-96 rounded-full bg-emerald-500/10 blur-[120px]"
+        className={`pointer-events-none absolute top-16 -right-24 w-96 h-96 rounded-full blur-[120px] ${
+          isWhiteGlass ? 'bg-sky-400/12' : 'bg-emerald-500/10'
+        }`}
       />
 
       {/* Section Header */}
-      <div className="relative z-10 flex flex-wrap items-end justify-between gap-5 pb-6 border-b border-slate-800/85">
+      <div
+        className={`relative z-10 flex flex-wrap items-end justify-between gap-5 pb-6 border-b ${
+          isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/85'
+        }`}
+      >
         <div className="space-y-2.5 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-amber-400/95">
+          <div
+            className={`flex flex-wrap items-center gap-2 text-xs font-mono font-semibold ${
+              isWhiteGlass ? 'text-amber-700' : 'text-amber-400/95'
+            }`}
+          >
             <span>Private Card Issuance</span>
             <span aria-hidden="true">·</span>
-            <span className="text-emerald-400">Visa &amp; Mastercard Network</span>
+            <span className={isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}>
+              Visa &amp; Mastercard Network
+            </span>
             <span aria-hidden="true">·</span>
-            <span className="text-slate-400">Coming Soon</span>
+            <span className={isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}>Coming Soon</span>
           </div>
 
           {mode === 'page' ? (
             <h1
               id="alphatrdx-virtual-cards-heading"
-              className="font-display font-extrabold text-white text-2xl sm:text-4xl tracking-tight leading-tight text-balance"
+              className={`font-display font-extrabold text-2xl sm:text-4xl tracking-tight leading-tight text-balance ${
+                isWhiteGlass ? 'text-slate-900' : 'text-white'
+              }`}
             >
               ALPHATRDX Virtual Cards &amp; Upcoming Ecosystem
             </h1>
           ) : (
             <h2
               id="alphatrdx-virtual-cards-heading"
-              className="font-display font-extrabold text-white text-2xl sm:text-3xl tracking-tight leading-tight text-balance"
+              className={`font-display font-extrabold text-2xl sm:text-3xl tracking-tight leading-tight text-balance ${
+                isWhiteGlass ? 'text-slate-900' : 'text-white'
+              }`}
             >
               ALPHATRDX Virtual Cards &amp; Upcoming Ecosystem
             </h2>
           )}
 
-          <p className="text-sm text-slate-300/90 leading-relaxed">
+          <p
+            className={`text-sm leading-relaxed ${
+              isWhiteGlass ? 'text-slate-600' : 'text-slate-300/90'
+            }`}
+          >
             Spend crypto and platform balances globally with institutional metallic virtual cards, backed by instant wallet top-ups, mobile tap-to-pay, and our expanding liquidity suite.
           </p>
         </div>
@@ -710,7 +769,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
             <button
               type="button"
               onClick={() => onSelectSection('virtual-cards')}
-              className="px-4 py-2.5 rounded-xl border border-slate-700/90 bg-slate-900/75 hover:border-amber-400/60 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+              className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                isWhiteGlass
+                  ? 'wg-neu-button text-slate-900 hover:text-amber-800'
+                  : 'border-slate-700/90 bg-slate-900/75 hover:border-amber-400/60 text-slate-200 hover:text-white'
+              }`}
             >
               Open Full Showcase
             </button>
@@ -718,7 +781,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
           <button
             type="button"
             onClick={handleJoinPriorityWaitlistClick}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-sm font-bold shadow-lg shadow-amber-950/40 transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              isWhiteGlass
+                ? 'wg-gold-button text-slate-950'
+                : 'bg-gradient-to-r from-amber-600 via-amber-500 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-lg shadow-amber-950/40'
+            }`}
           >
             <CreditCard className="w-4 h-4" />
             <span>Join Priority Waitlist</span>
@@ -727,7 +794,7 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
         </div>
       </div>
 
-      {/* 1. Interactive 3D-Style Virtual Card Showcase */}
+      {/* 1. Interactive 3D-Style Virtual Card Showcase (dark metallic card faces preserved) */}
       <div className="relative z-10 space-y-7">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 xl:gap-8 items-start">
           {VIRTUAL_CARDS.map((card) => (
@@ -745,20 +812,46 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
           {CARD_HIGHLIGHTS.map(({ title, detail, Icon, tone }) => (
             <div
               key={title}
-              className="p-4 rounded-xl bg-slate-950/65 border border-slate-800/90 space-y-2"
+              className={`p-4 rounded-xl space-y-2 ${
+                isWhiteGlass
+                  ? 'wg-neu-inset'
+                  : 'bg-slate-950/65 border border-slate-800/90'
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    tone === 'gold' ? 'text-amber-400' : 'text-emerald-400'
+                    tone === 'gold'
+                      ? isWhiteGlass
+                        ? 'text-amber-700'
+                        : 'text-amber-400'
+                      : isWhiteGlass
+                        ? 'text-emerald-700'
+                        : 'text-emerald-400'
                   }`}
                 />
-                <span className="text-[11px] font-mono text-slate-500">Included</span>
+                <span
+                  className={`text-[11px] font-mono ${
+                    isWhiteGlass ? 'text-slate-600' : 'text-slate-500'
+                  }`}
+                >
+                  Included
+                </span>
               </div>
-              <div className="font-display font-bold text-sm text-white leading-snug">
+              <div
+                className={`font-display font-bold text-sm leading-snug ${
+                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                }`}
+              >
                 {title}
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">{detail}</p>
+              <p
+                className={`text-xs leading-relaxed ${
+                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
+                {detail}
+              </p>
             </div>
           ))}
         </div>
@@ -766,18 +859,34 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
         {/* Priority Waitlist Callout & Inline Registration Drawer */}
         <div
           ref={waitlistRef}
-          className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-[#111726]/95 via-[#0E1524]/95 to-[#0B1716]/95 p-5 sm:p-6 space-y-5"
+          className={`rounded-2xl p-5 sm:p-6 space-y-5 border ${
+            isWhiteGlass
+              ? 'wg-neu-card border-amber-300/75'
+              : 'border-amber-500/30 bg-gradient-to-r from-[#111726]/95 via-[#0E1524]/95 to-[#0B1716]/95'
+          }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-mono text-amber-300">
+              <div
+                className={`flex items-center gap-2 text-xs font-mono font-semibold ${
+                  isWhiteGlass ? 'text-amber-700' : 'text-amber-300'
+                }`}
+              >
                 <Lock className="w-3.5 h-3.5" />
                 <span>First-Batch Issuance Allocation · Verified ALPHATRDX Members</span>
               </div>
-              <h3 className="font-display font-bold text-white text-base sm:text-lg">
+              <h3
+                className={`font-display font-bold text-base sm:text-lg ${
+                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                }`}
+              >
                 Reserve your {selectedCardId === 'black-visa' ? 'ALPHATRDX Black Visa' : 'ALPHATRDX Platinum Mastercard'}
               </h3>
-              <p className="text-xs text-slate-400 max-w-2xl">
+              <p
+                className={`text-xs max-w-2xl ${
+                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
                 Priority waitlist members receive zero issuance fee on their first virtual card plus early access to Apple Pay, Google Pay, and global ad-spend BIN limits.
               </p>
             </div>
@@ -786,7 +895,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
               <button
                 type="button"
                 onClick={handleJoinPriorityWaitlistClick}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-sm font-bold shadow-md transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                className={`px-5 py-2.5 rounded-xl text-sm font-bold shadow-md transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                  isWhiteGlass
+                    ? 'wg-gold-button text-slate-950'
+                    : 'bg-gradient-to-r from-amber-600 via-amber-500 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white'
+                }`}
               >
                 <span>Join Priority Waitlist</span>
                 <ArrowRight className="w-4 h-4" />
@@ -795,17 +908,33 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
           </div>
 
           {savedEntry && !waitlistOpen ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800/80 text-xs">
-              <div className="flex items-center gap-2.5 text-emerald-300">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-3 pt-4 border-t text-xs ${
+                isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/80'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2.5 ${
+                  isWhiteGlass ? 'text-emerald-700' : 'text-emerald-300'
+                }`}
+              >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  Priority spot reserved for <strong className="text-white">{savedEntry.email}</strong> ({savedEntry.tier}).
+                  Priority spot reserved for{' '}
+                  <strong className={isWhiteGlass ? 'text-slate-900' : 'text-white'}>
+                    {savedEntry.email}
+                  </strong>{' '}
+                  ({savedEntry.tier}).
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setWaitlistOpen(true)}
-                className="text-amber-300 hover:text-amber-200 font-semibold transition-colors whitespace-nowrap"
+                className={`font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  isWhiteGlass
+                    ? 'text-amber-700 hover:text-amber-900'
+                    : 'text-amber-300 hover:text-amber-200'
+                }`}
               >
                 Update preference
               </button>
@@ -815,17 +944,27 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
           {waitlistOpen && (
             <form
               onSubmit={handleWaitlistSubmit}
-              className="pt-4 border-t border-slate-800/85 space-y-4"
+              className={`pt-4 border-t space-y-4 ${
+                isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/85'
+              }`}
             >
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                 <div className="md:col-span-4 space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-300">
+                  <label
+                    className={`block text-xs font-semibold ${
+                      isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                    }`}
+                  >
                     Preferred Allocation
                   </label>
                   <select
                     value={waitlistTier}
                     onChange={(e) => setWaitlistTier(e.target.value as WaitlistInterest)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700/90 text-sm text-white focus:outline-none focus:border-amber-400"
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none ${
+                      isWhiteGlass
+                        ? 'wg-neu-inset text-slate-900 focus:border-amber-500'
+                        : 'bg-slate-950/90 border border-slate-700/90 text-white focus:border-amber-400'
+                    }`}
                   >
                     <option value="ALPHATRDX Black Visa">ALPHATRDX Black Visa</option>
                     <option value="ALPHATRDX Platinum Mastercard">ALPHATRDX Platinum Mastercard</option>
@@ -835,7 +974,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
                 </div>
 
                 <div className="md:col-span-5 space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-300">
+                  <label
+                    className={`block text-xs font-semibold ${
+                      isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                    }`}
+                  >
                     Email Address for Launch Invite
                   </label>
                   <input
@@ -845,7 +988,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
                     value={waitlistEmail}
                     onChange={(e) => setWaitlistEmail(e.target.value)}
                     placeholder="client@domain.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700/90 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none ${
+                      isWhiteGlass
+                        ? 'wg-neu-inset text-slate-900 placeholder:text-slate-500 focus:border-amber-500'
+                        : 'bg-slate-950/90 border border-slate-700/90 text-white placeholder:text-slate-500 focus:border-amber-400'
+                    }`}
                   />
                 </div>
 
@@ -853,7 +1000,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 disabled:opacity-60 text-white text-sm font-bold transition-colors whitespace-nowrap"
+                    className={`flex-1 py-2.5 px-4 rounded-xl disabled:opacity-60 text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      isWhiteGlass
+                        ? 'wg-gold-button text-slate-950'
+                        : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white'
+                    }`}
                   >
                     {submitting ? 'Reserving...' : 'Confirm Spot'}
                   </button>
@@ -861,7 +1012,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
                     type="button"
                     onClick={() => setWaitlistOpen(false)}
                     aria-label="Close waitlist form"
-                    className="p-2.5 rounded-xl border border-slate-700/90 bg-slate-900/80 text-slate-400 hover:text-white transition-colors shrink-0"
+                    className={`p-2.5 rounded-xl border transition-colors shrink-0 cursor-pointer ${
+                      isWhiteGlass
+                        ? 'wg-neu-button text-slate-700 hover:text-slate-950'
+                        : 'border-slate-700/90 bg-slate-900/80 text-slate-400 hover:text-white'
+                    }`}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -869,14 +1024,28 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
               </div>
 
               {waitlistError && (
-                <p className="text-xs text-rose-300 font-medium">{waitlistError}</p>
+                <p
+                  className={`text-xs font-medium ${
+                    isWhiteGlass ? 'text-rose-700' : 'text-rose-300'
+                  }`}
+                >
+                  {waitlistError}
+                </p>
               )}
 
               {savedEntry && (
-                <div className="flex items-center gap-2 text-xs text-emerald-300">
+                <div
+                  className={`flex items-center gap-2 text-xs ${
+                    isWhiteGlass ? 'text-emerald-700' : 'text-emerald-300'
+                  }`}
+                >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
-                    Saved to priority queue for <strong className="text-white">{savedEntry.email}</strong> ({savedEntry.tier}).
+                    Saved to priority queue for{' '}
+                    <strong className={isWhiteGlass ? 'text-slate-900' : 'text-white'}>
+                      {savedEntry.email}
+                    </strong>{' '}
+                    ({savedEntry.tier}).
                   </span>
                 </div>
               )}
@@ -886,21 +1055,37 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
       </div>
 
       {/* 2. Upcoming Features Roadmap Grid */}
-      <div className="relative z-10 pt-8 border-t border-slate-800/85 space-y-5">
+      <div
+        className={`relative z-10 pt-8 border-t space-y-5 ${
+          isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/85'
+        }`}
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-mono text-emerald-400">
+            <div
+              className={`flex items-center gap-2 text-xs font-mono font-semibold ${
+                isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+              }`}
+            >
               <Layers className="w-3.5 h-3.5" />
               <span>Ecosystem Expansion Pipeline</span>
             </div>
-            <h3 className="font-display font-extrabold text-white text-xl sm:text-2xl tracking-tight">
+            <h3
+              className={`font-display font-extrabold text-xl sm:text-2xl tracking-tight ${
+                isWhiteGlass ? 'text-slate-900' : 'text-white'
+              }`}
+            >
               Upcoming Features
             </h3>
           </div>
           <button
             type="button"
             onClick={() => onSelectSection('roadmap')}
-            className="text-xs font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className={`text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+              isWhiteGlass
+                ? 'text-amber-700 hover:text-amber-900'
+                : 'text-amber-300 hover:text-amber-200'
+            }`}
           >
             <span>View Full Platform Roadmap</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -913,15 +1098,29 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
             return (
               <div
                 key={feature.id}
-                className="group p-5 rounded-2xl bg-[#0D1425]/85 border border-slate-800 hover:border-amber-400/45 transition-colors flex flex-col justify-between gap-4"
+                className={`group p-5 rounded-2xl border transition-colors flex flex-col justify-between gap-4 ${
+                  isWhiteGlass
+                    ? 'wg-neu-tile hover:border-amber-400/75'
+                    : 'bg-[#0D1425]/85 border-slate-800 hover:border-amber-400/45'
+                }`}
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center text-amber-400 shrink-0">
+                      <span
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          isWhiteGlass
+                            ? 'wg-neu-inset text-amber-700'
+                            : 'bg-slate-900 border border-slate-700/80 text-amber-400'
+                        }`}
+                      >
                         <Icon className="w-4 h-4" />
                       </span>
-                      <span className="font-mono text-xs text-slate-400 tabular-nums">
+                      <span
+                        className={`font-mono text-xs tabular-nums ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
                         {feature.index}.
                       </span>
                     </div>
@@ -936,17 +1135,31 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
                   </div>
 
                   <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-white text-base sm:text-lg tracking-tight">
+                    <h4
+                      className={`font-display font-bold text-base sm:text-lg tracking-tight ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       {feature.title}
                     </h4>
-                    <p className="text-sm text-slate-300 leading-relaxed">
+                    <p
+                      className={`text-sm leading-relaxed ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-300'
+                      }`}
+                    >
                       {feature.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800/85 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-400">{feature.highlights}</span>
+                <div
+                  className={`pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${
+                    isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/85'
+                  }`}
+                >
+                  <span className={isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}>
+                    {feature.highlights}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -956,7 +1169,11 @@ export const VirtualCardsEcosystemSection: React.FC<VirtualCardsEcosystemSection
                         openWaitlistFor(feature.waitlistInterest);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap"
+                    className={`inline-flex items-center gap-1.5 font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      isWhiteGlass
+                        ? 'text-amber-700 hover:text-amber-900'
+                        : 'text-amber-300 hover:text-amber-200'
+                    }`}
                   >
                     <span>{feature.ctaLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />

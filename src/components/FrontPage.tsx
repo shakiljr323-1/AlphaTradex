@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import type { ConfirmationResult } from 'firebase/auth';
 import { usePlatform } from '../context/PlatformContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   COUNTRY_PHONE_OPTIONS,
   getCountryByCode,
@@ -102,6 +103,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
     sendPasswordReset,
     signUpWithKyc,
   } = usePlatform();
+  const { isWhiteGlass } = useTheme();
 
   // Dedicated Auth form states (rendered ONLY when activeSection === 'auth')
   const [loginEmail, setLoginEmail] = useState('');
@@ -1941,16 +1943,34 @@ export const FrontPage: React.FC<FrontPageProps> = ({
               onOpenDashboard={onOpenDashboard}
             />
 
-            {/* Compact Hero Card (Obsidian-Gold Glass Overlay) */}
-            <div className="glass-obsidian-gold rounded-3xl p-5 sm:p-7 space-y-5">
+            {/* Compact Hero Card (White 3D Glass / Obsidian-Gold Glass Overlay) */}
+            <div
+              className={`${
+                isWhiteGlass ? 'wg-glass-panel' : 'glass-obsidian-gold'
+              } rounded-3xl p-5 sm:p-7 space-y-5`}
+            >
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 <div className="lg:col-span-6 space-y-4">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-amber-400">
+                  <div
+                    className={`flex flex-wrap items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.12em] ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  >
                     <span>Hybrid Assets</span>
                     <span aria-hidden="true">·</span>
                     <span>Live Trading &amp; Xchange</span>
                     <span aria-hidden="true">·</span>
-                    <span className={isWeekend ? 'text-amber-300' : 'text-emerald-400'}>
+                    <span
+                      className={
+                        isWeekend
+                          ? isWhiteGlass
+                            ? 'text-amber-800'
+                            : 'text-amber-300'
+                          : isWhiteGlass
+                          ? 'text-emerald-700'
+                          : 'text-emerald-400'
+                      }
+                    >
                       {isWeekend ? 'Weekend Rest' : 'Mon–Fri Open'}
                     </span>
                   </div>
@@ -1966,7 +1986,9 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     <h2
                       data-edit-config="companyTagline"
                       data-edit-label="Hero Tagline"
-                      className="font-display font-bold text-white text-base sm:text-lg lg:text-xl leading-snug tracking-tight"
+                      className={`font-display font-bold text-base sm:text-lg lg:text-xl leading-snug tracking-tight ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
                     >
                       {platformConfig.companyTagline}
                     </h2>
@@ -1975,7 +1997,9 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                   <p
                     data-edit-config="companyDescription"
                     data-edit-label="Hero Description"
-                    className="text-xs sm:text-sm text-slate-300/90 leading-relaxed max-w-xl line-clamp-2"
+                    className={`text-xs sm:text-sm leading-relaxed max-w-xl line-clamp-2 ${
+                      isWhiteGlass ? 'text-slate-600' : 'text-slate-300/90'
+                    }`}
                   >
                     {platformConfig.companyDescription}
                   </p>
@@ -1984,7 +2008,9 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectSection('plans')}
-                      className="neu-gold-button px-4 py-2.5 rounded-xl text-sm inline-flex items-center gap-2"
+                      className={`${
+                        isWhiteGlass ? 'wg-gold-button' : 'neu-gold-button'
+                      } px-4 py-2.5 rounded-xl text-sm inline-flex items-center gap-2`}
                     >
                       <span>View Plans</span>
                       <ArrowRight className="w-4 h-4" />
@@ -1992,9 +2018,15 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectSection('exchanger')}
-                      className="neu-obsidian-button px-4 py-2.5 rounded-xl text-amber-100 hover:text-white text-sm font-semibold inline-flex items-center gap-2"
+                      className={`${
+                        isWhiteGlass
+                          ? 'wg-neu-button text-slate-900 hover:text-amber-800'
+                          : 'neu-obsidian-button text-amber-100 hover:text-white'
+                      } px-4 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2`}
                     >
-                      <ArrowLeftRight className="w-4 h-4 text-amber-400" />
+                      <ArrowLeftRight
+                        className={`w-4 h-4 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`}
+                      />
                       <span>Exchanger</span>
                     </button>
                     <button
@@ -2004,7 +2036,11 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                           ? onOpenDashboard('dashboard')
                           : onOpenAuth('signup')
                       }
-                      className="neu-obsidian-button px-4 py-2.5 rounded-xl text-slate-200 hover:text-amber-200 text-sm font-semibold"
+                      className={`${
+                        isWhiteGlass
+                          ? 'wg-neu-button text-slate-800 hover:text-slate-950'
+                          : 'neu-obsidian-button text-slate-200 hover:text-amber-200'
+                      } px-4 py-2.5 rounded-xl text-sm font-semibold`}
                     >
                       {authUser ? 'Open Vault' : 'Create Account'}
                     </button>
@@ -2022,8 +2058,12 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                 </div>
               </div>
 
-              {/* Compact 4-Tier Quick Strip (Sculpted 3D Neumorphic Obsidian-Gold Tiles) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-amber-400/15">
+              {/* Compact 4-Tier Quick Strip (Sculpted 3D Neumorphic Tiles) */}
+              <div
+                className={`grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t ${
+                  isWhiteGlass ? 'border-slate-300/70' : 'border-amber-400/15'
+                }`}
+              >
                 {platformConfig.packages.map((pkg) => (
                   <button
                     key={pkg.id}
@@ -2032,19 +2072,43 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                       setSelectedPlanId(pkg.id);
                       onSelectSection('plans');
                     }}
-                    className="neu-obsidian-tile p-3.5 rounded-xl hover:border-amber-400/55 text-left flex items-center justify-between gap-2 transition-all"
+                    className={`${
+                      isWhiteGlass
+                        ? 'wg-neu-tile hover:border-amber-500/60'
+                        : 'neu-obsidian-tile hover:border-amber-400/55'
+                    } p-3.5 rounded-xl text-left flex items-center justify-between gap-2 transition-all`}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-amber-200/85 truncate">{pkg.name}</div>
-                      <div className="font-mono font-bold text-lg text-white tabular-nums">
+                      <div
+                        className={`text-xs font-semibold truncate ${
+                          isWhiteGlass ? 'text-amber-800' : 'text-amber-200/85'
+                        }`}
+                      >
+                        {pkg.name}
+                      </div>
+                      <div
+                        className={`font-mono font-bold text-lg tabular-nums ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-white'
+                        }`}
+                      >
                         ${pkg.capital.toLocaleString()}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-xs font-mono font-semibold text-emerald-400 tabular-nums">
+                      <div
+                        className={`text-xs font-mono font-semibold tabular-nums ${
+                          isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                        }`}
+                      >
                         {pkg.dailyPercent}%/day
                       </div>
-                      <div className="text-[10px] text-slate-400">200 days →</div>
+                      <div
+                        className={`text-[10px] ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
+                        200 days →
+                      </div>
                     </div>
                   </button>
                 ))}
@@ -2080,10 +2144,14 @@ export const FrontPage: React.FC<FrontPageProps> = ({
             {/* Compact Platform Ecosystem Hub (3D Neumorphic Module Grid) */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <h2 className="font-display font-bold text-white text-base sm:text-lg">
+                <h2
+                  className={`font-display font-bold text-base sm:text-lg ${
+                    isWhiteGlass ? 'text-slate-900' : 'text-white'
+                  }`}
+                >
                   Explore Platform Modules
                 </h2>
-                <span className="text-xs text-slate-400">
+                <span className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                   Select any desk to view full features &amp; live data
                 </span>
               </div>
@@ -2094,16 +2162,26 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     key={id}
                     type="button"
                     onClick={() => onSelectSection(id)}
-                    className="neu-obsidian-card group p-4 rounded-2xl hover:border-amber-400/55 text-left flex flex-col justify-between gap-3 transition-all"
+                    className={`${
+                      isWhiteGlass
+                        ? 'wg-neu-card hover:border-amber-500/60'
+                        : 'neu-obsidian-card hover:border-amber-400/55'
+                    } group p-4 rounded-2xl text-left flex flex-col justify-between gap-3 transition-all`}
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`text-[10px] font-mono font-semibold tracking-wider ${
                             accent === 'emerald'
-                              ? 'text-emerald-400'
+                              ? isWhiteGlass
+                                ? 'text-emerald-700'
+                                : 'text-emerald-400'
                               : accent === 'sky'
-                              ? 'text-sky-400'
+                              ? isWhiteGlass
+                                ? 'text-sky-700'
+                                : 'text-sky-400'
+                              : isWhiteGlass
+                              ? 'text-amber-700'
                               : 'text-amber-400'
                           }`}
                         >
@@ -2111,22 +2189,54 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                           {badge && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold text-amber-200 bg-amber-500/20 border border-amber-400/50">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
+                                isWhiteGlass
+                                  ? 'text-amber-900 bg-amber-100 border-amber-400/80'
+                                  : 'text-amber-200 bg-amber-500/20 border-amber-400/50'
+                              }`}
+                            >
                               {badge}
                             </span>
                           )}
-                          {locked && <Lock className="w-3.5 h-3.5 text-amber-300/80" />}
-                          <Icon className="w-4 h-4 text-slate-400 group-hover:text-amber-300 transition-colors" />
+                          {locked && (
+                            <Lock
+                              className={`w-3.5 h-3.5 ${
+                                isWhiteGlass ? 'text-amber-700' : 'text-amber-300/80'
+                              }`}
+                            />
+                          )}
+                          <Icon
+                            className={`w-4 h-4 transition-colors ${
+                              isWhiteGlass
+                                ? 'text-slate-600 group-hover:text-amber-700'
+                                : 'text-slate-400 group-hover:text-amber-300'
+                            }`}
+                          />
                         </span>
                       </div>
-                      <div className="font-display font-bold text-white text-sm sm:text-base tracking-tight">
+                      <div
+                        className={`font-display font-bold text-sm sm:text-base tracking-tight ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-white'
+                        }`}
+                      >
                         {title}
                       </div>
-                      <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                      <p
+                        className={`text-xs leading-relaxed line-clamp-2 ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
                         {summary}
                       </p>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300/90 group-hover:text-amber-200 pt-2 border-t border-amber-400/15">
+                    <div
+                      className={`flex items-center justify-between text-[11px] font-semibold pt-2 border-t ${
+                        isWhiteGlass
+                          ? 'text-amber-800 group-hover:text-amber-950 border-slate-300/70'
+                          : 'text-amber-300/90 group-hover:text-amber-200 border-amber-400/15'
+                      }`}
+                    >
                       <span>{locked ? 'Sign Up to Unlock' : 'Open Full Page'}</span>
                       <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                     </div>
@@ -2134,44 +2244,84 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                 ))}
               </div>
 
-              {/* Quick Secondary Links: Roadmap & Guide/FAQ (Obsidian-Gold Glass) */}
+              {/* Quick Secondary Links: Roadmap & Guide/FAQ */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => onSelectSection('roadmap')}
-                  className="glass-obsidian-gold px-4 py-3.5 rounded-2xl hover:border-amber-400/50 flex items-center justify-between gap-3 text-left transition-all"
+                  className={`${
+                    isWhiteGlass
+                      ? 'wg-glass-panel hover:border-amber-500/55'
+                      : 'glass-obsidian-gold hover:border-amber-400/50'
+                  } px-4 py-3.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
-                    <Compass className="w-4 h-4 text-amber-400 shrink-0" />
+                    <Compass
+                      className={`w-4 h-4 shrink-0 ${
+                        isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                      }`}
+                    />
                     <span className="min-w-0">
-                      <span className="block text-sm font-display font-bold text-white">
+                      <span
+                        className={`block text-sm font-display font-bold ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-white'
+                        }`}
+                      >
                         Canada Institutional Roadmap
                       </span>
-                      <span className="block text-xs text-slate-400 truncate">
+                      <span
+                        className={`block text-xs truncate ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
                         Toronto governance, FINTRAC alignment, hydro mining &amp; Proof-of-Reserves
                       </span>
                     </span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-amber-300/80 shrink-0" />
+                  <ArrowRight
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-300/80'
+                    }`}
+                  />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onSelectSection('how-it-works')}
-                  className="glass-obsidian-gold px-4 py-3.5 rounded-2xl hover:border-amber-400/50 flex items-center justify-between gap-3 text-left transition-all"
+                  className={`${
+                    isWhiteGlass
+                      ? 'wg-glass-panel hover:border-amber-500/55'
+                      : 'glass-obsidian-gold hover:border-amber-400/50'
+                  } px-4 py-3.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
-                    <PlayCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <PlayCircle
+                      className={`w-4 h-4 shrink-0 ${
+                        isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                      }`}
+                    />
                     <span className="min-w-0">
-                      <span className="block text-sm font-display font-bold text-white">
+                      <span
+                        className={`block text-sm font-display font-bold ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-white'
+                        }`}
+                      >
                         How It Works, Video Guide &amp; FAQ
                       </span>
-                      <span className="block text-xs text-slate-400 truncate">
+                      <span
+                        className={`block text-xs truncate ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
                         Step-by-step onboarding, motion walkthrough &amp; answers
                       </span>
                     </span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-amber-300/80 shrink-0" />
+                  <ArrowRight
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-300/80'
+                    }`}
+                  />
                 </button>
               </div>
             </div>
@@ -2183,40 +2333,118 @@ export const FrontPage: React.FC<FrontPageProps> = ({
             <CorporateRoadmapSection onSelectSection={onSelectSection} />
 
             {/* Compact Trust Strip (Sculpted 3D Neumorphic Trust Bar) */}
-            <div className="neu-obsidian-panel rounded-2xl p-4">
+            <div
+              className={`${
+                isWhiteGlass ? 'wg-neu-card' : 'neu-obsidian-panel'
+              } rounded-2xl p-4`}
+            >
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
-                  <Star className="w-4 h-4 text-emerald-400 fill-emerald-400 shrink-0" />
+                <div
+                  className={`${
+                    isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                  } flex items-center gap-2.5 px-3 py-2.5 rounded-xl`}
+                >
+                  <Star
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass
+                        ? 'text-emerald-700 fill-emerald-600'
+                        : 'text-emerald-400 fill-emerald-400'
+                    }`}
+                  />
                   <div className="min-w-0">
-                    <div className="text-[11px] text-slate-400 truncate">Trustpilot</div>
-                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                    <div
+                      className={`text-[11px] truncate ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
+                      Trustpilot
+                    </div>
+                    <div
+                      className={`font-mono font-bold text-sm tabular-nums ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       {platformConfig.trustpilotScore.toFixed(1)}/5★
                     </div>
                   </div>
                 </div>
-                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                <div
+                  className={`${
+                    isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                  } flex items-center gap-2.5 px-3 py-2.5 rounded-xl`}
+                >
+                  <ShieldCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  />
                   <div className="min-w-0">
-                    <div className="text-[11px] text-slate-400 truncate">Norton Secured</div>
-                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                    <div
+                      className={`text-[11px] truncate ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
+                      Norton Secured
+                    </div>
+                    <div
+                      className={`font-mono font-bold text-sm tabular-nums ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       {platformConfig.nortonScore.toFixed(1)}/5 TLS
                     </div>
                   </div>
                 </div>
-                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
-                  <Award className="w-4 h-4 text-amber-300 shrink-0" />
+                <div
+                  className={`${
+                    isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                  } flex items-center gap-2.5 px-3 py-2.5 rounded-xl`}
+                >
+                  <Award
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-300'
+                    }`}
+                  />
                   <div className="min-w-0">
-                    <div className="text-[11px] text-slate-400 truncate">ISO 27001</div>
-                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                    <div
+                      className={`text-[11px] truncate ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
+                      ISO 27001
+                    </div>
+                    <div
+                      className={`font-mono font-bold text-sm tabular-nums ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       {platformConfig.isoScore.toFixed(1)}/5 Audit
                     </div>
                   </div>
                 </div>
-                <div className="neu-obsidian-inset flex items-center gap-2.5 px-3 py-2.5 rounded-xl">
-                  <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                <div
+                  className={`${
+                    isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                  } flex items-center gap-2.5 px-3 py-2.5 rounded-xl`}
+                >
+                  <Lock
+                    className={`w-4 h-4 shrink-0 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  />
                   <div className="min-w-0">
-                    <div className="text-[11px] text-slate-400 truncate">CertiK Web3</div>
-                    <div className="font-mono font-bold text-sm text-white tabular-nums">
+                    <div
+                      className={`text-[11px] truncate ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
+                      CertiK Web3
+                    </div>
+                    <div
+                      className={`font-mono font-bold text-sm tabular-nums ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       {platformConfig.certikScore.toFixed(1)}/5 Vault
                     </div>
                   </div>
@@ -2224,12 +2452,22 @@ export const FrontPage: React.FC<FrontPageProps> = ({
               </div>
             </div>
 
-            <div className="glass-obsidian-gold rounded-2xl px-4 py-3 flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div
+              className={`${
+                isWhiteGlass ? 'wg-glass-panel border-amber-400/60' : 'glass-obsidian-gold'
+              } rounded-2xl px-4 py-3 flex items-start gap-2.5`}
+            >
+              <AlertTriangle
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                }`}
+              />
               <p
                 data-edit-config="riskDisclosure"
                 data-edit-label="Risk Disclosure"
-                className="text-[11px] text-amber-100/85 leading-relaxed"
+                className={`text-[11px] leading-relaxed ${
+                  isWhiteGlass ? 'text-slate-700' : 'text-amber-100/85'
+                }`}
               >
                 {platformConfig.riskDisclosure}
               </p>

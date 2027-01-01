@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Clock, Radio } from 'lucide-react';
 import { DEFAULT_BOOSTER_CONFIG, DEFAULT_ROADMAP_CONFIG } from '../constants/defaults';
 import { usePlatform } from '../context/PlatformContext';
+import { useTheme } from '../context/ThemeContext';
 import { NavSection, RoadmapPhaseStatus } from '../types/platform';
 
 interface CorporateRoadmapSectionProps {
@@ -97,6 +98,7 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
   onSelectSection,
 }) => {
   const { platformConfig } = usePlatform();
+  const { isWhiteGlass } = useTheme();
   const roadmap = platformConfig.roadmapConfig || DEFAULT_ROADMAP_CONFIG;
   const boosterName =
     platformConfig.boosterBrandName?.trim() ||
@@ -114,6 +116,41 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
 
   const resolveTokens = (text: string) => text.replace(/\{BOOSTER\}/g, boosterName);
 
+  const statusMetaMap: Record<
+    RoadmapPhaseStatus,
+    {
+      label: string;
+      textClass: string;
+      leafClass: string;
+      lineClass: string;
+      surfaceHighlight: string;
+    }
+  > = isWhiteGlass
+    ? {
+        completed: {
+          label: 'Completed',
+          textClass: 'text-emerald-700',
+          leafClass: 'text-emerald-700',
+          lineClass: 'bg-emerald-500/60',
+          surfaceHighlight: 'bg-transparent hover:bg-white/60',
+        },
+        active: {
+          label: 'Active Now',
+          textClass: 'text-amber-700',
+          leafClass: 'text-rose-600',
+          lineClass: 'bg-gradient-to-r from-rose-500 to-amber-500',
+          surfaceHighlight: 'bg-white/55',
+        },
+        upcoming: {
+          label: 'Upcoming',
+          textClass: 'text-sky-700',
+          leafClass: 'text-slate-500',
+          lineClass: 'bg-slate-300',
+          surfaceHighlight: 'bg-transparent hover:bg-white/60',
+        },
+      }
+    : STATUS_META;
+
   const focusedPhase =
     selectedPhaseId === 'all' ? null : phases.find((p) => p.id === selectedPhaseId) || null;
   const focusedIndex = focusedPhase ? phases.findIndex((p) => p.id === focusedPhase.id) : -1;
@@ -121,35 +158,59 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
   return (
     <section
       aria-labelledby="corporate-roadmap-heading"
-      className="rounded-2xl border border-slate-800/90 bg-[#080D18]/92 backdrop-blur-md overflow-hidden"
+      className={`rounded-3xl overflow-hidden ${
+        isWhiteGlass
+          ? 'wg-glass-panel'
+          : 'border border-slate-800/90 bg-[#080D18]/92 backdrop-blur-md'
+      }`}
     >
       {/* Architectural Top Hairline Rule (Canadian Crimson into Warm Gold) */}
       <div
         aria-hidden="true"
-        className="h-[2px] w-full bg-gradient-to-r from-rose-600/85 via-amber-400/55 to-slate-800/40"
+        className={`h-[2px] w-full ${
+          isWhiteGlass
+            ? 'bg-gradient-to-r from-rose-500 via-amber-500 to-slate-300'
+            : 'bg-gradient-to-r from-rose-600/85 via-amber-400/55 to-slate-800/40'
+        }`}
       />
 
       {/* 1. Canada-Headquartered Global Operations Header Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12">
         <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-5">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-400">
+            <div
+              className={`flex flex-wrap items-center gap-2 text-xs font-medium ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
               <MapleLeafGlyph className="h-3.5 w-3.5 text-rose-500 shrink-0" />
-              <span className="text-slate-200 font-semibold">Corporate Roadmap</span>
-              <span aria-hidden="true" className="text-slate-600">
+              <span
+                className={`font-semibold ${isWhiteGlass ? 'text-slate-900' : 'text-slate-200'}`}
+              >
+                Corporate Roadmap
+              </span>
+              <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}>
                 ·
               </span>
-              <span className="text-amber-300/90">Toronto, Ontario, Canada</span>
+              <span className={isWhiteGlass ? 'text-amber-700 font-semibold' : 'text-amber-300/90'}>
+                Toronto, Ontario, Canada
+              </span>
             </div>
 
             <h2
               id="corporate-roadmap-heading"
-              className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance leading-tight"
+              className={`font-display text-2xl sm:text-3xl font-bold tracking-tight text-balance leading-tight ${
+                isWhiteGlass ? 'text-slate-900' : 'text-white'
+              }`}
             >
               Canada-Headquartered Global Operations
             </h2>
 
-            <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
+            <p
+              className={`text-sm leading-relaxed max-w-2xl ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-300'
+              }`}
+            >
               Governed from Toronto’s Financial District and powered by Quebec and Alberta clean
               hydro corridors, Alphatrdx.com aligns Canadian regulatory discipline with multi-asset
               trading, dual-hash BTC + ATX mining, and auditable cold-wallet custody for global
@@ -157,13 +218,21 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
             </p>
           </div>
 
-          <div className="pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-            <span className="text-slate-200 font-medium">Toronto HQ</span>
-            <span aria-hidden="true" className="text-slate-700">
+          <div
+            className={`pt-4 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${
+              isWhiteGlass
+                ? 'border-slate-300/70 text-slate-600'
+                : 'border-slate-800/80 text-slate-400'
+            }`}
+          >
+            <span className={`font-semibold ${isWhiteGlass ? 'text-slate-900' : 'text-slate-200'}`}>
+              Toronto HQ
+            </span>
+            <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-700'}>
               /
             </span>
             <span>Quebec &amp; Alberta Hydro Nodes</span>
-            <span aria-hidden="true" className="text-slate-700">
+            <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-700'}>
               /
             </span>
             <span>North America &amp; Global Settlement</span>
@@ -171,27 +240,57 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
         </div>
 
         {/* Right Column: Clean Hairline Canadian Operations Ledger */}
-        <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-slate-800/80 bg-[#0A101E]/75 p-6 sm:p-8 flex flex-col justify-between gap-5">
+        <div
+          className={`lg:col-span-5 border-t lg:border-t-0 lg:border-l p-6 sm:p-8 flex flex-col justify-between gap-5 ${
+            isWhiteGlass
+              ? 'border-slate-300/70 bg-white/55'
+              : 'border-slate-800/80 bg-[#0A101E]/75'
+          }`}
+        >
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
-              <div className="text-xs font-semibold text-white">
+              <div
+                className={`text-xs font-bold ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}
+              >
                 Institutional Operating Profile
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">
+              <p
+                className={`text-xs leading-relaxed ${
+                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
                 Structured governance, clean North American energy, and verifiable reserves.
               </p>
             </div>
-            <MapleCrestMotif className="h-14 w-14 text-amber-300 shrink-0" />
+            <MapleCrestMotif
+              className={`h-14 w-14 shrink-0 ${
+                isWhiteGlass ? 'text-amber-700' : 'text-amber-300'
+              }`}
+            />
           </div>
 
-          <dl className="divide-y divide-slate-800/80 border-t border-slate-800/80">
+          <dl
+            className={`divide-y border-t ${
+              isWhiteGlass
+                ? 'divide-slate-300/65 border-slate-300/65'
+                : 'divide-slate-800/80 border-slate-800/80'
+            }`}
+          >
             {OPERATIONS_LEDGER.map((row) => (
               <div
                 key={row.label}
                 className="py-2.5 flex items-baseline justify-between gap-4 text-xs"
               >
-                <dt className="text-slate-400 shrink-0">{row.label}</dt>
-                <dd className="text-right font-medium text-slate-100">{row.value}</dd>
+                <dt className={`shrink-0 ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                  {row.label}
+                </dt>
+                <dd
+                  className={`text-right font-semibold ${
+                    isWhiteGlass ? 'text-slate-900' : 'text-slate-100'
+                  }`}
+                >
+                  {row.value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -199,23 +298,45 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
       </div>
 
       {/* 2. Interactive Phase Selector Toolbar */}
-      <div className="border-t border-slate-800/80 bg-[#070B14]/85 px-6 sm:px-8 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1.5 text-emerald-400">
+      <div
+        className={`border-t px-6 sm:px-8 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+          isWhiteGlass
+            ? 'border-slate-300/70 bg-slate-100/70'
+            : 'border-slate-800/80 bg-[#070B14]/85'
+        }`}
+      >
+        <div
+          className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${
+            isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+          }`}
+        >
+          <span
+            className={`inline-flex items-center gap-1.5 font-medium ${
+              isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+            }`}
+          >
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
             <span>Completed</span>
           </span>
-          <span aria-hidden="true" className="text-slate-700">
+          <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-700'}>
             ·
           </span>
-          <span className="inline-flex items-center gap-1.5 text-amber-300">
+          <span
+            className={`inline-flex items-center gap-1.5 font-medium ${
+              isWhiteGlass ? 'text-amber-700' : 'text-amber-300'
+            }`}
+          >
             <Radio className="h-3.5 w-3.5 shrink-0" />
             <span>Active Now</span>
           </span>
-          <span aria-hidden="true" className="text-slate-700">
+          <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-700'}>
             ·
           </span>
-          <span className="inline-flex items-center gap-1.5 text-sky-300">
+          <span
+            className={`inline-flex items-center gap-1.5 font-medium ${
+              isWhiteGlass ? 'text-sky-700' : 'text-sky-300'
+            }`}
+          >
             <Clock className="h-3.5 w-3.5 shrink-0" />
             <span>Upcoming</span>
           </span>
@@ -231,10 +352,14 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
             role="tab"
             aria-selected={selectedPhaseId === 'all'}
             onClick={() => setSelectedPhaseId('all')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               selectedPhaseId === 'all'
-                ? 'bg-slate-800 text-white border border-slate-700'
-                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                ? isWhiteGlass
+                  ? 'bg-white text-slate-900 border border-slate-300 shadow-xs'
+                  : 'bg-slate-800 text-white border border-slate-700'
+                : isWhiteGlass
+                  ? 'text-slate-600 hover:text-slate-900 border border-transparent'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
             All Phases
@@ -246,10 +371,14 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
               role="tab"
               aria-selected={selectedPhaseId === phase.id}
               onClick={() => setSelectedPhaseId(phase.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedPhaseId === phase.id
-                  ? 'bg-slate-800 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? isWhiteGlass
+                    ? 'bg-white text-amber-800 border border-amber-400/70 shadow-xs'
+                    : 'bg-slate-800 text-amber-300 border border-amber-500/40'
+                  : isWhiteGlass
+                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
               }`}
             >
               0{idx + 1}. {phase.phaseLabel}
@@ -260,9 +389,15 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
 
       {/* 3. Architectural Milestone Columns (All Phases) OR Focused Phase Detail */}
       {!focusedPhase ? (
-        <div className="border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-800/80">
+        <div
+          className={`border-t grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x ${
+            isWhiteGlass
+              ? 'border-slate-300/70 divide-slate-300/70'
+              : 'border-slate-800/80 divide-slate-800/80'
+          }`}
+        >
           {phases.map((phase, index) => {
-            const meta = STATUS_META[phase.status] || STATUS_META.upcoming;
+            const meta = statusMetaMap[phase.status] || statusMetaMap.upcoming;
 
             return (
               <article
@@ -272,31 +407,56 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
                 <div className="space-y-4">
                   {/* Maple-Leaf Timeline Node & Hairline Connector */}
                   <div className="flex items-center gap-3">
-                    <div className="flex items-center justify-center h-7 w-7 rounded-md border border-slate-800 bg-slate-950 shrink-0">
+                    <div
+                      className={`flex items-center justify-center h-7 w-7 rounded-md shrink-0 ${
+                        isWhiteGlass
+                          ? 'wg-neu-inset'
+                          : 'border border-slate-800 bg-slate-950'
+                      }`}
+                    >
                       <MapleLeafGlyph className={`h-3.5 w-3.5 ${meta.leafClass}`} />
                     </div>
                     <div className={`h-px flex-1 ${meta.lineClass}`} />
-                    <span className="font-mono text-xs tabular-nums text-slate-500 shrink-0">
+                    <span
+                      className={`font-mono text-xs tabular-nums shrink-0 ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-500'
+                      }`}
+                    >
                       0{index + 1}
                     </span>
                   </div>
 
                   {/* Clean Unboxed Metadata Line */}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="font-mono tabular-nums text-slate-300">
+                    <span
+                      className={`font-mono tabular-nums font-medium ${
+                        isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                      }`}
+                    >
                       {phase.quarter.split('·')[0].trim()}
                     </span>
-                    <span aria-hidden="true" className="text-slate-600">
+                    <span
+                      aria-hidden="true"
+                      className={isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}
+                    >
                       ·
                     </span>
                     <span className={`font-semibold ${meta.textClass}`}>{meta.label}</span>
                   </div>
 
                   <div className="space-y-2">
-                    <h3 className="font-display text-base font-bold text-white leading-snug">
+                    <h3
+                      className={`font-display text-base font-bold leading-snug ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       {resolveTokens(phase.title)}
                     </h3>
-                    <p className="text-xs text-slate-400 leading-relaxed">
+                    <p
+                      className={`text-xs leading-relaxed ${
+                        isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
                       {resolveTokens(phase.description)}
                     </p>
                   </div>
@@ -304,13 +464,23 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
 
                 {/* Clean Numbered Milestone List */}
                 <div className="space-y-4">
-                  <ol className="space-y-2.5 pt-4 border-t border-slate-800/80">
+                  <ol
+                    className={`space-y-2.5 pt-4 border-t ${
+                      isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/80'
+                    }`}
+                  >
                     {(phase.milestones || []).map((item, mIdx) => (
                       <li
                         key={mIdx}
-                        className="grid grid-cols-[1.25rem_1fr] gap-2 text-xs text-slate-300 leading-relaxed"
+                        className={`grid grid-cols-[1.25rem_1fr] gap-2 text-xs leading-relaxed ${
+                          isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                        }`}
                       >
-                        <span className="font-mono tabular-nums text-[11px] text-slate-500 pt-0.5">
+                        <span
+                          className={`font-mono tabular-nums text-[11px] pt-0.5 ${
+                            isWhiteGlass ? 'text-slate-500' : 'text-slate-500'
+                          }`}
+                        >
                           {String(mIdx + 1).padStart(2, '0')}
                         </span>
                         <span>{resolveTokens(item)}</span>
@@ -321,7 +491,11 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
                   <button
                     type="button"
                     onClick={() => setSelectedPhaseId(phase.id)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      isWhiteGlass
+                        ? 'text-slate-700 hover:text-amber-700'
+                        : 'text-slate-400 hover:text-amber-300'
+                    }`}
                   >
                     <span>Focus phase details</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -332,40 +506,69 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
           })}
         </div>
       ) : (
-        <div className="border-t border-slate-800/80 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80">
-          <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-6 bg-slate-900/35">
+        <div
+          className={`border-t grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x ${
+            isWhiteGlass
+              ? 'border-slate-300/70 divide-slate-300/70'
+              : 'border-slate-800/80 divide-slate-800/80'
+          }`}
+        >
+          <div
+            className={`lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-6 ${
+              isWhiteGlass ? 'bg-white/60' : 'bg-slate-900/35'
+            }`}
+          >
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-xs">
                 <MapleLeafGlyph
                   className={`h-4 w-4 ${
-                    (STATUS_META[focusedPhase.status] || STATUS_META.upcoming).leafClass
+                    (statusMetaMap[focusedPhase.status] || statusMetaMap.upcoming).leafClass
                   }`}
                 />
-                <span className="font-mono tabular-nums text-slate-300">
+                <span
+                  className={`font-mono tabular-nums font-medium ${
+                    isWhiteGlass ? 'text-slate-700' : 'text-slate-300'
+                  }`}
+                >
                   {focusedPhase.phaseLabel} · {focusedPhase.quarter.split('·')[0].trim()}
                 </span>
-                <span aria-hidden="true" className="text-slate-600">
+                <span
+                  aria-hidden="true"
+                  className={isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}
+                >
                   ·
                 </span>
                 <span
                   className={`font-semibold ${
-                    (STATUS_META[focusedPhase.status] || STATUS_META.upcoming).textClass
+                    (statusMetaMap[focusedPhase.status] || statusMetaMap.upcoming).textClass
                   }`}
                 >
-                  {(STATUS_META[focusedPhase.status] || STATUS_META.upcoming).label}
+                  {(statusMetaMap[focusedPhase.status] || statusMetaMap.upcoming).label}
                 </span>
               </div>
 
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-white leading-snug text-balance">
+              <h3
+                className={`font-display text-xl sm:text-2xl font-bold leading-snug text-balance ${
+                  isWhiteGlass ? 'text-slate-900' : 'text-white'
+                }`}
+              >
                 {resolveTokens(focusedPhase.title)}
               </h3>
 
-              <p className="text-sm text-slate-300 leading-relaxed">
+              <p
+                className={`text-sm leading-relaxed ${
+                  isWhiteGlass ? 'text-slate-600' : 'text-slate-300'
+                }`}
+              >
                 {resolveTokens(focusedPhase.description)}
               </p>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-800/80">
+            <div
+              className={`flex items-center justify-between gap-3 pt-4 border-t ${
+                isWhiteGlass ? 'border-slate-300/70' : 'border-slate-800/80'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() =>
@@ -373,14 +576,22 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
                     phases[(focusedIndex - 1 + phases.length) % phases.length].id
                   )
                 }
-                className="px-3 py-1.5 rounded-md border border-slate-800 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className={`px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isWhiteGlass
+                    ? 'wg-neu-button text-slate-800'
+                    : 'border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                }`}
               >
                 Previous Phase
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedPhaseId('all')}
-                className="text-xs font-medium text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className={`text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isWhiteGlass
+                    ? 'text-slate-600 hover:text-slate-950'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
                 Show All 4 Phases
               </button>
@@ -389,7 +600,11 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
                 onClick={() =>
                   setSelectedPhaseId(phases[(focusedIndex + 1) % phases.length].id)
                 }
-                className="px-3 py-1.5 rounded-md border border-slate-800 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className={`px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isWhiteGlass
+                    ? 'wg-neu-button text-slate-800'
+                    : 'border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                }`}
               >
                 Next Phase
               </button>
@@ -397,16 +612,32 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
           </div>
 
           <div className="lg:col-span-7 p-6 sm:p-8">
-            <div className="text-xs font-semibold text-slate-400 mb-3">
+            <div
+              className={`text-xs font-semibold mb-3 ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
               Deliverables &amp; Verification Milestones
             </div>
-            <ol className="divide-y divide-slate-800/80 border-t border-b border-slate-800/80">
+            <ol
+              className={`divide-y border-t border-b ${
+                isWhiteGlass
+                  ? 'divide-slate-300/70 border-slate-300/70'
+                  : 'divide-slate-800/80 border-slate-800/80'
+              }`}
+            >
               {(focusedPhase.milestones || []).map((item, mIdx) => (
                 <li
                   key={mIdx}
-                  className="py-3.5 grid grid-cols-[2rem_1fr] gap-3 text-sm text-slate-200 leading-relaxed"
+                  className={`py-3.5 grid grid-cols-[2rem_1fr] gap-3 text-sm leading-relaxed ${
+                    isWhiteGlass ? 'text-slate-800' : 'text-slate-200'
+                  }`}
                 >
-                  <span className="font-mono tabular-nums text-xs text-amber-400/90 pt-0.5">
+                  <span
+                    className={`font-mono tabular-nums text-xs font-semibold pt-0.5 ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400/90'
+                    }`}
+                  >
                     0{focusedIndex + 1}.{mIdx + 1}
                   </span>
                   <span>{resolveTokens(item)}</span>
@@ -418,8 +649,18 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
       )}
 
       {/* 4. Institutional Governance Footer Bar */}
-      <div className="border-t border-slate-800/80 bg-[#070B14]/90 px-6 sm:px-8 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-2.5 text-xs text-slate-400">
+      <div
+        className={`border-t px-6 sm:px-8 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          isWhiteGlass
+            ? 'border-slate-300/70 bg-white/65'
+            : 'border-slate-800/80 bg-[#070B14]/90'
+        }`}
+      >
+        <div
+          className={`flex items-start sm:items-center gap-2.5 text-xs ${
+            isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+          }`}
+        >
           <MapleLeafGlyph className="h-3.5 w-3.5 text-rose-500 shrink-0 mt-0.5 sm:mt-0" />
           <p className="leading-relaxed">
             Published under Alphatrdx.com Canada disclosure standards · Toronto, Ontario (EST) ·
@@ -430,7 +671,9 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
         <button
           type="button"
           onClick={() => onSelectSection('roadmap')}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-slate-950 font-bold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            isWhiteGlass ? 'wg-gold-button' : 'bg-amber-500 hover:bg-amber-400'
+          }`}
         >
           <span>Full Corporate Roadmap</span>
           <ArrowRight className="h-3.5 w-3.5" />

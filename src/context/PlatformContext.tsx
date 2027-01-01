@@ -3785,8 +3785,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           txCheck.metrics.completedProfitDays >= (curInv.totalProfitDays || 200) && curInv.status === 'active'
             ? 'completed'
             : curInv.status;
-        const nextClaimed = Number(((curInv.claimedProfit || 0) + settledClaimAmount).toFixed(2));
-        const nextProfitBalance = Number((curUser.profitBalance + settledClaimAmount).toFixed(2));
+        const nextClaimed = Number(((Number(curInv.claimedProfit) || 0) + settledClaimAmount).toFixed(2));
+        const nextProfitBalance = Number(((Number(curUser.profitBalance) || 0) + settledClaimAmount).toFixed(2));
 
         tx.update(invRef, {
           claimedProfit: nextClaimed,
@@ -4379,7 +4379,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
 
         tx.update(userRef, {
-          profitBalance: Number((curUser.profitBalance + claimUsd).toFixed(2)),
+          profitBalance: Number(((Number(curUser.profitBalance) || 0) + claimUsd).toFixed(2)),
           updatedAt: serverTimestamp(),
         });
       });
@@ -8758,7 +8758,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         claimedNow = Number(txCheck.claimableAmount.toFixed(2));
-        const nextClaimed = Number((curNode.claimedProfit + claimedNow).toFixed(2));
+        const nextClaimed = Number(((Number(curNode.claimedProfit) || 0) + claimedNow).toFixed(2));
         const nextStatus: BoosterNode['status'] =
           txCheck.metrics.completedProfitDays >= curNode.totalProfitDays ? 'completed' : 'active';
 
@@ -8769,7 +8769,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
 
         tx.update(userRef, {
-          profitBalance: Number((curUser.profitBalance + claimedNow).toFixed(2)),
+          profitBalance: Number(((Number(curUser.profitBalance) || 0) + claimedNow).toFixed(2)),
           updatedAt: serverTimestamp(),
         });
       });

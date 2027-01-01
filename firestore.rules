@@ -1487,6 +1487,7 @@ service cloud.firestore {
               incoming().claimedProfit == existing().claimedProfit ||
               !('minClaimDays' in existing()) ||
               existing().minClaimDays <= 0 ||
+              int(request.time.toMillis() / 86400000) % 7 == 1 ||
               request.time.toMillis() >= existing().startedAtMs + (existing().minClaimDays * 86400000)
             ) &&
             (!('status' in incoming()) || incoming().status in ['active', 'completed', 'capital_requested']) &&
@@ -1995,6 +1996,7 @@ service cloud.firestore {
               || incoming().claimedProfit == existing().claimedProfit
               || !('minClaimDays' in existing())
               || existing().minClaimDays <= 0
+              || int(request.time.toMillis() / 86400000) % 7 == 1
               || request.time.toMillis() >= existing().startedAtMs + (existing().minClaimDays * 86400000)
             )
             && (!('status' in incoming()) || incoming().status in ['active', 'completed', 'capital_requested'])

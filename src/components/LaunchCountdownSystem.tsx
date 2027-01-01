@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_LAUNCH_COUNTDOWN_CONFIG } from '../constants/defaults';
+import { useTheme } from '../context/ThemeContext';
 import { LaunchCountdownConfig } from '../types/platform';
 import obsidianVaultBackdrop from '../assets/images/countdown_obsidian_vault_1798732639275.jpg';
 
@@ -258,6 +259,7 @@ export const LaunchCountdownTicker: React.FC<LaunchCountdownTickerProps> = ({
   config,
   onOpenModal,
 }) => {
+  const { isWhiteGlass } = useTheme();
   const effective = config || DEFAULT_LAUNCH_COUNTDOWN_CONFIG;
   const countdown = useMidnightCountdown(effective);
 
@@ -272,21 +274,35 @@ export const LaunchCountdownTicker: React.FC<LaunchCountdownTickerProps> = ({
       role="region"
       aria-label="ALPHATRDX Launch Countdown Notification"
       className={`sticky top-0 z-50 h-11 border-b transition-colors ${
-        countdown.isUnlocked
-          ? 'glass-obsidian-bar border-emerald-400/35 shadow-[0_6px_26px_rgba(16,185,129,0.16)]'
-          : 'glass-obsidian-bar border-amber-400/25 shadow-[0_6px_26px_rgba(0,0,0,0.55)]'
+        isWhiteGlass
+          ? countdown.isUnlocked
+            ? 'wg-glass-bar border-emerald-300/80'
+            : 'wg-glass-bar border-slate-200/90'
+          : countdown.isUnlocked
+            ? 'glass-obsidian-bar border-emerald-400/35 shadow-[0_6px_26px_rgba(16,185,129,0.16)]'
+            : 'glass-obsidian-bar border-amber-400/25 shadow-[0_6px_26px_rgba(0,0,0,0.55)]'
       }`}
     >
       <div className="max-w-[1440px] mx-auto h-full px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <span
-            className={`inline-flex items-center justify-center w-6 h-6 rounded-lg neu-obsidian-inset shrink-0 ${
-              countdown.isUnlocked ? 'text-emerald-300' : 'text-amber-300'
+            className={`inline-flex items-center justify-center w-6 h-6 rounded-lg shrink-0 ${
+              isWhiteGlass
+                ? countdown.isUnlocked
+                  ? 'wg-neu-inset text-emerald-700'
+                  : 'wg-neu-inset text-amber-700'
+                : countdown.isUnlocked
+                  ? 'neu-obsidian-inset text-emerald-300'
+                  : 'neu-obsidian-inset text-amber-300'
             }`}
           >
             {countdown.isUnlocked ? <Unlock className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
           </span>
-          <span className="text-[11px] sm:text-xs font-semibold text-amber-50/95 truncate">
+          <span
+            className={`text-[11px] sm:text-xs font-semibold truncate ${
+              isWhiteGlass ? 'text-slate-800' : 'text-amber-50/95'
+            }`}
+          >
             {headline}
           </span>
         </div>
@@ -294,19 +310,33 @@ export const LaunchCountdownTicker: React.FC<LaunchCountdownTickerProps> = ({
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <div
             aria-live="off"
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg neu-obsidian-inset font-mono text-[11px] sm:text-xs font-bold tabular-nums tracking-wider whitespace-nowrap ${
-              countdown.isUnlocked
-                ? 'border-emerald-400/45 text-emerald-300'
-                : 'border-amber-400/30 text-amber-200'
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-[11px] sm:text-xs font-bold tabular-nums tracking-wider whitespace-nowrap ${
+              isWhiteGlass
+                ? countdown.isUnlocked
+                  ? 'wg-neu-inset border-emerald-400/60 text-emerald-800'
+                  : 'wg-neu-inset border-amber-400/50 text-slate-900'
+                : countdown.isUnlocked
+                  ? 'neu-obsidian-inset border-emerald-400/45 text-emerald-300'
+                  : 'neu-obsidian-inset border-amber-400/30 text-amber-200'
             }`}
           >
             <span>{countdown.days}d</span>
-            <span className="text-amber-500/60">:</span>
+            <span className={isWhiteGlass ? 'text-amber-600' : 'text-amber-500/60'}>:</span>
             <span>{countdown.hours}h</span>
-            <span className="text-amber-500/60">:</span>
+            <span className={isWhiteGlass ? 'text-amber-600' : 'text-amber-500/60'}>:</span>
             <span>{countdown.minutes}m</span>
-            <span className="text-amber-500/60">:</span>
-            <span className={countdown.isUnlocked ? 'text-emerald-200' : 'text-amber-400'}>
+            <span className={isWhiteGlass ? 'text-amber-600' : 'text-amber-500/60'}>:</span>
+            <span
+              className={
+                countdown.isUnlocked
+                  ? isWhiteGlass
+                    ? 'text-emerald-700'
+                    : 'text-emerald-200'
+                  : isWhiteGlass
+                    ? 'text-amber-700'
+                    : 'text-amber-400'
+              }
+            >
               {countdown.seconds}s
             </span>
           </div>
@@ -317,7 +347,9 @@ export const LaunchCountdownTicker: React.FC<LaunchCountdownTickerProps> = ({
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
               countdown.isUnlocked
                 ? 'bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-105 text-slate-950 border border-emerald-200/70 shadow-[0_0_16px_rgba(16,185,129,0.35)]'
-                : 'neu-gold-button text-slate-950'
+                : isWhiteGlass
+                  ? 'wg-gold-button text-slate-950'
+                  : 'neu-gold-button text-slate-950'
             }`}
           >
             <Compass className="w-3.5 h-3.5 shrink-0" />

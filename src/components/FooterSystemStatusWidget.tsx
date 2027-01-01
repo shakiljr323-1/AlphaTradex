@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, CheckCircle2, PauseCircle, RefreshCw } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { AdminModuleControls } from '../types/platform';
 
 interface FooterSystemStatusWidgetProps {
@@ -25,6 +26,7 @@ export const FooterSystemStatusWidget: React.FC<FooterSystemStatusWidgetProps> =
   globalPaused = false,
   moduleControls,
 }) => {
+  const { isWhiteGlass } = useTheme();
   const [subsystems, setSubsystems] = useState<SubsystemTelemetry[]>([
     {
       id: 'vault',
@@ -132,27 +134,43 @@ export const FooterSystemStatusWidget: React.FC<FooterSystemStatusWidgetProps> =
   return (
     <div
       aria-label="Real-Time Platform System Status"
-      className="neu-obsidian-inset w-full rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
+      className={`${
+        isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+      } w-full rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3`}
     >
       {/* Left: Aggregate Institutional Status Header */}
       <div className="flex items-center gap-2.5 min-w-0">
         {allOperational ? (
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <CheckCircle2
+            className={`w-4 h-4 shrink-0 ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`}
+          />
         ) : (
-          <PauseCircle className="w-4 h-4 text-amber-400 shrink-0" />
+          <PauseCircle
+            className={`w-4 h-4 shrink-0 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`}
+          />
         )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span
             className={`font-display font-semibold text-xs whitespace-nowrap ${
-              allOperational ? 'text-emerald-300' : 'text-amber-300'
+              allOperational
+                ? isWhiteGlass
+                  ? 'text-emerald-800'
+                  : 'text-emerald-300'
+                : isWhiteGlass
+                  ? 'text-amber-800'
+                  : 'text-amber-300'
             }`}
           >
             {allOperational ? 'All Systems Operational' : 'Scheduled Desk Controls Active'}
           </span>
-          <span aria-hidden="true" className="text-slate-600">
+          <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}>
             ·
           </span>
-          <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+          <span
+            className={`font-mono text-[11px] tabular-nums whitespace-nowrap ${
+              isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+            }`}
+          >
             Avg {avgLatencyMs}ms
           </span>
         </div>
@@ -167,18 +185,30 @@ export const FooterSystemStatusWidget: React.FC<FooterSystemStatusWidgetProps> =
               key={sub.id}
               className="inline-flex items-center gap-2 text-[11px] whitespace-nowrap"
             >
-              <span className="font-medium text-slate-200">{sub.label}</span>
+              <span className={`font-semibold ${isWhiteGlass ? 'text-slate-800' : 'text-slate-200'}`}>
+                {sub.label}
+              </span>
               <span
                 className={`font-mono font-semibold ${
-                  isOk ? 'text-emerald-400' : 'text-amber-400'
+                  isOk
+                    ? isWhiteGlass
+                      ? 'text-emerald-700'
+                      : 'text-emerald-400'
+                    : isWhiteGlass
+                      ? 'text-amber-700'
+                      : 'text-amber-400'
                 }`}
               >
                 {sub.status}
               </span>
-              <span aria-hidden="true" className="text-slate-600">
+              <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}>
                 /
               </span>
-              <span className="font-mono text-slate-400 tabular-nums w-10 text-right">
+              <span
+                className={`font-mono tabular-nums w-10 text-right ${
+                  isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
                 {sub.latencyMs}ms
               </span>
             </div>
@@ -188,17 +218,31 @@ export const FooterSystemStatusWidget: React.FC<FooterSystemStatusWidgetProps> =
 
       {/* Right: Live Ping Timestamp + Refresh Action */}
       <div className="flex items-center gap-2.5 shrink-0">
-        <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-          <Activity className="w-3 h-3 text-emerald-400/80" />
+        <span
+          className={`hidden sm:inline-flex items-center gap-1 font-mono text-[11px] tabular-nums whitespace-nowrap ${
+            isWhiteGlass ? 'text-slate-600' : 'text-slate-500'
+          }`}
+        >
+          <Activity
+            className={`w-3 h-3 ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400/80'}`}
+          />
           <span>{lastCheckedLabel}</span>
         </span>
         <button
           type="button"
           onClick={handleManualPing}
           aria-label="Refresh system latency check"
-          className="neu-obsidian-button inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium text-amber-100 hover:text-white whitespace-nowrap shrink-0"
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+            isWhiteGlass
+              ? 'wg-neu-button text-slate-800 hover:text-amber-800'
+              : 'neu-obsidian-button text-amber-100 hover:text-white'
+          }`}
         >
-          <RefreshCw className={`w-3 h-3 text-amber-400 ${pinging ? 'animate-spin' : ''}`} />
+          <RefreshCw
+            className={`w-3 h-3 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'} ${
+              pinging ? 'animate-spin' : ''
+            }`}
+          />
           <span>Ping</span>
         </button>
       </div>

@@ -1671,7 +1671,7 @@ STRICT COMPLIANCE RULES:
   const hasDistBuild = fs.existsSync(path.join(distDir, 'index.html'));
   const isProd =
     process.env.NODE_ENV === 'production' ||
-    (process.env.npm_lifecycle_event === 'start' && hasDistBuild);
+    (process.env.npm_lifecycle_event !== 'dev' && hasDistBuild);
 
   const httpServer = http.createServer(app);
 

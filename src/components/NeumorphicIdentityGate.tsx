@@ -15,6 +15,7 @@ import {
   TrendingUp,
   Unlock,
 } from 'lucide-react';
+import { ThemeSwitcher, useTheme } from '../context/ThemeContext';
 import { NavSection } from '../types/platform';
 
 const DEMO_OTP = '482910';
@@ -141,6 +142,7 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
   onOpenDashboard,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const { isWhiteGlass } = useTheme();
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -361,46 +363,81 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
     <section
       id="alpha-identity-gate"
       aria-label="ALPHATRDX Security and Identity Verification Gate"
-      className="relative rounded-[2rem] obsidian-spotlight-canvas border border-amber-400/15 px-4 py-10 sm:px-8 sm:py-12 md:py-14 overflow-hidden font-portal shadow-[0_28px_80px_rgba(0,0,0,0.72)]"
+      className={`relative rounded-[2rem] px-4 py-10 sm:px-8 sm:py-12 md:py-14 overflow-hidden font-portal ${
+        isWhiteGlass
+          ? 'wg-glass-panel'
+          : 'obsidian-spotlight-canvas border border-amber-400/15 shadow-[0_28px_80px_rgba(0,0,0,0.72)]'
+      }`}
     >
-      {/* Subtle Ambient Gold Light Bloom */}
+      {/* Subtle Ambient Light Bloom */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-[340px] rounded-full opacity-35 blur-3xl"
+        className={`pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-[340px] rounded-full blur-3xl ${
+          isWhiteGlass ? 'opacity-55' : 'opacity-35'
+        }`}
         style={{
-          background:
-            'radial-gradient(circle, rgba(245, 158, 11, 0.24) 0%, rgba(251, 191, 36, 0.06) 48%, transparent 75%)',
+          background: isWhiteGlass
+            ? 'radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(251, 191, 36, 0.14) 52%, transparent 78%)'
+            : 'radial-gradient(circle, rgba(245, 158, 11, 0.24) 0%, rgba(251, 191, 36, 0.06) 48%, transparent 75%)',
         }}
       />
 
-      {/* Quiet Portal Masthead + Clickable Demo OTP Hint Pill */}
+      {/* Quiet Portal Masthead + Theme Switcher + Clickable Demo OTP Hint Pill */}
       <div className="relative z-10 max-w-3xl mx-auto mb-7 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 text-xs text-slate-400">
-          <span className="font-semibold tracking-[0.18em] uppercase text-amber-300">
+        <div
+          className={`flex items-center gap-2.5 text-xs ${
+            isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+          }`}
+        >
+          <span
+            className={`font-semibold tracking-[0.18em] uppercase ${
+              isWhiteGlass ? 'text-amber-700' : 'text-amber-300'
+            }`}
+          >
             {companyName}
           </span>
-          <span aria-hidden="true" className="text-slate-600">
+          <span aria-hidden="true" className={isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}>
             ·
           </span>
-          <span className="font-mono text-slate-400">alphatrdx.com</span>
-          <span aria-hidden="true" className="hidden sm:inline text-slate-600">
+          <span className={`font-mono ${isWhiteGlass ? 'text-slate-700' : 'text-slate-400'}`}>
+            alphatrdx.com
+          </span>
+          <span
+            aria-hidden="true"
+            className={`hidden sm:inline ${isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}`}
+          >
             ·
           </span>
-          <span className="hidden sm:inline text-slate-400">Web3, Crypto &amp; Forex Custody</span>
+          <span className={`hidden sm:inline ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+            Web3, Crypto &amp; Forex Custody
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleApplyDemoOtp}
-          className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-mono font-medium bg-[#12151E]/95 border border-amber-400/25 hover:border-amber-400/60 text-amber-200/95 shadow-[-3px_-3px_8px_rgba(255,255,255,0.03),4px_4px_12px_rgba(0,0,0,0.7)] transition-colors cursor-pointer"
-          title="Click to auto-fill Demo OTP"
-        >
-          <KeyRound className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span>Demo OTP: {DEMO_OTP}</span>
-          <span className="text-[10px] text-amber-400/90 font-sans font-semibold">
-            {demoFilledFlash ? 'Filled ✓' : 'Auto-fill'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ThemeSwitcher variant="compact" />
+          <button
+            type="button"
+            onClick={handleApplyDemoOtp}
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+              isWhiteGlass
+                ? 'wg-neu-button text-slate-800 hover:text-amber-800'
+                : 'bg-[#12151E]/95 border border-amber-400/25 hover:border-amber-400/60 text-amber-200/95 shadow-[-3px_-3px_8px_rgba(255,255,255,0.03),4px_4px_12px_rgba(0,0,0,0.7)]'
+            }`}
+            title="Click to auto-fill Demo OTP"
+          >
+            <KeyRound
+              className={`w-3.5 h-3.5 shrink-0 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`}
+            />
+            <span>Demo OTP: {DEMO_OTP}</span>
+            <span
+              className={`text-[10px] font-sans font-semibold ${
+                isWhiteGlass ? 'text-amber-700' : 'text-amber-400/90'
+              }`}
+            >
+              {demoFilledFlash ? 'Filled ✓' : 'Auto-fill'}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* CENTERPIECE SPLIT CARD: 3D Neumorphic "Verify Your Identity" Gate */}
@@ -408,7 +445,9 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
         initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 mx-auto max-w-3xl rounded-3xl p-6 sm:p-8 md:p-10 grid md:grid-cols-2 gap-8 items-center neu-obsidian-card"
+        className={`relative z-10 mx-auto max-w-3xl rounded-3xl p-6 sm:p-8 md:p-10 grid md:grid-cols-2 gap-8 items-center ${
+          isWhiteGlass ? 'wg-neu-card' : 'neu-obsidian-card'
+        }`}
       >
         {/* LEFT COLUMN — Sculpted 3D Padlock Illustration */}
         <div
@@ -418,7 +457,11 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
             transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
             transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
-          className="aspect-square rounded-3xl neu-obsidian-tile p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden select-none"
+          className={`aspect-square rounded-3xl p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden select-none ${
+            isWhiteGlass
+              ? 'bg-gradient-to-br from-[#161B26] via-[#0F131C] to-[#090B10] border border-slate-300/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),10px_14px_28px_rgba(100,116,139,0.28)]'
+              : 'neu-obsidian-tile'
+          }`}
         >
           {/* Ambient radial glow inside the 3D tile */}
           <div
@@ -638,13 +681,25 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
         {/* RIGHT COLUMN — 6-Digit Neumorphic OTP & Vault Access */}
         <form onSubmit={handleVerifySubmit} className="space-y-6">
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-amber-400">
+            <div
+              className={`text-[11px] font-semibold uppercase tracking-[0.24em] ${
+                isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+              }`}
+            >
               AUTHENTICATION
             </div>
-            <h1 className="text-2xl sm:text-[1.85rem] font-bold text-white tracking-tight leading-tight">
+            <h1
+              className={`text-2xl sm:text-[1.85rem] font-bold tracking-tight leading-tight ${
+                isWhiteGlass ? 'text-slate-900' : 'text-white'
+              }`}
+            >
               {isUnlocked ? 'Identity Verified' : 'Verify Your Identity'}
             </h1>
-            <p className="text-[13px] sm:text-sm text-slate-400 leading-relaxed">
+            <p
+              className={`text-[13px] sm:text-sm leading-relaxed ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
               {isUnlocked
                 ? 'Your ALPHATRDX hardware custody session is unlocked. Review live market feeds and vault liquidity below.'
                 : 'Enter the six-digit verification code to unlock your ALPHATRDX trading vault.'}
@@ -682,14 +737,22 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                     onChange={(e) => handleDigitChange(idx, e.target.value)}
                     onKeyDown={(e) => handleKeyDown(idx, e)}
                     onPaste={handlePaste}
-                    className={`w-full h-[52px] sm:h-[54px] rounded-xl neu-obsidian-inset text-center font-mono tabular-nums text-lg sm:text-xl font-bold transition-all duration-150 focus:outline-none ${
-                      isUnlocked
-                        ? 'text-emerald-300 border-emerald-500/40 ring-1 ring-emerald-500/35'
-                        : errorMsg
-                        ? 'text-rose-300 border-rose-500/50 ring-1 ring-rose-500/45'
-                        : isFocused
-                        ? 'text-amber-200 border-amber-400/60 ring-2 ring-amber-400/55 shadow-[inset_4px_4px_8px_rgba(0,0,0,0.82),0_0_16px_rgba(251,191,36,0.18)]'
-                        : 'text-amber-50 focus:ring-2 focus:ring-amber-400/60 focus:border-amber-400/55'
+                    className={`w-full h-[52px] sm:h-[54px] rounded-xl text-center font-mono tabular-nums text-lg sm:text-xl font-bold transition-all duration-150 focus:outline-none ${
+                      isWhiteGlass
+                        ? isUnlocked
+                          ? 'wg-neu-inset text-emerald-800 border-emerald-500/60 ring-1 ring-emerald-500/35'
+                          : errorMsg
+                            ? 'wg-neu-inset text-rose-700 border-rose-500/60 ring-1 ring-rose-500/45'
+                            : isFocused
+                              ? 'wg-neu-inset text-slate-950 border-amber-500/70 ring-2 ring-amber-500/45'
+                              : 'wg-neu-inset text-slate-900 focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500/70'
+                        : isUnlocked
+                          ? 'neu-obsidian-inset text-emerald-300 border-emerald-500/40 ring-1 ring-emerald-500/35'
+                          : errorMsg
+                            ? 'neu-obsidian-inset text-rose-300 border-rose-500/50 ring-1 ring-rose-500/45'
+                            : isFocused
+                              ? 'neu-obsidian-inset text-amber-200 border-amber-400/60 ring-2 ring-amber-400/55 shadow-[inset_4px_4px_8px_rgba(0,0,0,0.82),0_0_16px_rgba(251,191,36,0.18)]'
+                              : 'neu-obsidian-inset text-amber-50 focus:ring-2 focus:ring-amber-400/60 focus:border-amber-400/55'
                     }`}
                   />
                 );
@@ -697,12 +760,21 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
             </div>
 
             {errorMsg && (
-              <p role="alert" className="text-xs text-rose-400 font-medium">
+              <p
+                role="alert"
+                className={`text-xs font-medium ${isWhiteGlass ? 'text-rose-700' : 'text-rose-400'}`}
+              >
                 {errorMsg}
               </p>
             )}
             {resendNotice && (
-              <p className="text-xs text-amber-300/90 font-medium">{resendNotice}</p>
+              <p
+                className={`text-xs font-medium ${
+                  isWhiteGlass ? 'text-amber-800' : 'text-amber-300/90'
+                }`}
+              >
+                {resendNotice}
+              </p>
             )}
           </motion.div>
 
@@ -718,7 +790,9 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                     onOpenAuth('signin');
                   }
                 }}
-                className="flex-1 min-w-[180px] rounded-full py-3.5 px-5 text-xs font-bold uppercase tracking-[0.16em] text-slate-950 neu-gold-button inline-flex items-center justify-center gap-2 cursor-pointer"
+                className={`flex-1 min-w-[180px] rounded-full py-3.5 px-5 text-xs font-bold uppercase tracking-[0.16em] text-slate-950 inline-flex items-center justify-center gap-2 cursor-pointer ${
+                  isWhiteGlass ? 'wg-gold-button' : 'neu-gold-button'
+                }`}
               >
                 <Unlock className="w-4 h-4" />
                 <span>{isSignedIn ? 'Open Full Vault' : 'Launch Terminal'}</span>
@@ -727,7 +801,11 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
               <button
                 type="button"
                 onClick={handleRelockVault}
-                className="rounded-full py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-slate-300 hover:text-amber-300 neu-obsidian-button inline-flex items-center gap-1.5 cursor-pointer"
+                className={`rounded-full py-3.5 px-4 text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 cursor-pointer ${
+                  isWhiteGlass
+                    ? 'wg-neu-button text-slate-800 hover:text-amber-800'
+                    : 'neu-obsidian-button text-slate-300 hover:text-amber-300'
+                }`}
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Re-Lock</span>
@@ -737,10 +815,14 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
             <button
               type="submit"
               disabled={isVerifying}
-              className={`w-full rounded-full py-3.5 px-6 text-xs font-bold uppercase tracking-[0.2em] inline-flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+              className={`w-full rounded-full py-3.5 px-6 text-xs font-bold uppercase tracking-[0.2em] inline-flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 isCodeComplete
-                  ? 'neu-gold-button text-slate-950'
-                  : 'neu-obsidian-button text-amber-300 hover:text-amber-200'
+                  ? isWhiteGlass
+                    ? 'wg-gold-button text-slate-950'
+                    : 'neu-gold-button text-slate-950'
+                  : isWhiteGlass
+                    ? 'wg-neu-button text-slate-900 hover:text-amber-800'
+                    : 'neu-obsidian-button text-amber-300 hover:text-amber-200'
               }`}
             >
               {isVerifying ? (
@@ -759,22 +841,40 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
 
           {/* Footer Controls: 2FA Hardware Note + Countdown Timer + Resend Code */}
           <div className="space-y-3 pt-1">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <ShieldCheck className="w-4 h-4 text-amber-400/90 shrink-0" />
+            <div
+              className={`flex items-center gap-2 text-xs ${
+                isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
+              <ShieldCheck
+                className={`w-4 h-4 shrink-0 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400/90'}`}
+              />
               <span>Protected by 2FA hardware encryption</span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-white/[0.06] text-xs">
-              <span className="text-slate-400 tabular-nums">
+            <div
+              className={`flex items-center justify-between gap-3 pt-2.5 border-t text-xs ${
+                isWhiteGlass ? 'border-slate-300/70' : 'border-white/[0.06]'
+              }`}
+            >
+              <span className={`tabular-nums ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                 {isUnlocked ? (
-                  <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-semibold ${
+                      isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                    }`}
+                  >
                     <Check className="w-3.5 h-3.5" />
                     <span>Hardware session active</span>
                   </span>
                 ) : (
                   <>
                     Code expires in{' '}
-                    <span className="font-mono font-semibold text-slate-200">
+                    <span
+                      className={`font-mono font-semibold ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-slate-200'
+                      }`}
+                    >
                       {formattedTimer}
                     </span>
                   </>
@@ -785,7 +885,11 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                 type="button"
                 onClick={handleResendCode}
                 disabled={isUnlocked}
-                className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber-400 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className={`text-[11px] font-bold uppercase tracking-[0.16em] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer ${
+                  isWhiteGlass
+                    ? 'text-amber-700 hover:text-amber-900'
+                    : 'text-amber-400 hover:text-amber-300'
+                }`}
               >
                 RESEND CODE
               </button>
@@ -802,22 +906,42 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.985 }}
             transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-            className="relative z-10 mx-auto max-w-4xl mt-8 rounded-3xl p-6 sm:p-8 neu-obsidian-card space-y-6"
+            className={`relative z-10 mx-auto max-w-4xl mt-8 rounded-3xl p-6 sm:p-8 space-y-6 ${
+              isWhiteGlass ? 'wg-neu-card' : 'neu-obsidian-card'
+            }`}
           >
             {/* Preview Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/[0.07]">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-4 pb-5 border-b ${
+                isWhiteGlass ? 'border-slate-300/70' : 'border-white/[0.07]'
+              }`}
+            >
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-400">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <div
+                  className={`inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] ${
+                    isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                  }`}
+                >
+                  <Sparkles
+                    className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`}
+                  />
                   <span>ALPHATRDX Vault &amp; Live Market Preview</span>
                 </div>
-                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                <h2
+                  className={`text-lg sm:text-xl font-bold tracking-tight ${
+                    isWhiteGlass ? 'text-slate-900' : 'text-white'
+                  }`}
+                >
                   Institutional Liquidity &amp; Real-Time Execution Feed
                 </h2>
               </div>
 
               {/* Segmented Market Filter Tabs */}
-              <div className="inline-flex items-center gap-1 p-1 rounded-full neu-obsidian-inset">
+              <div
+                className={`inline-flex items-center gap-1 p-1 rounded-full ${
+                  isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                }`}
+              >
                 {(
                   [
                     { id: 'all', label: 'All' },
@@ -833,7 +957,9 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                     className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       marketCategory === tab.id
                         ? 'bg-amber-400/95 text-slate-950 shadow-sm'
-                        : 'text-slate-400 hover:text-white'
+                        : isWhiteGlass
+                          ? 'text-slate-700 hover:text-slate-950'
+                          : 'text-slate-400 hover:text-white'
                     }`}
                   >
                     {tab.label}
@@ -844,57 +970,120 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
 
             {/* 3 Recessed Neumorphic Vault Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="rounded-2xl p-4 neu-obsidian-inset space-y-1">
-                <div className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
+              <div
+                className={`rounded-2xl p-4 space-y-1 ${
+                  isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                }`}
+              >
+                <div
+                  className={`text-[11px] uppercase tracking-[0.14em] ${
+                    isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
                   Vault Liquidity Pool
                 </div>
-                <div className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-amber-300">
+                <div
+                  className={`font-mono tabular-nums text-xl sm:text-2xl font-bold ${
+                    isWhiteGlass ? 'text-amber-800' : 'text-amber-300'
+                  }`}
+                >
                   ${vaultLiquidity.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
-                <div className="text-[11px] text-emerald-400 font-medium">
+                <div
+                  className={`text-[11px] font-medium ${
+                    isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+                  }`}
+                >
                   +4.18% 7-day institutional inflow
                 </div>
               </div>
 
-              <div className="rounded-2xl p-4 neu-obsidian-inset space-y-1">
-                <div className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
+              <div
+                className={`rounded-2xl p-4 space-y-1 ${
+                  isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                }`}
+              >
+                <div
+                  className={`text-[11px] uppercase tracking-[0.14em] ${
+                    isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
                   Hybrid Trading Yield
                 </div>
-                <div className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-white">
-                  1.5% – 2.8% <span className="text-xs font-normal text-amber-400">/ day</span>
+                <div
+                  className={`font-mono tabular-nums text-xl sm:text-2xl font-bold ${
+                    isWhiteGlass ? 'text-slate-900' : 'text-white'
+                  }`}
+                >
+                  1.5% – 2.8%{' '}
+                  <span
+                    className={`text-xs font-normal ${
+                      isWhiteGlass ? 'text-amber-700' : 'text-amber-400'
+                    }`}
+                  >
+                    / day
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className={`text-[11px] ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                   Mon–Fri algorithmic routing · 200-day cycle
                 </div>
               </div>
 
-              <div className="rounded-2xl p-4 neu-obsidian-inset space-y-1">
-                <div className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
+              <div
+                className={`rounded-2xl p-4 space-y-1 ${
+                  isWhiteGlass ? 'wg-neu-inset' : 'neu-obsidian-inset'
+                }`}
+              >
+                <div
+                  className={`text-[11px] uppercase tracking-[0.14em] ${
+                    isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
                   Custody &amp; Withdrawal
                 </div>
-                <div className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-emerald-400">
+                <div
+                  className={`font-mono tabular-nums text-xl sm:text-2xl font-bold ${
+                    isWhiteGlass ? 'text-emerald-800' : 'text-emerald-400'
+                  }`}
+                >
                   AES-256 · 2FA
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className={`text-[11px] ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                   USDT (TRC20 / ERC20) &amp; SOL settlement
                 </div>
               </div>
             </div>
 
             {/* Live Market Preview Grid */}
-            <div className="divide-y divide-white/[0.06] rounded-2xl neu-obsidian-inset overflow-hidden">
+            <div
+              className={`divide-y rounded-2xl overflow-hidden ${
+                isWhiteGlass
+                  ? 'divide-slate-300/60 wg-neu-inset'
+                  : 'divide-white/[0.06] neu-obsidian-inset'
+              }`}
+            >
               {filteredMarkets.map((asset) => {
                 const isPositive = asset.change24h >= 0;
                 return (
                   <div
                     key={asset.symbol}
-                    className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.025] transition-colors"
+                    className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                      isWhiteGlass ? 'hover:bg-white/60' : 'hover:bg-white/[0.025]'
+                    }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="font-mono font-bold text-sm text-white">
+                      <div
+                        className={`font-mono font-bold text-sm ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-white'
+                        }`}
+                      >
                         {asset.symbol}
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate">
+                      <div
+                        className={`text-[11px] truncate ${
+                          isWhiteGlass ? 'text-slate-600' : 'text-slate-400'
+                        }`}
+                      >
                         {asset.name} · Vol {asset.volume}
                       </div>
                     </div>
@@ -904,7 +1093,11 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                     </div>
 
                     <div className="text-right font-mono tabular-nums shrink-0">
-                      <div className="text-sm font-bold text-slate-100">
+                      <div
+                        className={`text-sm font-bold ${
+                          isWhiteGlass ? 'text-slate-900' : 'text-slate-100'
+                        }`}
+                      >
                         {asset.category === 'forex' ? '' : '$'}
                         {asset.price.toLocaleString('en-US', {
                           minimumFractionDigits: asset.decimals,
@@ -913,7 +1106,13 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                       </div>
                       <div
                         className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                          isPositive ? 'text-emerald-400' : 'text-rose-400'
+                          isPositive
+                            ? isWhiteGlass
+                              ? 'text-emerald-700'
+                              : 'text-emerald-400'
+                            : isWhiteGlass
+                              ? 'text-rose-700'
+                              : 'text-rose-400'
                         }`}
                       >
                         {isPositive ? (
@@ -937,7 +1136,11 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                           onSelectSection('forex-news');
                         }
                       }}
-                      className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold text-amber-300 hover:text-slate-950 hover:bg-amber-400 border border-amber-400/25 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                      className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors inline-flex items-center gap-1 cursor-pointer border ${
+                        isWhiteGlass
+                          ? 'text-amber-800 border-amber-400/60 bg-white/80 hover:bg-amber-400 hover:text-slate-950'
+                          : 'text-amber-300 hover:text-slate-950 hover:bg-amber-400 border-amber-400/25'
+                      }`}
                     >
                       <span>Trade</span>
                       <ArrowUpRight className="w-3 h-3" />
@@ -953,17 +1156,29 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectSection('plans')}
-                  className="rounded-full px-4 py-2 text-xs font-semibold text-amber-200 neu-obsidian-button inline-flex items-center gap-1.5 cursor-pointer"
+                  className={`rounded-full px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    isWhiteGlass
+                      ? 'wg-neu-button text-slate-900'
+                      : 'neu-obsidian-button text-amber-200'
+                  }`}
                 >
-                  <Layers className="w-3.5 h-3.5 text-amber-400" />
+                  <Layers
+                    className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`}
+                  />
                   <span>Explore Investment Packages</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectSection('booster')}
-                  className="rounded-full px-4 py-2 text-xs font-semibold text-slate-200 neu-obsidian-button inline-flex items-center gap-1.5 cursor-pointer"
+                  className={`rounded-full px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    isWhiteGlass
+                      ? 'wg-neu-button text-slate-900'
+                      : 'neu-obsidian-button text-slate-200'
+                  }`}
                 >
-                  <Cpu className="w-3.5 h-3.5 text-amber-400" />
+                  <Cpu
+                    className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`}
+                  />
                   <span>Dual Mining Engine</span>
                 </button>
               </div>
@@ -977,7 +1192,9 @@ export const NeumorphicIdentityGate: React.FC<NeumorphicIdentityGateProps> = ({
                     onOpenAuth('signup');
                   }
                 }}
-                className="rounded-full px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-slate-950 neu-gold-button inline-flex items-center gap-2 cursor-pointer"
+                className={`rounded-full px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-slate-950 inline-flex items-center gap-2 cursor-pointer ${
+                  isWhiteGlass ? 'wg-gold-button' : 'neu-gold-button'
+                }`}
               >
                 <span>{isSignedIn ? 'Go to Client Dashboard' : 'Create Verified Account'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />

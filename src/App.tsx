@@ -20,7 +20,7 @@ import {
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { LanguageProvider } from './context/LanguageContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { NavSection } from './types/platform';
 import {
   exitSuperAdminRouteUrl,
@@ -43,6 +43,7 @@ function checkIsTermsRoute(): boolean {
 
 const AppRouter: React.FC = () => {
   const { authUser, userProfile, authReady, platformConfig } = usePlatform();
+  const { isWhiteGlass } = useTheme();
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
     if (isLegacyAdminUrl()) {
       stripLegacyAdminUrl();
@@ -157,7 +158,7 @@ const AppRouter: React.FC = () => {
   if (isAdminRoute) {
     return (
       <>
-        <AiRobotBackdrop />
+        <AiRobotBackdrop forceObsidian />
         <AdminRouteGate onExitAdmin={exitAdminRoute} />
         <OfflineIndicator />
       </>
@@ -165,14 +166,19 @@ const AppRouter: React.FC = () => {
   }
 
   if (!authReady) {
-    return <div className="min-h-screen bg-[#050811]" aria-busy="true" />;
+    return (
+      <div
+        className={`min-h-screen ${isWhiteGlass ? 'bg-[#EEF2F7]' : 'bg-[#050811]'}`}
+        aria-busy="true"
+      />
+    );
   }
 
   if (authUser && !showHomeView) {
     if (dashboardMode === 'mentor' && userProfile?.isMentor) {
       return (
         <>
-          <AiRobotBackdrop />
+          <AiRobotBackdrop forceObsidian />
           <MentorDashboard
             onSwitchToClientVault={switchToClientVault}
             onOpenHomePage={() => {
@@ -189,7 +195,7 @@ const AppRouter: React.FC = () => {
 
     return (
       <>
-        <AiRobotBackdrop />
+        <AiRobotBackdrop forceObsidian />
         <UserVaultDashboard
           initialSection={dashTargetTab}
           onOpenMentorDashboard={userProfile?.isMentor ? openMentorDashboard : undefined}
@@ -291,7 +297,11 @@ const AppRouter: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col text-slate-100">
+    <div
+      className={`relative min-h-screen flex flex-col ${
+        isWhiteGlass ? 'text-slate-900 wg-scope' : 'text-slate-100'
+      }`}
+    >
       <AiRobotBackdrop />
       <LaunchCountdownTicker
         config={platformConfig.launchCountdownConfig}
@@ -336,7 +346,13 @@ const AppRouter: React.FC = () => {
         config={platformConfig.launchCountdownConfig}
         onReserveNode={handleReserveNodeFromModal}
       />
-      <footer className="glass-obsidian-bar relative z-10 border-t border-amber-400/20 py-5 px-4 sm:px-6 text-xs text-slate-400">
+      <footer
+        className={`relative z-10 border-t py-5 px-4 sm:px-6 text-xs ${
+          isWhiteGlass
+            ? 'wg-glass-bar border-slate-200/90 text-slate-600'
+            : 'glass-obsidian-bar border-amber-400/20 text-slate-400'
+        }`}
+      >
         <div className="max-w-7xl mx-auto space-y-4">
           <FooterSystemStatusWidget
             globalPaused={platformConfig.globalPaused}
@@ -350,22 +366,34 @@ const AppRouter: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSelectSection('terms')}
-                className={`font-semibold transition-colors underline underline-offset-4 ${
-                  activeSection === 'terms'
-                    ? 'text-amber-300'
-                    : 'text-slate-300 hover:text-amber-300'
+                className={`font-semibold transition-colors underline underline-offset-4 cursor-pointer ${
+                  isWhiteGlass
+                    ? activeSection === 'terms'
+                      ? 'text-amber-700'
+                      : 'text-slate-800 hover:text-amber-700'
+                    : activeSection === 'terms'
+                      ? 'text-amber-300'
+                      : 'text-slate-300 hover:text-amber-300'
                 }`}
               >
                 Terms &amp; Conditions
               </button>
               {hasSupportLinks && (
-                <div className="flex flex-wrap items-center gap-3 pl-2 border-l border-amber-400/20">
+                <div
+                  className={`flex flex-wrap items-center gap-3 pl-2 border-l ${
+                    isWhiteGlass ? 'border-slate-300' : 'border-amber-400/20'
+                  }`}
+                >
                   {supportLinks?.telegramUrl && (
                     <a
                       href={supportLinks.telegramUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-sky-300 hover:text-sky-200 font-semibold transition-colors"
+                      className={`font-semibold transition-colors ${
+                        isWhiteGlass
+                          ? 'text-sky-700 hover:text-sky-900'
+                          : 'text-sky-300 hover:text-sky-200'
+                      }`}
                     >
                       Telegram Support
                     </a>
@@ -375,7 +403,11 @@ const AppRouter: React.FC = () => {
                       href={supportLinks.whatsappUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors"
+                      className={`font-semibold transition-colors ${
+                        isWhiteGlass
+                          ? 'text-emerald-700 hover:text-emerald-900'
+                          : 'text-emerald-300 hover:text-emerald-200'
+                      }`}
                     >
                       WhatsApp Desk
                     </a>
@@ -383,7 +415,11 @@ const AppRouter: React.FC = () => {
                   {supportLinks?.supportEmail && (
                     <a
                       href={`mailto:${supportLinks.supportEmail}`}
-                      className="text-amber-300 hover:text-amber-200 font-semibold transition-colors"
+                      className={`font-semibold transition-colors ${
+                        isWhiteGlass
+                          ? 'text-amber-700 hover:text-amber-900'
+                          : 'text-amber-300 hover:text-amber-200'
+                      }`}
                     >
                       {supportLinks.supportEmail}
                     </a>
@@ -391,7 +427,9 @@ const AppRouter: React.FC = () => {
                 </div>
               )}
             </div>
-            <span>Crypto Settlement Only: USDT (TRC20) · USDT (ERC20) · SOL</span>
+            <span className={isWhiteGlass ? 'text-slate-600 font-medium' : ''}>
+              Crypto Settlement Only: USDT (TRC20) · USDT (ERC20) · SOL
+            </span>
           </div>
         </div>
       </footer>
