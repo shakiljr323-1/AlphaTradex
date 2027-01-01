@@ -279,13 +279,13 @@ export const CorporateRoadmapSection: React.FC<CorporateRoadmapSectionProps> = (
             {OPERATIONS_LEDGER.map((row) => (
               <div
                 key={row.label}
-                className="py-2.5 flex items-baseline justify-between gap-4 text-xs"
+                className="py-2.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-4 text-xs"
               >
                 <dt className={`shrink-0 ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                   {row.label}
                 </dt>
                 <dd
-                  className={`text-right font-semibold ${
+                  className={`sm:text-right font-semibold break-words ${
                     isWhiteGlass ? 'text-slate-900' : 'text-slate-100'
                   }`}
                 >

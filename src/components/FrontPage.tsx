@@ -2559,7 +2559,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                     <h1
                       data-edit-config="companyName"
                       data-edit-label="Hero Brand Name"
-                      className="font-display font-extrabold text-gold-gradient text-3xl sm:text-5xl tracking-tight leading-[1.08]"
+                      className="font-display font-extrabold text-gold-gradient text-3xl sm:text-5xl tracking-tight leading-[1.2] pb-1"
                     >
                       {platformConfig.companyName}
                     </h1>
@@ -2656,7 +2656,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                       isWhiteGlass
                         ? 'wg-neu-tile hover:border-amber-500/60'
                         : 'neu-obsidian-tile hover:border-amber-400/55'
-                    } p-3.5 rounded-xl text-left flex items-center justify-between gap-2 transition-all`}
+                    } p-3 sm:p-3.5 rounded-xl text-left flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 transition-all`}
                   >
                     <div className="min-w-0">
                       <div
@@ -2667,7 +2667,7 @@ export const FrontPage: React.FC<FrontPageProps> = ({
                         {pkg.name}
                       </div>
                       <div
-                        className={`font-mono font-bold text-lg tabular-nums ${
+                        className={`font-mono font-bold text-base sm:text-lg tabular-nums ${
                           isWhiteGlass ? 'text-slate-900' : 'text-white'
                         }`}
                       >

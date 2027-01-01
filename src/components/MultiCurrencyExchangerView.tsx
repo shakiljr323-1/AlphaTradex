@@ -456,9 +456,11 @@ export const MultiCurrencyExchangerView: React.FC<MultiCurrencyExchangerViewProp
                 </span>
               </div>
 
-              <h2 className="font-display font-bold text-3xl sm:text-4xl lg:text-[2.65rem] leading-[1.12] tracking-tight text-white text-balance">
+              <h2 className="font-display font-bold text-3xl sm:text-4xl lg:text-[2.65rem] leading-[1.16] tracking-tight text-white text-balance">
                 Swap Between{' '}
-                <span className="text-gold-gradient">E-Wallets, Crypto &amp; Gift Cards</span>{' '}
+                <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent">
+                  E-Wallets, Crypto &amp; Gift Cards
+                </span>{' '}
                 in Seconds.
               </h2>
 

@@ -89,7 +89,7 @@ export const AdminRouteGate: React.FC<{ onExitAdmin: (openPublicHome?: boolean) 
           <div className="flex items-center gap-3">
             <AlphatradexLogo3D variant="mark" size="md" companyName="Alphatrdx.com" />
             <div>
-              <h1 className="font-display font-bold text-base text-gold-gradient">
+              <h1 className="font-display font-bold text-base leading-snug pb-0.5 text-gold-gradient">
                 Super Admin Sign-In Gate
               </h1>
               <p

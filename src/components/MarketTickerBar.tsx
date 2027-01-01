@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowUp, TrendingDown, TrendingUp } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { PumpFunTokenConfig } from '../types/platform';
 
 interface TickerAsset {
@@ -31,6 +32,7 @@ export const MarketTickerBar: React.FC<MarketTickerBarProps> = ({
   pumpFunToken,
   onSelectAsset,
 }) => {
+  const { isWhiteGlass } = useTheme();
   const [assets, setAssets] = useState<Record<string, TickerAsset>>(() => {
     const map: Record<string, TickerAsset> = {};
     INITIAL_ASSETS.forEach((a) => {
@@ -286,27 +288,43 @@ export const MarketTickerBar: React.FC<MarketTickerBarProps> = ({
         type="button"
         onClick={() => onSelectAsset?.(item.symbol)}
         aria-label={`${item.symbol} ${formattedPrice}, 24h ${formattedChange}, Market Sentiment ${sentimentLabel}`}
-        className="inline-flex items-center gap-2 px-4 py-1.5 border-r border-slate-800/80 hover:bg-slate-900/90 transition-colors shrink-0 text-left group"
+        className={`inline-flex items-center gap-2 px-4 py-1.5 border-r transition-colors shrink-0 text-left group ${
+          isWhiteGlass
+            ? 'border-slate-200/90 hover:bg-slate-100/90'
+            : 'border-slate-800/80 hover:bg-slate-900/90'
+        }`}
       >
         <span
           title={`Market Sentiment: ${sentimentLabel} (24h ${formattedChange})`}
           className={`inline-flex items-center justify-center w-4 h-4 rounded border shrink-0 ${
             isBullish
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+              ? isWhiteGlass
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+              : isWhiteGlass
+              ? 'bg-red-50 border-red-300 text-red-700'
               : 'bg-red-500/15 border-red-500/40 text-red-400'
           }`}
         >
           {isBullish ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
         </span>
-        <span className="font-mono font-bold text-[11px] tracking-wide text-amber-300 group-hover:text-amber-200">
+        <span
+          className={`font-mono font-bold text-[11px] tracking-wide ${
+            isWhiteGlass
+              ? 'text-amber-800 group-hover:text-amber-950'
+              : 'text-amber-300 group-hover:text-amber-200'
+          }`}
+        >
           {item.symbol}
         </span>
-        <span className="font-mono font-semibold text-xs text-white tabular-nums">
+        <span className={`font-mono font-semibold text-xs tabular-nums ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
           ${formattedPrice}
         </span>
         <span
           className={`inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold tabular-nums ${
-            isBullish ? 'text-emerald-400' : 'text-red-400'
+            isBullish
+              ? isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'
+              : isWhiteGlass ? 'text-red-700' : 'text-red-400'
           }`}
         >
           {isBullish ? (
@@ -324,12 +342,26 @@ export const MarketTickerBar: React.FC<MarketTickerBarProps> = ({
     <div
       role="region"
       aria-label="Live Market Ticker Feed"
-      className="w-full h-9 bg-[#050912]/95 backdrop-blur-xl border-b border-amber-500/20 flex items-center overflow-hidden select-none shrink-0"
+      className={`w-full h-9 backdrop-blur-xl border-b flex items-center overflow-hidden select-none shrink-0 ${
+        isWhiteGlass
+          ? 'bg-white/94 border-slate-300/75'
+          : 'bg-[#050912]/95 border-amber-500/20'
+      }`}
     >
       {/* Left Static Market Feed Tag */}
-      <div className="h-full px-3 sm:px-4 bg-[#0B111E] border-r border-slate-800/90 flex items-center gap-2 shrink-0 z-10">
-        <Activity className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-        <span className="font-mono font-bold text-[10px] tracking-[0.14em] uppercase text-amber-300 whitespace-nowrap">
+      <div
+        className={`h-full px-3 sm:px-4 border-r flex items-center gap-2 shrink-0 z-10 ${
+          isWhiteGlass
+            ? 'bg-slate-100/95 border-slate-300/80'
+            : 'bg-[#0B111E] border-slate-800/90'
+        }`}
+      >
+        <Activity className={`w-3.5 h-3.5 shrink-0 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`} />
+        <span
+          className={`font-mono font-bold text-[10px] tracking-[0.14em] uppercase whitespace-nowrap ${
+            isWhiteGlass ? 'text-amber-800' : 'text-amber-300'
+          }`}
+        >
           {feedMode}
         </span>
       </div>

@@ -2114,24 +2114,24 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
           />
 
           {/* Obsidian-Gold Glass Top Utility Header */}
-          <header className={`glass-obsidian-bar h-16 border-b px-4 sm:px-6 flex items-center justify-between gap-4 ${isWhiteGlass ? 'border-slate-300/70' : 'border-amber-400/15'}`}>
-          <div className="flex items-center gap-3 min-w-0">
+          <header className={`glass-obsidian-bar h-16 border-b px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 ${isWhiteGlass ? 'border-slate-300/70' : 'border-amber-400/15'}`}>
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className={`neu-obsidian-button lg:hidden p-2 rounded-xl ${isWhiteGlass ? 'text-amber-800 hover:text-slate-950' : 'text-amber-200 hover:text-white'}`}
+              className={`neu-obsidian-button lg:hidden p-2 rounded-xl shrink-0 ${isWhiteGlass ? 'text-amber-800 hover:text-slate-950' : 'text-amber-200 hover:text-white'}`}
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-              <span className={`hidden sm:inline ${isWhiteGlass ? 'text-amber-700/80 font-medium' : 'text-amber-300/75'}`}>Vault</span>
-              <span className={`hidden sm:inline ${isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}`}>/</span>
+              <span className={`hidden sm:inline shrink-0 ${isWhiteGlass ? 'text-amber-700/80 font-medium' : 'text-amber-300/75'}`}>Vault</span>
+              <span className={`hidden sm:inline shrink-0 ${isWhiteGlass ? 'text-slate-400' : 'text-slate-600'}`}>/</span>
               <span className={`font-display font-bold truncate ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>{activeNavTitle}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <ThemeSwitcher variant="compact" />
             <LanguageSwitcher variant={isWhiteGlass ? 'light' : 'dark'} compact />
 
@@ -2145,8 +2145,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     : 'border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:text-white'
                 }`}
               >
-                <ShieldCheck className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`} />
-                <span>Mentor Dashboard</span>
+                <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`} />
+                <span className="hidden md:inline">Mentor Dashboard</span>
+                <span className="md:hidden">Mentor</span>
               </button>
             )}
 
@@ -2154,17 +2155,17 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenHomePage('home')}
-                className={`neu-obsidian-button inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
+                className={`neu-obsidian-button inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
                   isWhiteGlass ? 'text-slate-800 hover:text-amber-800' : 'text-amber-100 hover:text-white'
                 }`}
               >
-                <Home className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`} />
-                <span className="hidden sm:inline">Home Page</span>
+                <Home className={`w-3.5 h-3.5 shrink-0 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-400'}`} />
+                <span className="hidden xl:inline">Home Page</span>
               </button>
             )}
 
             <span
-              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono border ${
+              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono border whitespace-nowrap shrink-0 ${
                 platformConfig.globalPaused
                   ? isWhiteGlass ? 'bg-red-50 border-red-300 text-red-700' : 'bg-red-950/70 border-red-700/60 text-red-300'
                   : isWeekend
@@ -2172,7 +2173,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   : isWhiteGlass ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-emerald-950/70 border-emerald-700/60 text-emerald-300'
               }`}
             >
-              <Calendar className="w-3.5 h-3.5" />
+              <Calendar className="w-3.5 h-3.5 shrink-0" />
               {platformConfig.globalPaused
                 ? 'Paused'
                 : isWeekend
@@ -2183,7 +2184,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             <button
               type="button"
               onClick={() => selectNav('kyc-verification')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold border whitespace-nowrap shrink-0 ${
                 userProfile.kycStatus === 'approved'
                   ? isWhiteGlass ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
                   : userProfile.kycStatus === 'pending'
@@ -2191,15 +2192,17 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   : isWhiteGlass ? 'bg-red-50 text-red-700 border-red-300' : 'bg-red-950/70 text-red-300 border-red-700/60'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              KYC:{' '}
-              {userProfile.kycStatus === 'approved'
-                ? 'Verified'
-                : userProfile.kycStatus === 'pending'
-                ? 'Pending Review'
-                : userProfile.kycStatus === 'rejected'
-                ? 'Rejected'
-                : 'Unverified'}
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">
+                KYC:{' '}
+                {userProfile.kycStatus === 'approved'
+                  ? 'Verified'
+                  : userProfile.kycStatus === 'pending'
+                  ? 'Pending Review'
+                  : userProfile.kycStatus === 'rejected'
+                  ? 'Rejected'
+                  : 'Unverified'}
+              </span>
             </button>
 
             <NotificationBellPanel onOpenTrackTicket={openTrackTicket} />
@@ -2208,7 +2211,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               type="button"
               onClick={() => selectNav('profile-kyc')}
               title="Open Profile Management"
-              className={`hidden sm:flex items-center gap-2.5 pl-2.5 border-l text-xs hover:opacity-90 transition-opacity ${
+              className={`hidden sm:flex items-center gap-2 pl-2 border-l text-xs hover:opacity-90 transition-opacity shrink-0 ${
                 isWhiteGlass ? 'border-slate-300/80' : 'border-slate-800'
               }`}
             >
@@ -2229,9 +2232,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   </span>
                 )}
               </div>
-              <div className="text-right">
-                <div className={`font-semibold leading-tight ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>{userProfile.fullName}</div>
-                <div className={`font-mono text-[11px] ${isWhiteGlass ? 'text-slate-500' : 'text-slate-400'}`}>{userProfile.handle}</div>
+              <div className="hidden xl:block text-right max-w-[140px]">
+                <div className={`font-semibold leading-tight truncate ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>{userProfile.fullName}</div>
+                <div className={`font-mono text-[11px] truncate ${isWhiteGlass ? 'text-slate-500' : 'text-slate-400'}`}>{userProfile.handle}</div>
               </div>
             </button>
           </div>
@@ -2253,28 +2256,36 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             const toneStyles =
               ann.tone === 'urgent'
                 ? {
-                    wrap: 'bg-red-950/75 border-red-500/50 text-red-100',
-                    tag: 'text-red-300',
+                    wrap: isWhiteGlass
+                      ? 'bg-red-50/95 border-red-300 text-red-950'
+                      : 'bg-red-950/75 border-red-500/50 text-red-100',
+                    tag: isWhiteGlass ? 'text-red-700' : 'text-red-300',
                     Icon: AlertTriangle,
                     label: 'Urgent Alert',
                   }
                 : ann.tone === 'warning'
                 ? {
-                    wrap: 'bg-amber-950/75 border-amber-500/50 text-amber-100',
-                    tag: 'text-amber-300',
+                    wrap: isWhiteGlass
+                      ? 'bg-amber-50/95 border-amber-300 text-amber-950'
+                      : 'bg-amber-950/75 border-amber-500/50 text-amber-100',
+                    tag: isWhiteGlass ? 'text-amber-800' : 'text-amber-300',
                     Icon: Bell,
                     label: 'Important Notice',
                   }
                 : ann.tone === 'success'
                 ? {
-                    wrap: 'bg-emerald-950/75 border-emerald-500/50 text-emerald-100',
-                    tag: 'text-emerald-300',
+                    wrap: isWhiteGlass
+                      ? 'bg-emerald-50/95 border-emerald-300 text-emerald-950'
+                      : 'bg-emerald-950/75 border-emerald-500/50 text-emerald-100',
+                    tag: isWhiteGlass ? 'text-emerald-800' : 'text-emerald-300',
                     Icon: CheckCircle2,
                     label: 'Platform Update',
                   }
                 : {
-                    wrap: 'bg-[#0B111E]/90 border-sky-500/45 text-slate-100',
-                    tag: 'text-sky-300',
+                    wrap: isWhiteGlass
+                      ? 'bg-white/92 border-sky-300 text-slate-900'
+                      : 'bg-[#0B111E]/90 border-sky-500/45 text-slate-100',
+                    tag: isWhiteGlass ? 'text-sky-700' : 'text-sky-300',
                     Icon: Megaphone,
                     label: 'Announcement',
                   };
@@ -2298,14 +2309,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       {title && (
                         <>
                           <span aria-hidden="true" className="opacity-50">·</span>
-                          <span className="font-display font-bold text-white text-xs sm:text-sm">
+                          <span className={`font-display font-bold text-xs sm:text-sm ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
                             {title}
                           </span>
                         </>
                       )}
                     </div>
                     {msg && (
-                      <p className="text-xs text-slate-200/95 leading-relaxed">{msg}</p>
+                      <p className={`text-xs leading-relaxed ${isWhiteGlass ? 'text-slate-700' : 'text-slate-200/95'}`}>{msg}</p>
                     )}
                   </div>
                 </div>
@@ -2344,7 +2355,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
             <div
               className={`p-3.5 rounded-xl border backdrop-blur-md text-xs sm:text-sm flex items-center justify-between gap-3 ${
                 feedback.type === 'ok'
-                  ? 'bg-emerald-950/80 border-emerald-600/50 text-emerald-200'
+                  ? isWhiteGlass
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    : 'bg-emerald-950/80 border-emerald-600/50 text-emerald-200'
+                  : isWhiteGlass
+                  ? 'bg-red-50 border-red-300 text-red-900'
                   : 'bg-red-950/80 border-red-600/50 text-red-200'
               }`}
             >
@@ -2370,14 +2385,16 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   <div>
                     <h2
                       id="wallet-overview-heading"
-                      className="font-display font-bold text-white text-base sm:text-lg tracking-tight flex items-center gap-2"
+                      className={`font-display font-bold text-base sm:text-lg tracking-tight flex items-center gap-2 ${
+                        isWhiteGlass ? 'text-slate-900' : 'text-white'
+                      }`}
                     >
-                      <Wallet className="w-4 h-4 text-orange-400" />
+                      <Wallet className={`w-4 h-4 ${isWhiteGlass ? 'text-orange-600' : 'text-orange-400'}`} />
                       <span>Wallet Overview</span>
                     </h2>
-                    <p className="text-xs text-slate-400">
+                    <p className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                       Combined Vault Liquidity:{' '}
-                      <strong className="font-mono text-slate-200 tabular-nums">
+                      <strong className={`font-mono tabular-nums ${isWhiteGlass ? 'text-slate-900' : 'text-slate-200'}`}>
                         ${(userProfile.usdBalance + userProfile.profitBalance).toFixed(2)}
                       </strong>{' '}
                       · Transfer from Income Wallet or fund AI trading packages directly from either balance.
@@ -2387,33 +2404,49 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowDepositModal(true)}
-                      className="px-3 py-1.5 rounded-lg border border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-xs font-semibold text-sky-200 inline-flex items-center gap-1.5 transition-colors"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWhiteGlass
+                          ? 'border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 shadow-sm'
+                          : 'border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200'
+                      }`}
                     >
-                      <PlusCircle className="w-3.5 h-3.5 text-sky-400" />
+                      <PlusCircle className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-sky-700' : 'text-sky-400'}`} />
                       <span>Deposit Funds</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => selectNav('pools-board')}
-                      className="px-3 py-1.5 rounded-lg border border-cyan-500/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-xs font-semibold text-cyan-200 inline-flex items-center gap-1.5 transition-colors"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWhiteGlass
+                          ? 'border-cyan-300 bg-cyan-50 hover:bg-cyan-100 text-cyan-900 shadow-sm'
+                          : 'border-cyan-500/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200'
+                      }`}
                     >
-                      <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
+                      <LayoutGrid className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-cyan-700' : 'text-cyan-300'}`} />
                       <span>Pools Board</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => selectNav('member-id-card')}
-                      className="px-3 py-1.5 rounded-lg border border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-xs font-semibold text-orange-200 inline-flex items-center gap-1.5 transition-colors"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWhiteGlass
+                          ? 'border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-900 shadow-sm'
+                          : 'border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-orange-200'
+                      }`}
                     >
-                      <BadgeCheck className="w-3.5 h-3.5 text-orange-400" />
+                      <BadgeCheck className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-orange-700' : 'text-orange-400'}`} />
                       <span>My ID Card</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => selectNav('monthly-statement')}
-                      className="px-3 py-1.5 rounded-lg border border-indigo-500/45 bg-indigo-500/15 hover:bg-indigo-500/25 text-xs font-semibold text-indigo-200 inline-flex items-center gap-1.5 transition-colors"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWhiteGlass
+                          ? 'border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 shadow-sm'
+                          : 'border-indigo-500/45 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200'
+                      }`}
                     >
-                      <FileDown className="w-3.5 h-3.5 text-indigo-300" />
+                      <FileDown className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-indigo-700' : 'text-indigo-300'}`} />
                       <span>{t('dash.monthlyStatement', 'Monthly PDF Report')}</span>
                     </button>
                     <button
@@ -2428,25 +2461,37 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         });
                         notify('ok', 'Verified Profit Certificate PDF downloaded.');
                       }}
-                      className="px-3 py-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWhiteGlass
+                          ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 shadow-sm'
+                          : 'border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'
+                      }`}
                     >
-                      <Award className="w-3.5 h-3.5 text-amber-300" />
+                      <Award className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-amber-700' : 'text-amber-300'}`} />
                       <span>{t('dash.profitCertificate', 'Profit Certificate')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => selectNav('transaction-history')}
-                      className="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/85 hover:border-sky-500/60 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWhiteGlass
+                          ? 'border-slate-300 bg-white/95 hover:border-sky-400 text-slate-800 shadow-sm'
+                          : 'border-slate-700 bg-slate-900/85 hover:border-sky-500/60 text-slate-200'
+                      }`}
                     >
-                      <History className="w-3.5 h-3.5 text-sky-400" />
+                      <History className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-sky-700' : 'text-sky-400'}`} />
                       <span>Transaction History</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowWalletTransferBar((v) => !v)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/85 hover:border-emerald-500/60 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWhiteGlass
+                          ? 'border-slate-300 bg-white/95 hover:border-emerald-400 text-slate-800 shadow-sm'
+                          : 'border-slate-700 bg-slate-900/85 hover:border-emerald-500/60 text-slate-200'
+                      }`}
                     >
-                      <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+                      <RefreshCw className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`} />
                       <span>Wallet Transfer</span>
                     </button>
                     <button
@@ -2529,10 +2574,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           setBusyAction(false);
                         }
                       }}
-                      className="bg-[#0B111E]/95 backdrop-blur-md border border-emerald-500/40 rounded-2xl p-4 space-y-3 shadow-xl"
+                      className={`backdrop-blur-md border rounded-2xl p-4 space-y-3 shadow-xl ${
+                        isWhiteGlass
+                          ? 'bg-white/95 border-emerald-300 shadow-[0_12px_30px_rgba(100,116,139,0.16)]'
+                          : 'bg-[#0B111E]/95 border-emerald-500/40'
+                      }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-semibold text-white">
+                        <div className={`text-xs font-semibold ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
                           Internal Wallet Transfer: {sourceLabel} → {targetLabel}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2551,6 +2600,8 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                                 walletTransferMode === modeOpt.id
                                   ? 'bg-emerald-600 text-white border-emerald-500'
+                                  : isWhiteGlass
+                                  ? 'bg-slate-100 text-slate-700 border-slate-300 hover:border-emerald-500/70'
                                   : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-500/50'
                               }`}
                             >
@@ -2561,9 +2612,15 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                       </div>
 
                       {requiresUltraPro && !isUltraPro ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-xs text-amber-100">
+                        <div
+                          className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border text-xs ${
+                            isWhiteGlass
+                              ? 'bg-amber-50 border-amber-300 text-amber-950'
+                              : 'bg-amber-950/50 border-amber-500/40 text-amber-100'
+                          }`}
+                        >
                           <div>
-                            <strong className="text-amber-300">Ultra Pro Account Required ($1,000):</strong>{' '}
+                            <strong className={isWhiteGlass ? 'text-amber-800' : 'text-amber-300'}>Ultra Pro Account Required ($1,000):</strong>{' '}
                             Open an Ultra Pro Account from your Deposit Wallet (${userProfile.usdBalance.toFixed(2)} available) to unlock direct Deposit → Trading Wallet transfers and live trading.
                           </div>
                           <button
@@ -2576,9 +2633,9 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-end justify-between gap-3">
-                          <p className="text-[11px] text-slate-400">
+                          <p className={`text-[11px] ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                             Available {sourceLabel}:{' '}
-                            <strong className="font-mono text-emerald-400">
+                            <strong className={`font-mono ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`}>
                               ${sourceBal.toFixed(2)}
                             </strong>
                           </p>
@@ -2593,7 +2650,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                                       Math.max(0, Number((sourceBal * ratio).toFixed(2))).toString()
                                     )
                                   }
-                                  className="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-[11px] font-mono text-slate-300 hover:border-emerald-500/60"
+                                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-mono ${
+                                    isWhiteGlass
+                                      ? 'border-slate-300 bg-slate-100 text-slate-700 hover:border-emerald-500'
+                                      : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-emerald-500/60'
+                                  }`}
                                 >
                                   {ratio === 1 ? 'MAX' : `${ratio * 100}%`}
                                 </button>
@@ -2607,7 +2668,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                               value={walletTransferAmount}
                               onChange={(e) => setWalletTransferAmount(e.target.value)}
                               aria-label="Transfer amount USD"
-                              className="w-28 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 text-white font-mono text-xs tabular-nums"
+                              className={`w-28 px-3 py-1.5 rounded-lg border font-mono text-xs tabular-nums ${
+                                isWhiteGlass
+                                  ? 'border-slate-300 bg-white text-slate-900'
+                                  : 'border-slate-700 bg-slate-950 text-white'
+                              }`}
                             />
                             <button
                               type="submit"
@@ -2951,13 +3016,19 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
               {/* Deposit-Only Account Policy Banner */}
               {!hasPurchasedPackage && (
-                <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                <div
+                  className={`border rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-lg ${
+                    isWhiteGlass
+                      ? 'bg-amber-50/95 border-amber-300 text-amber-950'
+                      : 'bg-amber-500/10 border-amber-500/35'
+                  }`}
+                >
                   <div className="space-y-0.5">
-                    <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <div className={`text-xs font-bold flex items-center gap-1.5 ${isWhiteGlass ? 'text-amber-800' : 'text-amber-300'}`}>
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       No Active Package Purchased — Passive Income Paused
                     </div>
-                    <p className="text-[11px] text-slate-300">
+                    <p className={`text-[11px] ${isWhiteGlass ? 'text-slate-700' : 'text-slate-300'}`}>
                       Holding funds in your Deposit Wallet alone does not earn daily profit or mining income. Activate an AI Trading Package or {boosterBrandLabel} Package to start earning (only referral/upline commissions are credited without an active package).
                     </p>
                   </div>
@@ -2983,18 +3054,24 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               )}
 
               {/* Row 2: Total Running AI Trading Exposure Banner */}
-              <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+              <div
+                className={`backdrop-blur-md border rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-xl ${
+                  isWhiteGlass
+                    ? 'wg-neu-card border-white/95'
+                    : 'bg-[#0B111E]/78 border-slate-700/70'
+                }`}
+              >
                 <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className={`text-[11px] font-semibold uppercase tracking-wider ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                     Total Running AI Trading Capital &amp; 200-Day Target
                   </div>
                   <div className="flex flex-wrap items-baseline gap-2 mt-1">
-                    <span className="font-mono font-extrabold text-xl text-orange-400 tabular-nums">
+                    <span className={`font-mono font-extrabold text-xl tabular-nums ${isWhiteGlass ? 'text-orange-700' : 'text-orange-400'}`}>
                       {activeCapital.toFixed(2)} ₮
                     </span>
-                    <span className="text-xs text-slate-300">
+                    <span className={`text-xs ${isWhiteGlass ? 'text-slate-700' : 'text-slate-300'}`}>
                       · {totalActivePackagesCount} running package(s) ({activeInvestments.length} AI · {activeBoosterNodes.length} {boosterBrandLabel}) · Projected 200-day yield{' '}
-                      <strong className="font-mono text-white">${totalProjectedReturn.toFixed(2)}</strong>
+                      <strong className={`font-mono ${isWhiteGlass ? 'text-slate-950' : 'text-white'}`}>${totalProjectedReturn.toFixed(2)}</strong>
                     </span>
                   </div>
                 </div>
@@ -3002,9 +3079,13 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => selectNav('my-packages')}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-orange-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      isWhiteGlass
+                        ? 'border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-900'
+                        : 'border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-orange-200'
+                    }`}
                   >
-                    <Bot className="w-4 h-4 text-orange-400" />
+                    <Bot className={`w-4 h-4 ${isWhiteGlass ? 'text-orange-700' : 'text-orange-400'}`} />
                     My Active Packages ({totalPurchasedPackagesCount})
                   </button>
                   <button
@@ -3020,10 +3101,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
 
               {/* Row 3: Actual User Fund vs All-Plan Referral Earnings */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 space-y-3 shadow-xl">
+                <div
+                  className={`backdrop-blur-md border rounded-2xl p-5 space-y-3 shadow-xl ${
+                    isWhiteGlass ? 'wg-neu-card border-white/95' : 'bg-[#0B111E]/78 border-slate-700/70'
+                  }`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-slate-400" />
+                    <span className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                      <Wallet className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-slate-500' : 'text-slate-400'}`} />
                       Actual User Fund
                     </span>
                     <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-mono font-semibold">
@@ -3032,24 +3117,28 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   </div>
                   <div className="grid grid-cols-2 gap-4 pt-1">
                     <div>
-                      <div className="text-xs text-slate-400">Capital</div>
-                      <div className="font-mono font-bold text-lg text-white tabular-nums">
+                      <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>Capital</div>
+                      <div className={`font-mono font-bold text-lg tabular-nums ${isWhiteGlass ? 'text-slate-950' : 'text-white'}`}>
                         {actualUserCapital.toFixed(2)} ₮
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-400">Total Profit Generated</div>
-                      <div className="font-mono font-bold text-lg text-emerald-400 tabular-nums">
+                      <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>Total Profit Generated</div>
+                      <div className={`font-mono font-bold text-lg tabular-nums ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`}>
                         {totalProfitGeneratedAll.toFixed(2)} ₮
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 space-y-3 shadow-xl">
+                <div
+                  className={`backdrop-blur-md border rounded-2xl p-5 space-y-3 shadow-xl ${
+                    isWhiteGlass ? 'wg-neu-card border-white/95' : 'bg-[#0B111E]/78 border-slate-700/70'
+                  }`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-orange-400" />
+                    <span className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
+                      <Users className={`w-3.5 h-3.5 ${isWhiteGlass ? 'text-orange-600' : 'text-orange-400'}`} />
                       All-Plan Referral Earnings
                     </span>
                     <button
@@ -3061,7 +3150,7 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                           selectNav('referral-network');
                         }
                       }}
-                      className="text-[11px] font-semibold text-orange-400 hover:underline inline-flex items-center gap-1"
+                      className={`text-[11px] font-semibold hover:underline inline-flex items-center gap-1 ${isWhiteGlass ? 'text-orange-700' : 'text-orange-400'}`}
                     >
                       {userProfile.isMentor ? 'Mentor Dashboard' : 'Referral Dashboard'}{' '}
                       <ArrowRight className="w-3 h-3" />
@@ -3069,16 +3158,16 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   </div>
                   <div className="grid grid-cols-2 gap-4 pt-1">
                     <div>
-                      <div className="text-xs text-slate-400">Referral Commissions</div>
-                      <div className="font-mono font-bold text-lg text-emerald-400 tabular-nums">
+                      <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>Referral Commissions</div>
+                      <div className={`font-mono font-bold text-lg tabular-nums ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`}>
                         {totalMlmEarned.toFixed(2)} ₮
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-400">
+                      <div className={`text-xs ${isWhiteGlass ? 'text-slate-600' : 'text-slate-400'}`}>
                         Network Vol ({downlineReferrals.length} Refs)
                       </div>
-                      <div className="font-mono font-bold text-lg text-sky-400 tabular-nums">
+                      <div className={`font-mono font-bold text-lg tabular-nums ${isWhiteGlass ? 'text-sky-700' : 'text-sky-400'}`}>
                         {totalReferralVolume.toFixed(2)} ₮
                       </div>
                     </div>
@@ -3087,18 +3176,22 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               </div>
 
               {/* Row 4: 200-Day AI Trading Tiers Strip */}
-              <div className="bg-[#0B111E]/78 backdrop-blur-md border border-slate-700/70 rounded-2xl p-5 space-y-4 shadow-xl">
+              <div
+                className={`backdrop-blur-md border rounded-2xl p-5 space-y-4 shadow-xl ${
+                  isWhiteGlass ? 'wg-neu-card border-white/95' : 'bg-[#0B111E]/78 border-slate-700/70'
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Award className="w-4 h-4 text-orange-400" />
-                    <h2 className="font-display font-bold text-white text-sm">
+                    <Award className={`w-4 h-4 ${isWhiteGlass ? 'text-orange-600' : 'text-orange-400'}`} />
+                    <h2 className={`font-display font-bold text-sm ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
                       200 Profit-Day AI Packages (Mon–Fri Active / Sat–Sun Weekend Rest)
                     </h2>
                   </div>
                   <button
                     type="button"
                     onClick={() => selectNav('activate-trading')}
-                    className="text-xs font-semibold text-orange-400 hover:underline inline-flex items-center gap-1"
+                    className={`text-xs font-semibold hover:underline inline-flex items-center gap-1 ${isWhiteGlass ? 'text-orange-700' : 'text-orange-400'}`}
                   >
                     Activate Package <ArrowRight className="w-3.5 h-3.5" />
                   </button>
@@ -3110,10 +3203,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                     return (
                       <div
                         key={pkg.id}
-                        className="p-4 rounded-xl border border-slate-700/70 bg-slate-900/70 flex flex-col justify-between space-y-2.5"
+                        className={`p-4 rounded-xl border flex flex-col justify-between space-y-2.5 ${
+                          isWhiteGlass
+                            ? 'wg-neu-tile border-white/95'
+                            : 'border-slate-700/70 bg-slate-900/70'
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-display font-bold text-white text-sm">
+                          <span className={`font-display font-bold text-sm ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
                             {pkg.name} (${pkg.capital.toLocaleString()})
                           </span>
                           <span
@@ -3126,11 +3223,11 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                             {pkg.profitDays}d
                           </span>
                         </div>
-                        <div className="text-xs text-slate-300">
-                          Target: <strong className="font-mono text-emerald-400">{pkg.dailyPercent}% / day</strong> ·{' '}
+                        <div className={`text-xs ${isWhiteGlass ? 'text-slate-700' : 'text-slate-300'}`}>
+                          Target: <strong className={`font-mono ${isWhiteGlass ? 'text-emerald-700' : 'text-emerald-400'}`}>{pkg.dailyPercent}% / day</strong> ·{' '}
                           {pkg.aiMode}
                         </div>
-                        <div className="text-[11px] font-medium text-orange-400">
+                        <div className={`text-[11px] font-medium ${isWhiteGlass ? 'text-orange-700' : 'text-orange-400'}`}>
                           Anytime Capital Withdraw Request ({capitalFeePercent}% Fee)
                         </div>
                       </div>
@@ -3560,14 +3657,20 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display font-bold text-white text-lg">
+                    <h2 className={`font-display font-bold text-lg ${isWhiteGlass ? 'text-slate-900' : 'text-white'}`}>
                       Fund &amp; Activate 200 Profit-Day AI Package
                     </h2>
-                    <span className="px-2 py-0.5 rounded-md border border-orange-500/35 bg-orange-500/10 text-orange-300 text-[10px] font-mono font-semibold uppercase">
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-semibold uppercase ${
+                        isWhiteGlass
+                          ? 'border-orange-300 bg-orange-50 text-orange-800'
+                          : 'border-orange-500/35 bg-orange-500/10 text-orange-300'
+                      }`}
+                    >
                       Separate from {boosterBrandLabel}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300 mt-0.5">
+                  <p className={`text-xs mt-0.5 ${isWhiteGlass ? 'text-slate-600' : 'text-slate-300'}`}>
                     Dedicated AI Trading Packages (separate from {boosterBrandLabel} Packages). All purchased packages appear immediately in My Active Packages.
                   </p>
                 </div>
@@ -3575,15 +3678,31 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => selectNav('my-packages')}
-                    className="bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/45 px-3 py-1.5 rounded-lg text-orange-200 font-sans font-semibold transition-colors"
+                    className={`border px-3 py-1.5 rounded-lg font-sans font-semibold transition-colors ${
+                      isWhiteGlass
+                        ? 'bg-orange-50 hover:bg-orange-100 border-orange-300 text-orange-900'
+                        : 'bg-orange-600/20 hover:bg-orange-600/30 border-orange-500/45 text-orange-200'
+                    }`}
                   >
                     My Active Packages ({totalPurchasedPackagesCount})
                   </button>
-                  <span className="bg-[#0B111E]/80 backdrop-blur-md border border-sky-500/40 px-3 py-1.5 rounded-lg text-slate-200">
-                    Deposit Wallet: <strong className="text-sky-300">${userProfile.usdBalance.toFixed(2)}</strong>
+                  <span
+                    className={`backdrop-blur-md border px-3 py-1.5 rounded-lg ${
+                      isWhiteGlass
+                        ? 'bg-white/95 border-sky-300 text-slate-800 shadow-sm'
+                        : 'bg-[#0B111E]/80 border-sky-500/40 text-slate-200'
+                    }`}
+                  >
+                    Deposit Wallet: <strong className={isWhiteGlass ? 'text-sky-700' : 'text-sky-300'}>${userProfile.usdBalance.toFixed(2)}</strong>
                   </span>
-                  <span className="bg-[#0B111E]/80 backdrop-blur-md border border-emerald-500/40 px-3 py-1.5 rounded-lg text-slate-200">
-                    Income Wallet: <strong className="text-emerald-300">${userProfile.profitBalance.toFixed(2)}</strong>
+                  <span
+                    className={`backdrop-blur-md border px-3 py-1.5 rounded-lg ${
+                      isWhiteGlass
+                        ? 'bg-white/95 border-emerald-300 text-slate-800 shadow-sm'
+                        : 'bg-[#0B111E]/80 border-emerald-500/40 text-slate-200'
+                    }`}
+                  >
+                    Income Wallet: <strong className={isWhiteGlass ? 'text-emerald-700' : 'text-emerald-300'}>${userProfile.profitBalance.toFixed(2)}</strong>
                   </span>
                 </div>
               </div>

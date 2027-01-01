@@ -299,7 +299,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div
           className={`pointer-events-auto mx-auto max-w-4xl rounded-full px-2.5 py-2 flex items-center justify-between gap-2 backdrop-blur-2xl border ${
             isWhiteGlass
-              ? 'bg-white/78 border-white/95 shadow-[-6px_-6px_18px_rgba(255,255,255,0.88),10px_12px_28px_rgba(100,116,139,0.2),inset_0_1px_0_#ffffff]'
+              ? 'bg-white/94 border-slate-200/95 shadow-[-6px_-6px_18px_rgba(255,255,255,0.9),10px_14px_30px_rgba(100,116,139,0.22),inset_0_1px_0_#ffffff]'
               : 'bg-white/10 border-white/25 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_12px_32px_rgba(0,0,0,0.45)]'
           }`}
         >
@@ -377,11 +377,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onFocus={() => setHoveredPill(id)}
                   onBlur={() => setHoveredPill(null)}
                   onClick={onClick}
-                  className={`relative rounded-full px-4 py-2 text-[13px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                  className={`relative rounded-full px-2.5 lg:px-4 py-2 text-xs lg:text-[13px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                     isHighlighted
                       ? 'text-slate-950 font-semibold'
                       : isWhiteGlass
-                        ? 'text-slate-700 hover:text-slate-950 font-medium'
+                        ? 'text-slate-800 hover:text-slate-950 font-medium'
                         : 'text-slate-100/85 hover:text-white font-medium'
                   }`}
                 >
@@ -419,7 +419,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={handleLaunchTerminal}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
-              className={`group rounded-full px-4 sm:px-5 py-2.5 text-xs sm:text-[13px] font-semibold tracking-tight whitespace-nowrap shrink-0 inline-flex items-center gap-2 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+              className={`group rounded-full px-3 sm:px-4 lg:px-5 py-2.5 text-xs sm:text-[13px] font-semibold tracking-tight whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 isWhiteGlass
                   ? 'bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.18)]'
                   : 'bg-[#0D1018] hover:bg-[#141824] text-amber-50 border border-white/10 border-t-amber-400/40 shadow-[0_8px_20px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(251,191,36,0.28)]'

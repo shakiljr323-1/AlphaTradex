@@ -1622,7 +1622,7 @@ export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
         />
 
         {/* Visual Header Strip */}
-        <div className="relative z-10 px-4 py-3 border-b border-slate-800/80 flex items-center justify-between gap-3 text-xs">
+        <div className="relative z-10 px-4 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2.5 min-w-0">
             <AlphatradexCrestMark sizeClass="w-7 h-7" companyName={companyName} />
             <div className="min-w-0">
@@ -1634,7 +1634,7 @@ export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
               </div>
             </div>
           </div>
-          <span className="font-mono text-[11px] text-amber-300/90 whitespace-nowrap shrink-0">
+          <span className="hidden sm:inline font-mono text-[11px] text-amber-300/90 whitespace-nowrap shrink-0">
             Candles · Mining · Exchanger · BTC
           </span>
         </div>
@@ -1697,14 +1697,25 @@ export const AlphatradexLogo3D: React.FC<AlphatradexLogo3DProps> = ({
   }
 
   if (variant === 'badge') {
+    const isLight =
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-theme') === 'white-glass';
     return (
       <div className={`inline-flex items-center gap-2.5 ${className}`}>
         <AlphatradexCrestMark sizeClass={SIZE_MAP[size]} companyName={companyName} />
         <div className="min-w-0 leading-tight">
-          <div className="font-display font-extrabold text-sm tracking-tight text-white truncate">
+          <div
+            className={`font-display font-extrabold text-sm tracking-tight truncate ${
+              isLight ? 'text-slate-900' : 'text-white'
+            }`}
+          >
             {companyName}
           </div>
-          <div className="text-[10px] font-mono text-amber-400/90 tracking-wider uppercase truncate">
+          <div
+            className={`text-[10px] font-mono tracking-wider uppercase truncate ${
+              isLight ? 'text-amber-700' : 'text-amber-400/90'
+            }`}
+          >
             AI · Forex · Mining Vault
           </div>
         </div>

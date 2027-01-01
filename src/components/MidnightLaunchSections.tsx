@@ -254,24 +254,24 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
               </span>
             </div>
 
-            <div className="relative z-10 grid grid-cols-2 gap-2 my-1">
-              <div className="rounded-lg border border-amber-400/35 bg-black/55 px-2.5 py-2">
-                <div className="text-[9px] font-mono text-amber-200/80 uppercase">Core Silicon</div>
+            <div className="relative z-10 grid grid-cols-2 gap-2 mt-0.5 mb-7">
+              <div className="rounded-lg border border-amber-400/35 bg-black/55 px-2.5 py-2 min-w-0">
+                <div className="text-[9px] font-mono text-amber-200/80 uppercase truncate">Core Silicon</div>
                 <div className="text-[11px] font-mono font-bold text-white truncate mt-0.5">
                   {spec.architecture}
                 </div>
               </div>
-              <div className="rounded-lg border border-emerald-400/35 bg-emerald-950/45 px-2.5 py-2">
-                <div className="text-[9px] font-mono text-emerald-200/80 uppercase">200-Day Yield</div>
-                <div className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums mt-0.5">
+              <div className="rounded-lg border border-emerald-400/35 bg-emerald-950/45 px-2.5 py-2 min-w-0">
+                <div className="text-[9px] font-mono text-emerald-200/80 uppercase truncate">200-Day Yield</div>
+                <div className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums truncate mt-0.5">
                   ${totalProjectedUsd.toLocaleString()}
                 </div>
               </div>
             </div>
 
-            <div className="relative z-10 flex items-center justify-between text-[10px] font-mono text-amber-100/85">
-              <span>Rail: {spec.settlementRail}</span>
-              <span className="text-amber-300 font-bold tabular-nums">
+            <div className="relative z-10 flex items-center justify-between gap-2 text-[10px] font-mono text-amber-100/85">
+              <span className="min-w-0 truncate">Rail: {spec.settlementRail}</span>
+              <span className="text-amber-300 font-bold tabular-nums shrink-0 whitespace-nowrap">
                 {spec.dailyPercent}% Mon–Fri
               </span>
             </div>
@@ -284,7 +284,7 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
             aria-hidden="true"
           />
 
-          {/* Draggable X-Ray Lens Handle (touch-action: none strictly on handle!) */}
+          {/* Draggable X-Ray Lens Handle (positioned cleanly below the metric cards to avoid overlap) */}
           <button
             type="button"
             role="slider"
@@ -304,9 +304,9 @@ const XRayNodeCard: React.FC<XRayNodeCardProps> = ({ spec, onReserve }) => {
               if (e.key === 'ArrowLeft') setLensPct((v) => Math.max(8, v - 8));
               if (e.key === 'ArrowRight') setLensPct((v) => Math.min(92, v + 8));
             }}
-            className={`touch-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full border-2 flex items-center justify-center cursor-ew-resize transition-transform active:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${accentStyles.handle}`}
+            className={`touch-none absolute top-[72%] -translate-x-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full border-2 flex items-center justify-center cursor-ew-resize transition-transform active:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${accentStyles.handle}`}
           >
-            <MoveHorizontal className="w-4 h-4" />
+            <MoveHorizontal className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
