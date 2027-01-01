@@ -1,0 +1,7 @@
+{
+"name": "alphatrdx",
+"compatibility_date": "2027-01-01",
+"routes": [
+"alphatrdx.com/api/send-email*"
+]
+}
