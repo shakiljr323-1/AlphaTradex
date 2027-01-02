@@ -546,14 +546,14 @@ export const UserVaultDashboard: React.FC<UserVaultDashboardProps> = ({
   const totalProjectedReturn = useMemo(
     () =>
       activeInvestments.reduce(
-        (acc, inv) => acc + ((inv.capital * inv.dailyPercent) / 100) * (inv.totalProfitDays || 200),
+        (acc, inv) => acc + getInvestmentMetrics(inv).projectedTotalReturn,
         0
       ) +
       activeBoosterNodes.reduce(
-        (acc, n) => acc + ((n.capital * n.dailyPercent) / 100) * (n.totalProfitDays || 200),
+        (acc, n) => acc + getBoosterMetrics(n).projectedTotalReturn,
         0
       ),
-    [activeInvestments, activeBoosterNodes]
+    [activeInvestments, activeBoosterNodes, platformConfig.globalPaused, platformConfig.packages, platformConfig.boosterConfig]
   );
 
   const totalDailyTargetUsd = useMemo(

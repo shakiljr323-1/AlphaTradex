@@ -26,6 +26,7 @@ import {
 } from '../types/platform';
 import { CoinMiningStage3D } from './CoinMiningStage3D';
 import { TermsAgreementCheckbox } from './TermsAndConditionsView';
+import { computeCoinStakeMetrics } from '../utils/investmentMath';
 
 const THEME_STYLES: Record<
   BannerAdTheme,
@@ -872,28 +873,15 @@ export const AlphatradexCoinHub: React.FC<AlphatradexCoinHubProps> = ({
                 ) : (
                   <div className="space-y-3">
                     {coinMiningStakes.map((stake) => {
-                      const MS_PER_DAY = 86_400_000;
-                      const maxEndMs = stake.startedAtMs + stake.durationDays * MS_PER_DAY;
-                      const effectiveNow = Math.min(nowMs, maxEndMs);
-                      const elapsedDays = Math.floor((effectiveNow - stake.startedAtMs) / MS_PER_DAY);
-                      const claimedDays = Math.floor((stake.lastClaimAtMs - stake.startedAtMs) / MS_PER_DAY);
-                      const claimableDays =
-                        stake.status === 'active' ? Math.max(0, elapsedDays - claimedDays) : 0;
-
-                      const dailyUsd = (stake.principalUsd * stake.dailyInterestPercent) / 100;
-                      const claimableUsd = Number((dailyUsd * claimableDays).toFixed(2));
-                      const claimableCoins = Number(
-                        (((stake.principalUsd * stake.coinBonusPerUsd) / stake.durationDays) * claimableDays).toFixed(2)
-                      );
-
-                      const nextUnlockAtMs = stake.startedAtMs + (elapsedDays + 1) * MS_PER_DAY;
-                      const countdownMs = stake.status === 'active' && elapsedDays < stake.durationDays
-                        ? Math.max(0, nextUnlockAtMs - nowMs)
-                        : 0;
-                      const progressPct = Math.min(
-                        100,
-                        Math.round((Math.min(stake.durationDays, elapsedDays) / Math.max(1, stake.durationDays)) * 100)
-                      );
+                      const {
+                        elapsedDays,
+                        claimableDays,
+                        dailyUsd,
+                        claimableUsd,
+                        claimableCoins,
+                        countdownMs,
+                        progressPct,
+                      } = computeCoinStakeMetrics(stake, nowMs);
 
                       return (
                         <div
@@ -901,7 +889,7 @@ export const AlphatradexCoinHub: React.FC<AlphatradexCoinHubProps> = ({
                           className="p-4 rounded-xl border border-slate-700/80 bg-slate-900/75 space-y-3 text-xs"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <Award className="w-4 h-4 text-amber-400 shrink-0" />
                               <span className="font-display font-bold text-white text-sm">
                                 {stake.planName}
@@ -909,6 +897,14 @@ export const AlphatradexCoinHub: React.FC<AlphatradexCoinHubProps> = ({
                               <span className="font-mono text-slate-400 tabular-nums">
                                 ${stake.principalUsd.toFixed(2)} · {stake.dailyInterestPercent}%/d
                               </span>
+                              {stake.rateChangedAtMs ? (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[10px] font-mono text-sky-300"
+                                  title={`Past profit locked ($${(stake.accruedUsdLocked ?? 0).toFixed(2)} through day ${stake.accruedDaysLocked ?? 0}). New rate applies to future cycles only.`}
+                                >
+                                  Rate adjusted · past profit locked
+                                </span>
+                              ) : null}
                             </div>
                             <span
                               className={`px-2 py-0.5 rounded font-mono font-semibold text-[11px] uppercase ${

@@ -108,6 +108,7 @@ import {
   MarketingCardsConfig,
   MarketingCardTemplateConfig,
   MarketingCardThemeId,
+  ProfitRateChangeEntry,
   MemeCoinInvestment,
   MemeLaunchpadChain,
   MemeLaunchpadConfig,
@@ -158,6 +159,7 @@ import {
 import {
   boosterNodeToInvestment,
   computeCapitalWithdrawalBreakdown,
+  computeCoinStakeMetrics,
   computeInvestmentMetrics,
   DEFAULT_CAPITAL_WITHDRAWAL_FEE_PERCENT,
   evaluateProfitClaimEligibility,
@@ -723,6 +725,21 @@ interface PlatformContextValue {
   ) => Promise<void>;
   claimBoosterProfit: (node: BoosterNode) => Promise<number>;
   toggleBoosterNodeTurbo: (nodeId: string, turboMode: boolean) => Promise<void>;
+  adminUpdateRunningInvestmentRates: (params: {
+    targetIds: string[];
+    newDailyPercent: number;
+    scopeLabel?: string;
+  }) => Promise<{ updatedCount: number; skippedCount: number }>;
+  adminUpdateRunningBoosterRates: (params: {
+    targetIds: string[];
+    newDailyPercent: number;
+    scopeLabel?: string;
+  }) => Promise<{ updatedCount: number; skippedCount: number }>;
+  adminUpdateRunningCoinStakeRates: (params: {
+    targetIds: string[];
+    newDailyPercent: number;
+    scopeLabel?: string;
+  }) => Promise<{ updatedCount: number; skippedCount: number }>;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -4400,21 +4417,14 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const MS_PER_DAY = 86_400_000;
     const nowMs = Date.now();
-    const maxEndMs = stake.startedAtMs + stake.durationDays * MS_PER_DAY;
-    const effectiveNowMs = Math.min(nowMs, maxEndMs);
-    const totalElapsedDays = Math.floor((effectiveNowMs - stake.startedAtMs) / MS_PER_DAY);
-    const alreadyClaimedDays = Math.floor((stake.lastClaimAtMs - stake.startedAtMs) / MS_PER_DAY);
-    const claimableDays = Math.max(0, totalElapsedDays - alreadyClaimedDays);
+    const preMetrics = computeCoinStakeMetrics(stake, nowMs);
 
-    if (claimableDays <= 0) {
+    if (preMetrics.claimableDays <= 0) {
       throw new Error('Daily mining interest unlocks every 24 hours. Check countdown for next claim.');
     }
 
-    const dailyUsd = (stake.principalUsd * stake.dailyInterestPercent) / 100;
-    const claimUsd = Number((dailyUsd * claimableDays).toFixed(2));
-    const claimCoins = Number(((stake.principalUsd * stake.coinBonusPerUsd) / stake.durationDays * claimableDays).toFixed(2));
-    const nextLastClaimMs = stake.startedAtMs + totalElapsedDays * MS_PER_DAY;
-    const nextStatus = totalElapsedDays >= stake.durationDays ? 'completed' : 'active';
+    let claimedUsdResult = 0;
+    let claimedCoinsResult = 0;
 
     try {
       await runTransaction(db, async (tx) => {
@@ -4424,9 +4434,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const userSnap = await tx.get(userRef);
         if (!stakeSnap.exists() || !userSnap.exists()) throw new Error('Mining stake missing.');
 
-        const curStake = stakeSnap.data() as CoinMiningStake;
+        const curStake = { id: stake.id, ...(stakeSnap.data() as Omit<CoinMiningStake, 'id'>) } as CoinMiningStake;
         if (curStake.status !== 'active') throw new Error('Mining stake already completed.');
+        const curMetrics = computeCoinStakeMetrics(curStake, nowMs);
+        if (curMetrics.claimableDays <= 0) {
+          throw new Error('Daily mining interest unlocks every 24 hours. Check countdown for next claim.');
+        }
+
         const curUser = userSnap.data() as UserProfile;
+        const claimUsd = curMetrics.claimableUsd;
+        const claimCoins = curMetrics.claimableCoins;
+        const nextLastClaimMs = curStake.startedAtMs + curMetrics.elapsedDays * MS_PER_DAY;
+        const nextStatus = curMetrics.elapsedDays >= curStake.durationDays ? 'completed' : 'active';
 
         tx.update(stakeRef, {
           claimedUsd: Number(((curStake.claimedUsd || 0) + claimUsd).toFixed(2)),
@@ -4436,13 +4455,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: serverTimestamp(),
         });
 
-        tx.update(userRef, {
-          profitBalance: Number(((Number(curUser.profitBalance) || 0) + claimUsd).toFixed(2)),
-          updatedAt: serverTimestamp(),
-        });
+        if (claimUsd > 0) {
+          tx.update(userRef, {
+            profitBalance: Number(((Number(curUser.profitBalance) || 0) + claimUsd).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        claimedUsdResult = claimUsd;
+        claimedCoinsResult = claimCoins;
       });
 
-      return { claimedUsd: claimUsd, claimedCoins: claimCoins };
+      return { claimedUsd: claimedUsdResult, claimedCoins: claimedCoinsResult };
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `coinMiningStakes/${stake.id}`);
     }
@@ -8850,6 +8874,222 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  const normalizeSafeDailyRate = (raw: number): number => {
+    const val = Number(Number(raw).toFixed(4));
+    if (!Number.isFinite(val) || val < 0.01 || val > 50) {
+      throw new Error('Daily profit % must be between 0.01% and 50%.');
+    }
+    return val;
+  };
+
+  const adminUpdateRunningInvestmentRates = async (params: {
+    targetIds: string[];
+    newDailyPercent: number;
+    scopeLabel?: string;
+  }): Promise<{ updatedCount: number; skippedCount: number }> => {
+    if (!isAdminUser) throw new Error('Super Admin access required.');
+    const rate = normalizeSafeDailyRate(params.newDailyPercent);
+    const uniqueIds = Array.from(new Set(params.targetIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return { updatedCount: 0, skippedCount: 0 };
+    }
+
+    const nowMs = Date.now();
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    for (const invId of uniqueIds) {
+      try {
+        const updated = await runTransaction(db, async (tx) => {
+          const ref = doc(db, 'investments', invId);
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return false;
+          const curInv = { id: invId, ...(snap.data() as Omit<Investment, 'id'>) } as Investment;
+          if (curInv.status !== 'active' && curInv.status !== 'capital_requested') return false;
+
+          const curMetrics = computeInvestmentMetrics(curInv, platformConfig.globalPaused, nowMs);
+          const prevRate = Number(curInv.dailyPercent) || 0;
+          const entry: ProfitRateChangeEntry = {
+            dailyPercent: rate,
+            previousDailyPercent: prevRate,
+            effectiveFromMs: nowMs,
+            lockedDays: curMetrics.completedProfitDays,
+            lockedProfitUsd: curMetrics.totalProfitGenerated,
+          };
+          const prevHistory = Array.isArray(curInv.rateHistory) ? curInv.rateHistory : [];
+          const nextHistory = [...prevHistory, entry].slice(-20);
+
+          tx.update(ref, {
+            dailyPercent: rate,
+            accruedProfitLockedUsd: curMetrics.totalProfitGenerated,
+            accruedDaysLocked: curMetrics.completedProfitDays,
+            rateChangedAtMs: nowMs,
+            rateHistory: nextHistory,
+            updatedAt: serverTimestamp(),
+          });
+          return true;
+        });
+        if (updated) updatedCount += 1;
+        else skippedCount += 1;
+      } catch (err) {
+        console.warn(`Skipped investment rate update for ${invId}:`, err);
+        skippedCount += 1;
+      }
+    }
+
+    if (updatedCount > 0) {
+      await recordAdminAudit({
+        action: 'UPDATE_RUNNING_AI_RATE',
+        targetUid: uniqueIds.length === 1 ? uniqueIds[0] : 'BULK',
+        targetLabel: params.scopeLabel || `${updatedCount} AI Package(s)`,
+        details: `Safe rate update to ${rate}%/day (past accrued profit locked). Updated: ${updatedCount}, Skipped: ${skippedCount}.`,
+        amountUsd: 0,
+      });
+    }
+
+    return { updatedCount, skippedCount };
+  };
+
+  const adminUpdateRunningBoosterRates = async (params: {
+    targetIds: string[];
+    newDailyPercent: number;
+    scopeLabel?: string;
+  }): Promise<{ updatedCount: number; skippedCount: number }> => {
+    if (!isAdminUser) throw new Error('Super Admin access required.');
+    const rate = normalizeSafeDailyRate(params.newDailyPercent);
+    const uniqueIds = Array.from(new Set(params.targetIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return { updatedCount: 0, skippedCount: 0 };
+    }
+
+    const nowMs = Date.now();
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    for (const nodeId of uniqueIds) {
+      try {
+        const updated = await runTransaction(db, async (tx) => {
+          const ref = doc(db, 'boosterNodes', nodeId);
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return false;
+          const curNode = { id: nodeId, ...(snap.data() as Omit<BoosterNode, 'id'>) } as BoosterNode;
+          if (curNode.status !== 'active' && curNode.status !== 'capital_requested') return false;
+
+          const curMetrics = computeInvestmentMetrics(
+            boosterNodeToInvestment(curNode),
+            platformConfig.globalPaused,
+            nowMs
+          );
+          const prevRate = Number(curNode.dailyPercent) || 0;
+          const entry: ProfitRateChangeEntry = {
+            dailyPercent: rate,
+            previousDailyPercent: prevRate,
+            effectiveFromMs: nowMs,
+            lockedDays: curMetrics.completedProfitDays,
+            lockedProfitUsd: curMetrics.totalProfitGenerated,
+          };
+          const prevHistory = Array.isArray(curNode.rateHistory) ? curNode.rateHistory : [];
+          const nextHistory = [...prevHistory, entry].slice(-20);
+
+          tx.update(ref, {
+            dailyPercent: rate,
+            accruedProfitLockedUsd: curMetrics.totalProfitGenerated,
+            accruedDaysLocked: curMetrics.completedProfitDays,
+            rateChangedAtMs: nowMs,
+            rateHistory: nextHistory,
+            updatedAt: serverTimestamp(),
+          });
+          return true;
+        });
+        if (updated) updatedCount += 1;
+        else skippedCount += 1;
+      } catch (err) {
+        console.warn(`Skipped booster rate update for ${nodeId}:`, err);
+        skippedCount += 1;
+      }
+    }
+
+    if (updatedCount > 0) {
+      await recordAdminAudit({
+        action: 'UPDATE_RUNNING_BOOSTER_RATE',
+        targetUid: uniqueIds.length === 1 ? uniqueIds[0] : 'BULK',
+        targetLabel: params.scopeLabel || `${updatedCount} Booster Node(s)`,
+        details: `Safe rate update to ${rate}%/day (past accrued profit locked). Updated: ${updatedCount}, Skipped: ${skippedCount}.`,
+        amountUsd: 0,
+      });
+    }
+
+    return { updatedCount, skippedCount };
+  };
+
+  const adminUpdateRunningCoinStakeRates = async (params: {
+    targetIds: string[];
+    newDailyPercent: number;
+    scopeLabel?: string;
+  }): Promise<{ updatedCount: number; skippedCount: number }> => {
+    if (!isAdminUser) throw new Error('Super Admin access required.');
+    const rate = normalizeSafeDailyRate(params.newDailyPercent);
+    const uniqueIds = Array.from(new Set(params.targetIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return { updatedCount: 0, skippedCount: 0 };
+    }
+
+    const nowMs = Date.now();
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    for (const stakeId of uniqueIds) {
+      try {
+        const updated = await runTransaction(db, async (tx) => {
+          const ref = doc(db, 'coinMiningStakes', stakeId);
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return false;
+          const curStake = { id: stakeId, ...(snap.data() as Omit<CoinMiningStake, 'id'>) } as CoinMiningStake;
+          if (curStake.status !== 'active') return false;
+
+          const curMetrics = computeCoinStakeMetrics(curStake, nowMs);
+          const prevRate = Number(curStake.dailyInterestPercent) || 0;
+          const entry: ProfitRateChangeEntry = {
+            dailyPercent: rate,
+            previousDailyPercent: prevRate,
+            effectiveFromMs: nowMs,
+            lockedDays: curMetrics.elapsedDays,
+            lockedProfitUsd: curMetrics.totalEarnedUsd,
+          };
+          const prevHistory = Array.isArray(curStake.rateHistory) ? curStake.rateHistory : [];
+          const nextHistory = [...prevHistory, entry].slice(-20);
+
+          tx.update(ref, {
+            dailyInterestPercent: rate,
+            accruedUsdLocked: curMetrics.totalEarnedUsd,
+            accruedDaysLocked: curMetrics.elapsedDays,
+            rateChangedAtMs: nowMs,
+            rateHistory: nextHistory,
+            updatedAt: serverTimestamp(),
+          });
+          return true;
+        });
+        if (updated) updatedCount += 1;
+        else skippedCount += 1;
+      } catch (err) {
+        console.warn(`Skipped coin mining stake rate update for ${stakeId}:`, err);
+        skippedCount += 1;
+      }
+    }
+
+    if (updatedCount > 0) {
+      await recordAdminAudit({
+        action: 'UPDATE_RUNNING_MINING_RATE',
+        targetUid: uniqueIds.length === 1 ? uniqueIds[0] : 'BULK',
+        targetLabel: params.scopeLabel || `${updatedCount} Mining Stake(s)`,
+        details: `Safe rate update to ${rate}%/day (past accrued profit locked). Updated: ${updatedCount}, Skipped: ${skippedCount}.`,
+        amountUsd: 0,
+      });
+    }
+
+    return { updatedCount, skippedCount };
+  };
+
   return (
     <PlatformContext.Provider
       value={{
@@ -8996,6 +9236,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activateBoosterNode,
         claimBoosterProfit,
         toggleBoosterNodeTurbo,
+        adminUpdateRunningInvestmentRates,
+        adminUpdateRunningBoosterRates,
+        adminUpdateRunningCoinStakeRates,
       }}
     >
       {children}

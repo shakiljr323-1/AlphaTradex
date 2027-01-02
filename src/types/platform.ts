@@ -440,6 +440,14 @@ export interface BoosterConfig {
   tiers: BoosterTierConfig[];
 }
 
+export interface ProfitRateChangeEntry {
+  dailyPercent: number;
+  previousDailyPercent: number;
+  effectiveFromMs: number;
+  lockedDays: number;
+  lockedProfitUsd: number;
+}
+
 export interface BoosterNode {
   id: string;
   uid: string;
@@ -449,6 +457,10 @@ export interface BoosterNode {
   boosterBrandSnapshot: string;
   capital: number;
   dailyPercent: number;
+  accruedProfitLockedUsd?: number;
+  accruedDaysLocked?: number;
+  rateChangedAtMs?: number;
+  rateHistory?: ProfitRateChangeEntry[];
   boostPowerLabel: string;
   totalProfitDays: number;
   capitalLockDays: number;
@@ -908,6 +920,10 @@ export interface Investment {
   packageName: string;
   capital: number;
   dailyPercent: number;
+  accruedProfitLockedUsd?: number;
+  accruedDaysLocked?: number;
+  rateChangedAtMs?: number;
+  rateHistory?: ProfitRateChangeEntry[];
   aiMode: string;
   totalProfitDays: number;
   capitalLockDays: number;
@@ -1119,6 +1135,10 @@ export interface CoinMiningStake {
   planName: string;
   principalUsd: number;
   dailyInterestPercent: number;
+  accruedUsdLocked?: number;
+  accruedDaysLocked?: number;
+  rateChangedAtMs?: number;
+  rateHistory?: ProfitRateChangeEntry[];
   durationDays: number;
   coinBonusPerUsd: number;
   claimedUsd: number;

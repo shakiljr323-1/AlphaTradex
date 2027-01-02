@@ -93,7 +93,12 @@ import {
   Web3VerifiedTx,
   Withdrawal,
 } from '../types/platform';
-import { formatTimestamp } from '../utils/investmentMath';
+import {
+  boosterNodeToInvestment,
+  computeCoinStakeMetrics,
+  computeInvestmentMetrics,
+  formatTimestamp,
+} from '../utils/investmentMath';
 import { getEffectiveReferralCode } from '../utils/referralCode';
 import { BannerAdSlot } from './AlphatradexCoinHub';
 import { CapitalRequestModal } from './CapitalRequestModal';
@@ -187,6 +192,9 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
     createPromoCode,
     updatePromoCode,
     deletePromoCode,
+    adminUpdateRunningInvestmentRates,
+    adminUpdateRunningBoosterRates,
+    adminUpdateRunningCoinStakeRates,
   } = usePlatform();
 
   const [tab, setTab] = useState<AdminTab>('overview');
@@ -235,6 +243,20 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
   const [balAmount, setBalAmount] = useState('');
   const [balReason, setBalReason] = useState('');
   const [suspendReasonDraft, setSuspendReasonDraft] = useState('');
+
+  const [aiBulkTierId, setAiBulkTierId] = useState<string>('all');
+  const [aiBulkRate, setAiBulkRate] = useState<string>('');
+  const [aiBulkBusy, setAiBulkBusy] = useState<boolean>(false);
+  const [aiBulkNote, setAiBulkNote] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [coinBulkPlanId, setCoinBulkPlanId] = useState<string>('all');
+  const [coinBulkRate, setCoinBulkRate] = useState<string>('');
+  const [coinBulkBusy, setCoinBulkBusy] = useState<boolean>(false);
+  const [coinBulkNote, setCoinBulkNote] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [pkgRateDrafts, setPkgRateDrafts] = useState<Record<string, string>>({});
+  const [pkgRateBusyId, setPkgRateBusyId] = useState<string | null>(null);
+  const [pkgRateNote, setPkgRateNote] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [quickGiftUser, setQuickGiftUser] = useState<UserProfile | null>(null);
   const [depositGiftTargetUid, setDepositGiftTargetUid] = useState('');
@@ -3098,6 +3120,142 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                 </div>
               </div>
 
+              {/* Safe Running AI Package Profit % Adjuster (Non-Retroactive) */}
+              {(() => {
+                const eligibleInvestments = allInvestments.filter((inv) => {
+                  const isRunning = inv.status === 'active' || inv.status === 'capital_requested';
+                  if (!isRunning) return false;
+                  if (aiBulkTierId === 'all') return true;
+                  return inv.packageId === aiBulkTierId;
+                });
+                const selectedTierName =
+                  aiBulkTierId === 'all'
+                    ? 'All Running AI Packages'
+                    : draftConfig.packages.find((p) => p.id === aiBulkTierId)?.name || aiBulkTierId;
+
+                const handleApplyBulkAiRate = async () => {
+                  const parsed = Number(aiBulkRate);
+                  if (!Number.isFinite(parsed) || parsed < 0.01 || parsed > 50) {
+                    setAiBulkNote({ type: 'err', text: 'Enter a valid daily % between 0.01 and 50.' });
+                    return;
+                  }
+                  if (eligibleInvestments.length === 0) {
+                    setAiBulkNote({ type: 'err', text: 'No running packages match the selected tier.' });
+                    return;
+                  }
+                  setAiBulkBusy(true);
+                  setAiBulkNote(null);
+                  try {
+                    const res = await adminUpdateRunningInvestmentRates({
+                      targetIds: eligibleInvestments.map((i) => i.id),
+                      newDailyPercent: parsed,
+                      scopeLabel: `${selectedTierName} (${eligibleInvestments.length})`,
+                    });
+                    const msg = `Safe rate applied: ${res.updatedCount} running package(s) set to ${parsed}%/day for future days only. Past profit is 100% locked.`;
+                    setAiBulkNote({ type: 'ok', text: msg });
+                    setStatusMsg({ type: 'ok', text: msg });
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Failed to update running package rates.';
+                    setAiBulkNote({ type: 'err', text: msg });
+                    setStatusMsg({ type: 'err', text: msg });
+                  } finally {
+                    setAiBulkBusy(false);
+                  }
+                };
+
+                return (
+                  <div className="bg-white border border-amber-200 rounded-2xl p-6 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-display font-bold text-slate-900 text-base flex items-center gap-2">
+                          <Lock className="w-4 h-4 text-amber-600" />
+                          <span>Adjust Running AI Packages (Safe — Future Days Only)</span>
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Changes the daily profit % on already-purchased active packages. Profit earned up to right now stays 100% locked — the new % only applies to future completed weekdays.
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-mono font-semibold text-amber-800">
+                        {eligibleInvestments.length} running match
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-5">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Target Running Package Tier
+                        </label>
+                        <select
+                          value={aiBulkTierId}
+                          onChange={(e) => {
+                            setAiBulkTierId(e.target.value);
+                            setAiBulkNote(null);
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+                        >
+                          <option value="all">
+                            All Running AI Packages ({allInvestments.filter((i) => i.status === 'active' || i.status === 'capital_requested').length})
+                          </option>
+                          {draftConfig.packages.map((p) => {
+                            const cnt = allInvestments.filter(
+                              (i) => (i.status === 'active' || i.status === 'capital_requested') && i.packageId === p.id
+                            ).length;
+                            return (
+                              <option key={p.id} value={p.id}>
+                                {p.name} ({cnt} running · default {p.dailyPercent}%)
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          New Daily % (Future Days)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min={0.01}
+                          max={50}
+                          placeholder="e.g. 1.2"
+                          value={aiBulkRate}
+                          onChange={(e) => {
+                            setAiBulkRate(e.target.value);
+                            setAiBulkNote(null);
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <button
+                          type="button"
+                          disabled={aiBulkBusy || eligibleInvestments.length === 0}
+                          onClick={handleApplyBulkAiRate}
+                          className="w-full px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          {aiBulkBusy ? 'Locking & Updating…' : 'Apply Safe % to Running'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {aiBulkNote && (
+                      <div
+                        className={`px-3 py-2 rounded-lg border text-xs ${
+                          aiBulkNote.type === 'ok'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-red-50 border-red-200 text-red-700'
+                        }`}
+                      >
+                        {aiBulkNote.text}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Referral & Mentor Commission Controls */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
@@ -4158,6 +4316,138 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                   })}
                 </div>
               </div>
+
+              {/* Safe Running Coin Mining Stakes Profit % Adjuster (Non-Retroactive) */}
+              {(() => {
+                const activeCoinStakes = allCoinStakes.filter((s) => s.status === 'active');
+                const eligibleStakes = activeCoinStakes.filter((s) =>
+                  coinBulkPlanId === 'all' ? true : s.planId === coinBulkPlanId
+                );
+                const selectedPlanName =
+                  coinBulkPlanId === 'all'
+                    ? 'All Active Mining Stakes'
+                    : (draftConfig.coinMiningPlans || []).find((p) => p.id === coinBulkPlanId)?.name || coinBulkPlanId;
+
+                const handleApplyBulkCoinRate = async () => {
+                  const parsed = Number(coinBulkRate);
+                  if (!Number.isFinite(parsed) || parsed < 0.01 || parsed > 50) {
+                    setCoinBulkNote({ type: 'err', text: 'Enter a valid daily % between 0.01 and 50.' });
+                    return;
+                  }
+                  if (eligibleStakes.length === 0) {
+                    setCoinBulkNote({ type: 'err', text: 'No active mining stakes match the selected plan.' });
+                    return;
+                  }
+                  setCoinBulkBusy(true);
+                  setCoinBulkNote(null);
+                  try {
+                    const res = await adminUpdateRunningCoinStakeRates({
+                      targetIds: eligibleStakes.map((s) => s.id),
+                      newDailyPercent: parsed,
+                      scopeLabel: `${selectedPlanName} (${eligibleStakes.length})`,
+                    });
+                    const msg = `Safe rate applied: ${res.updatedCount} active mining stake(s) set to ${parsed}%/day for future 24h cycles only. Past earned profit is locked.`;
+                    setCoinBulkNote({ type: 'ok', text: msg });
+                    setStatusMsg({ type: 'ok', text: msg });
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Failed to update mining stake rates.';
+                    setCoinBulkNote({ type: 'err', text: msg });
+                    setStatusMsg({ type: 'err', text: msg });
+                  } finally {
+                    setCoinBulkBusy(false);
+                  }
+                };
+
+                return (
+                  <div className="bg-white border border-amber-200 rounded-2xl p-6 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-display font-bold text-slate-900 text-base flex items-center gap-2">
+                          <Lock className="w-4 h-4 text-amber-600" />
+                          <span>Adjust Running Coin Mining Stakes (Safe — Future Days Only)</span>
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Updates the daily interest % on already-running mining stakes. Earned cycles up to right now stay locked — the new % only applies to future 24h cycles.
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-mono font-semibold text-amber-800">
+                        {eligibleStakes.length} active match
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-5">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Target Active Mining Plan
+                        </label>
+                        <select
+                          value={coinBulkPlanId}
+                          onChange={(e) => {
+                            setCoinBulkPlanId(e.target.value);
+                            setCoinBulkNote(null);
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+                        >
+                          <option value="all">
+                            All Active Mining Stakes ({activeCoinStakes.length})
+                          </option>
+                          {(draftConfig.coinMiningPlans || []).map((p) => {
+                            const cnt = activeCoinStakes.filter((s) => s.planId === p.id).length;
+                            return (
+                              <option key={p.id} value={p.id}>
+                                {p.name} ({cnt} active · default {p.dailyInterestPercent}%)
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          New Daily % (Future Cycles)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min={0.01}
+                          max={50}
+                          placeholder="e.g. 0.8"
+                          value={coinBulkRate}
+                          onChange={(e) => {
+                            setCoinBulkRate(e.target.value);
+                            setCoinBulkNote(null);
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <button
+                          type="button"
+                          disabled={coinBulkBusy || eligibleStakes.length === 0}
+                          onClick={handleApplyBulkCoinRate}
+                          className="w-full px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          {coinBulkBusy ? 'Locking & Updating…' : 'Apply Safe % to Active'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {coinBulkNote && (
+                      <div
+                        className={`px-3 py-2 rounded-lg border text-xs ${
+                          coinBulkNote.type === 'ok'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-red-50 border-red-200 text-red-700'
+                        }`}
+                      >
+                        {coinBulkNote.text}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
           )}
 
@@ -5847,6 +6137,8 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
         const cDeposits = allDeposits.filter((d) => d.uid === liveClient.uid);
         const cWithdrawals = allWithdrawals.filter((w) => w.uid === liveClient.uid);
         const cInvestments = allInvestments.filter((i) => i.uid === liveClient.uid);
+        const cBoosters = allBoosterNodes.filter((b) => b.uid === liveClient.uid);
+        const cCoinStakes = allCoinStakes.filter((s) => s.uid === liveClient.uid);
         const cForex = allForexTrades.filter((t) => t.uid === liveClient.uid);
 
         return (
@@ -5915,7 +6207,7 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                     { id: 'controls', label: 'Balance & Freeze Controls' },
                     { id: 'deposits', label: `Deposits (${cDeposits.length})` },
                     { id: 'withdrawals', label: `Withdrawals (${cWithdrawals.length})` },
-                    { id: 'packages', label: `Packages (${cInvestments.length})` },
+                    { id: 'packages', label: `Packages (${cInvestments.length + cBoosters.length + cCoinStakes.length})` },
                     { id: 'forex', label: `Forex (${cForex.length})` },
                   ] as const
                 ).map((st) => (
@@ -6299,27 +6591,261 @@ export const SuperAdminPanel: React.FC<{ onExitAdmin: (openPublicHome?: boolean)
                   </div>
                 )}
 
-                {manageClientSubTab === 'packages' && (
-                  <div className="space-y-2">
-                    {cInvestments.length === 0 ? (
-                      <p className="text-slate-500 py-4 text-center">No AI packages for this client.</p>
-                    ) : (
-                      cInvestments.map((inv) => (
-                        <div key={inv.id} className="p-3 rounded-lg border border-slate-200 flex justify-between items-center">
-                          <div>
-                            <div className="font-semibold text-slate-900">
-                              Pkg #{inv.packageNumber} · {inv.packageName} ({inv.status})
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {inv.dailyPercent}%/weekday · Claimed: ${inv.claimedProfit.toFixed(2)}
-                            </div>
-                          </div>
-                          <div className="font-mono font-bold tabular-nums">${inv.capital.toFixed(2)}</div>
+                {manageClientSubTab === 'packages' && (() => {
+                  const saveSingleRate = async (
+                    kind: 'ai' | 'booster' | 'mining',
+                    id: string,
+                    label: string,
+                    fallbackRate: number
+                  ) => {
+                    const draftKey = `${kind}:${id}`;
+                    const rawVal = pkgRateDrafts[draftKey] ?? String(fallbackRate);
+                    const parsed = Number(rawVal);
+                    if (!Number.isFinite(parsed) || parsed < 0.01 || parsed > 50) {
+                      setPkgRateNote({ type: 'err', text: 'Enter a valid daily % between 0.01 and 50.' });
+                      return;
+                    }
+                    setPkgRateBusyId(draftKey);
+                    setPkgRateNote(null);
+                    try {
+                      if (kind === 'ai') {
+                        await adminUpdateRunningInvestmentRates({
+                          targetIds: [id],
+                          newDailyPercent: parsed,
+                          scopeLabel: `${liveClient.fullName} · ${label}`,
+                        });
+                      } else if (kind === 'booster') {
+                        await adminUpdateRunningBoosterRates({
+                          targetIds: [id],
+                          newDailyPercent: parsed,
+                          scopeLabel: `${liveClient.fullName} · ${label}`,
+                        });
+                      } else {
+                        await adminUpdateRunningCoinStakeRates({
+                          targetIds: [id],
+                          newDailyPercent: parsed,
+                          scopeLabel: `${liveClient.fullName} · ${label}`,
+                        });
+                      }
+                      const msg = `Saved ${parsed}%/day (Safe) on ${label}. Profit earned up to now is locked.`;
+                      setPkgRateNote({ type: 'ok', text: msg });
+                      setStatusMsg({ type: 'ok', text: msg });
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : 'Failed to update package rate.';
+                      setPkgRateNote({ type: 'err', text: msg });
+                    } finally {
+                      setPkgRateBusyId(null);
+                    }
+                  };
+
+                  return (
+                    <div className="space-y-4">
+                      <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+                        <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>
+                          Safe Adjustment: Profit already earned stays locked. New daily % applies only to future completed days/cycles.
+                        </span>
+                      </div>
+
+                      {pkgRateNote && (
+                        <div
+                          className={`px-3 py-2 rounded-lg border text-xs ${
+                            pkgRateNote.type === 'ok'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : 'bg-red-50 border-red-200 text-red-700'
+                          }`}
+                        >
+                          {pkgRateNote.text}
                         </div>
-                      ))
-                    )}
-                  </div>
-                )}
+                      )}
+
+                      {/* AI Trading Packages */}
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          AI Trading Packages ({cInvestments.length})
+                        </div>
+                        {cInvestments.length === 0 ? (
+                          <p className="text-slate-500 py-2 text-xs">No AI packages for this client.</p>
+                        ) : (
+                          cInvestments.map((inv) => {
+                            const draftKey = `ai:${inv.id}`;
+                            const metrics = computeInvestmentMetrics(inv, platformConfig.globalPaused);
+                            const isRunning = inv.status === 'active' || inv.status === 'capital_requested';
+                            return (
+                              <div key={inv.id} className="p-3 rounded-lg border border-slate-200 space-y-2">
+                                <div className="flex flex-wrap justify-between items-center gap-2">
+                                  <div>
+                                    <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                                      <span>Pkg #{inv.packageNumber} · {inv.packageName} ({inv.status})</span>
+                                      {inv.rateChangedAtMs ? (
+                                        <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-[10px] font-mono text-sky-700">
+                                          Locked ${Number(inv.accruedProfitLockedUsd || 0).toFixed(2)} @ d{inv.accruedDaysLocked ?? 0}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                      {inv.dailyPercent}%/weekday · Earned: ${metrics.totalProfitGenerated.toFixed(2)} · Claimed: ${inv.claimedProfit.toFixed(2)}
+                                    </div>
+                                  </div>
+                                  <div className="font-mono font-bold tabular-nums text-slate-900">${inv.capital.toFixed(2)}</div>
+                                </div>
+                                {isRunning && (
+                                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                                    <span className="text-[11px] text-slate-500">New %/day:</span>
+                                    <input
+                                      type="number"
+                                      step="0.05"
+                                      min={0.01}
+                                      max={50}
+                                      value={pkgRateDrafts[draftKey] ?? String(inv.dailyPercent)}
+                                      onChange={(e) =>
+                                        setPkgRateDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))
+                                      }
+                                      className="w-24 px-2 py-1 rounded border border-slate-200 bg-white font-mono text-xs text-slate-900"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={pkgRateBusyId === draftKey}
+                                      onClick={() =>
+                                        saveSingleRate('ai', inv.id, `Pkg #${inv.packageNumber} (${inv.packageName})`, inv.dailyPercent)
+                                      }
+                                      className="px-3 py-1 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-semibold"
+                                    >
+                                      {pkgRateBusyId === draftKey ? 'Saving…' : 'Save % (Safe)'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {/* Booster Nodes */}
+                      <div className="space-y-2 pt-2 border-t border-slate-200">
+                        <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          ATX Booster Nodes ({cBoosters.length})
+                        </div>
+                        {cBoosters.length === 0 ? (
+                          <p className="text-slate-500 py-2 text-xs">No booster nodes for this client.</p>
+                        ) : (
+                          cBoosters.map((node) => {
+                            const draftKey = `booster:${node.id}`;
+                            const metrics = computeInvestmentMetrics(
+                              boosterNodeToInvestment(node),
+                              platformConfig.globalPaused
+                            );
+                            const isRunning = node.status === 'active' || node.status === 'capital_requested';
+                            return (
+                              <div key={node.id} className="p-3 rounded-lg border border-slate-200 space-y-2">
+                                <div className="flex flex-wrap justify-between items-center gap-2">
+                                  <div>
+                                    <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                                      <span>{node.tierName} ({node.status})</span>
+                                      {node.rateChangedAtMs ? (
+                                        <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-[10px] font-mono text-sky-700">
+                                          Locked ${Number(node.accruedProfitLockedUsd || 0).toFixed(2)} @ d{node.accruedDaysLocked ?? 0}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                      {node.dailyPercent}%/weekday · Earned: ${metrics.totalProfitGenerated.toFixed(2)} · Claimed: ${Number(node.claimedProfit || 0).toFixed(2)}
+                                    </div>
+                                  </div>
+                                  <div className="font-mono font-bold tabular-nums text-slate-900">${Number(node.capital || 0).toFixed(2)}</div>
+                                </div>
+                                {isRunning && (
+                                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                                    <span className="text-[11px] text-slate-500">New %/day:</span>
+                                    <input
+                                      type="number"
+                                      step="0.05"
+                                      min={0.01}
+                                      max={50}
+                                      value={pkgRateDrafts[draftKey] ?? String(node.dailyPercent)}
+                                      onChange={(e) =>
+                                        setPkgRateDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))
+                                      }
+                                      className="w-24 px-2 py-1 rounded border border-slate-200 bg-white font-mono text-xs text-slate-900"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={pkgRateBusyId === draftKey}
+                                      onClick={() => saveSingleRate('booster', node.id, node.tierName, node.dailyPercent)}
+                                      className="px-3 py-1 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-semibold"
+                                    >
+                                      {pkgRateBusyId === draftKey ? 'Saving…' : 'Save % (Safe)'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {/* Coin Mining Stakes */}
+                      <div className="space-y-2 pt-2 border-t border-slate-200">
+                        <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Coin Mining Stakes ({cCoinStakes.length})
+                        </div>
+                        {cCoinStakes.length === 0 ? (
+                          <p className="text-slate-500 py-2 text-xs">No coin mining stakes for this client.</p>
+                        ) : (
+                          cCoinStakes.map((stake) => {
+                            const draftKey = `mining:${stake.id}`;
+                            const metrics = computeCoinStakeMetrics(stake);
+                            const isRunning = stake.status === 'active';
+                            return (
+                              <div key={stake.id} className="p-3 rounded-lg border border-slate-200 space-y-2">
+                                <div className="flex flex-wrap justify-between items-center gap-2">
+                                  <div>
+                                    <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                                      <span>{stake.planName} ({stake.status})</span>
+                                      {stake.rateChangedAtMs ? (
+                                        <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-[10px] font-mono text-sky-700">
+                                          Locked ${Number(stake.accruedUsdLocked || 0).toFixed(2)} @ d{stake.accruedDaysLocked ?? 0}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                      {stake.dailyInterestPercent}%/24h · Earned: ${metrics.totalEarnedUsd.toFixed(2)} · Claimed: ${Number(stake.claimedUsd || 0).toFixed(2)}
+                                    </div>
+                                  </div>
+                                  <div className="font-mono font-bold tabular-nums text-slate-900">${Number(stake.principalUsd || 0).toFixed(2)}</div>
+                                </div>
+                                {isRunning && (
+                                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                                    <span className="text-[11px] text-slate-500">New %/24h:</span>
+                                    <input
+                                      type="number"
+                                      step="0.05"
+                                      min={0.01}
+                                      max={50}
+                                      value={pkgRateDrafts[draftKey] ?? String(stake.dailyInterestPercent)}
+                                      onChange={(e) =>
+                                        setPkgRateDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))
+                                      }
+                                      className="w-24 px-2 py-1 rounded border border-slate-200 bg-white font-mono text-xs text-slate-900"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={pkgRateBusyId === draftKey}
+                                      onClick={() => saveSingleRate('mining', stake.id, stake.planName, stake.dailyInterestPercent)}
+                                      className="px-3 py-1 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-semibold"
+                                    >
+                                      {pkgRateBusyId === draftKey ? 'Saving…' : 'Save % (Safe)'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {manageClientSubTab === 'forex' && (
                   <div className="space-y-2">

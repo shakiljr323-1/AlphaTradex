@@ -8,11 +8,13 @@ import {
   Cpu,
   Flame,
   Layers,
+  Lock,
   Minus,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Undo2,
@@ -98,7 +100,7 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
   allBoosterNodes,
   onNotify,
 }) => {
-  const { platformConfig, updatePlatformConfigSection } = usePlatform();
+  const { platformConfig, updatePlatformConfigSection, adminUpdateRunningBoosterRates } = usePlatform();
 
   const [fetchedConfig, setFetchedConfig] = useState<BoosterConfig>(() =>
     normalizeFetchedBooster(platformConfig)
@@ -112,6 +114,11 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
   const [saving, setSaving] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const [localNotice, setLocalNotice] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [bulkTierId, setBulkTierId] = useState<string>('all');
+  const [bulkRate, setBulkRate] = useState<string>('');
+  const [bulkBusy, setBulkBusy] = useState<boolean>(false);
+  const [nodeRateDrafts, setNodeRateDrafts] = useState<Record<string, string>>({});
+  const [nodeRateBusyId, setNodeRateBusyId] = useState<string | null>(null);
 
   // Direct real-time Firestore subscription to modular platform_config/boosters (with legacy fallback)
   useEffect(() => {
@@ -981,86 +988,266 @@ export const BoosterManagement: React.FC<BoosterManagementProps> = ({
       </div>
 
       {/* Section 3: Active Deployed User Booster Nodes */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-sm">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Activity className="h-4 w-4 text-emerald-600" />
-            <span>Live Deployed {displayBrand} Nodes ({allBoosterNodes.length})</span>
-          </h3>
-          <p className="text-xs text-slate-500">
-            Updated tier names and daily yield rates propagate immediately to all User Dashboards for live previews and new activations.
-          </p>
-        </div>
+      {(() => {
+        const runningNodes = allBoosterNodes.filter(
+          (n) => n.status === 'active' || n.status === 'capital_requested'
+        );
+        const matchingNodes = runningNodes.filter((n) =>
+          bulkTierId === 'all' ? true : n.tierId === bulkTierId
+        );
 
-        {allBoosterNodes.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-500">
-            No users have activated a {displayBrand} node yet.
+        const handleApplyBulkBoosterRate = async () => {
+          const parsed = Number(bulkRate);
+          if (!Number.isFinite(parsed) || parsed < 0.01 || parsed > 50) {
+            const msg = 'Enter a valid daily % between 0.01 and 50.';
+            setLocalNotice({ type: 'err', msg });
+            onNotify?.('err', msg);
+            return;
+          }
+          if (matchingNodes.length === 0) {
+            const msg = 'No running booster nodes match the selected tier.';
+            setLocalNotice({ type: 'err', msg });
+            onNotify?.('err', msg);
+            return;
+          }
+          setBulkBusy(true);
+          try {
+            const tierName =
+              bulkTierId === 'all'
+                ? `All Running ${displayBrand} Nodes`
+                : draft.tiers.find((t) => t.id === bulkTierId)?.name || bulkTierId;
+            const res = await adminUpdateRunningBoosterRates({
+              targetIds: matchingNodes.map((n) => n.id),
+              newDailyPercent: parsed,
+              scopeLabel: `${tierName} (${matchingNodes.length})`,
+            });
+            const msg = `Safe rate applied: ${res.updatedCount} running node(s) set to ${parsed}%/day for future days only. Past profit is locked.`;
+            setLocalNotice({ type: 'ok', msg });
+            onNotify?.('ok', msg);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Failed to update running nodes.';
+            setLocalNotice({ type: 'err', msg });
+            onNotify?.('err', msg);
+          } finally {
+            setBulkBusy(false);
+          }
+        };
+
+        const handleSaveSingleNodeRate = async (node: BoosterNode) => {
+          const rawVal = nodeRateDrafts[node.id] ?? String(node.dailyPercent);
+          const parsed = Number(rawVal);
+          if (!Number.isFinite(parsed) || parsed < 0.01 || parsed > 50) {
+            const msg = 'Enter a valid daily % between 0.01 and 50.';
+            setLocalNotice({ type: 'err', msg });
+            onNotify?.('err', msg);
+            return;
+          }
+          setNodeRateBusyId(node.id);
+          try {
+            await adminUpdateRunningBoosterRates({
+              targetIds: [node.id],
+              newDailyPercent: parsed,
+              scopeLabel: `${node.tierName} (${node.uid.slice(0, 8)})`,
+            });
+            const msg = `Saved ${parsed}%/day (Safe) on ${node.tierName}. Profit earned up to now is locked.`;
+            setLocalNotice({ type: 'ok', msg });
+            onNotify?.('ok', msg);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Failed to update node rate.';
+            setLocalNotice({ type: 'err', msg });
+            onNotify?.('err', msg);
+          } finally {
+            setNodeRateBusyId(null);
+          }
+        };
+
+        return (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Activity className="h-4 w-4 text-emerald-600" />
+                <span>Live Deployed {displayBrand} Nodes ({allBoosterNodes.length})</span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                Updated tier names and daily yield rates propagate immediately to all User Dashboards for live previews and new activations.
+              </p>
+            </div>
+
+            {/* Safe Running Nodes Rate Adjuster */}
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Adjust Running Nodes (Safe — Future Days Only)</span>
+                </div>
+                <span className="px-2 py-0.5 rounded bg-white border border-amber-200 font-mono text-[10px] font-semibold text-amber-800">
+                  {matchingNodes.length} running match
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div className="sm:col-span-5">
+                  <select
+                    value={bulkTierId}
+                    onChange={(e) => setBulkTierId(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+                  >
+                    <option value="all">
+                      All Running Nodes ({runningNodes.length})
+                    </option>
+                    {draft.tiers.map((t) => {
+                      const cnt = runningNodes.filter((n) => n.tierId === t.id).length;
+                      return (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({cnt} running · default {t.dailyPercent}%)
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={0.01}
+                    max={50}
+                    placeholder="New %/day"
+                    value={bulkRate}
+                    onChange={(e) => setBulkRate(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <button
+                    type="button"
+                    disabled={bulkBusy || matchingNodes.length === 0}
+                    onClick={handleApplyBulkBoosterRate}
+                    className="w-full px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    {bulkBusy ? 'Updating…' : 'Apply Safe %'}
+                  </button>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                Profit already accrued up to right now stays 100% locked; the new % applies only to future completed weekdays.
+              </p>
+            </div>
+
+            {allBoosterNodes.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-500">
+                No users have activated a {displayBrand} node yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 pr-3">Tier</th>
+                      <th className="py-2 pr-3">User UID</th>
+                      <th className="py-2 pr-3">Capital</th>
+                      <th className="py-2 pr-3">Daily Yield</th>
+                      <th className="py-2 pr-3">Claimed</th>
+                      <th className="py-2 pr-3">Safe % Edit</th>
+                      <th className="py-2 pr-3">Mode</th>
+                      <th className="py-2 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                    {allBoosterNodes.slice(0, 25).map((node) => {
+                      const isRunning = node.status === 'active' || node.status === 'capital_requested';
+                      return (
+                        <tr key={node.id}>
+                          <td className="py-2.5 pr-3 font-sans font-semibold text-slate-900">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span>{node.tierName}</span>
+                              <span className="font-mono text-[10px] text-slate-400">
+                                {node.boostPowerLabel}
+                              </span>
+                              {node.rateChangedAtMs ? (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-[9px] font-mono text-sky-700"
+                                  title={`Past profit locked ($${Number(node.accruedProfitLockedUsd || 0).toFixed(2)} through day ${node.accruedDaysLocked ?? 0}).`}
+                                >
+                                  Locked
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3 text-slate-500 text-[11px]">
+                            {node.uid.slice(0, 10)}…
+                          </td>
+                          <td className="py-2.5 pr-3 font-semibold text-slate-900">
+                            ${Number(node.capital || 0).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 pr-3 text-amber-700 font-semibold">
+                            {Number(node.dailyPercent || 0).toFixed(2)}%
+                          </td>
+                          <td className="py-2.5 pr-3 text-emerald-700 font-semibold">
+                            ${Number(node.claimedProfit || 0).toFixed(2)}
+                          </td>
+                          <td className="py-2.5 pr-3 font-sans">
+                            {isRunning ? (
+                              <div className="inline-flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  min={0.01}
+                                  max={50}
+                                  value={nodeRateDrafts[node.id] ?? String(node.dailyPercent)}
+                                  onChange={(e) =>
+                                    setNodeRateDrafts((prev) => ({
+                                      ...prev,
+                                      [node.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-16 px-1.5 py-1 rounded border border-slate-200 bg-white font-mono text-[11px] text-slate-900"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={nodeRateBusyId === node.id}
+                                  onClick={() => handleSaveSingleNodeRate(node)}
+                                  className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[10px] font-semibold"
+                                >
+                                  {nodeRateBusyId === node.id ? '…' : 'Save'}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3 font-sans">
+                            {node.turboMode ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-bold">
+                                <Flame className="h-3 w-3" />
+                                Turbo
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                Standard
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 text-right font-sans">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                                node.status === 'active'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 border border-slate-200'
+                              }`}
+                            >
+                              {node.status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-3">Tier</th>
-                  <th className="py-2 pr-3">User UID</th>
-                  <th className="py-2 pr-3">Capital</th>
-                  <th className="py-2 pr-3">Daily Yield</th>
-                  <th className="py-2 pr-3">Claimed</th>
-                  <th className="py-2 pr-3">Mode</th>
-                  <th className="py-2 text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-                {allBoosterNodes.slice(0, 25).map((node) => (
-                  <tr key={node.id}>
-                    <td className="py-2.5 pr-3 font-sans font-semibold text-slate-900">
-                      {node.tierName}
-                      <span className="ml-1.5 font-mono text-[10px] text-slate-400">
-                        {node.boostPowerLabel}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-3 text-slate-500 text-[11px]">
-                      {node.uid.slice(0, 10)}…
-                    </td>
-                    <td className="py-2.5 pr-3 font-semibold text-slate-900">
-                      ${Number(node.capital || 0).toLocaleString()}
-                    </td>
-                    <td className="py-2.5 pr-3 text-amber-700 font-semibold">
-                      {Number(node.dailyPercent || 0).toFixed(2)}%
-                    </td>
-                    <td className="py-2.5 pr-3 text-emerald-700 font-semibold">
-                      ${Number(node.claimedProfit || 0).toFixed(2)}
-                    </td>
-                    <td className="py-2.5 pr-3 font-sans">
-                      {node.turboMode ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-bold">
-                          <Flame className="h-3 w-3" />
-                          Turbo
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold">
-                          Standard
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 text-right font-sans">
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
-                          node.status === 'active'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200'
-                        }`}
-                      >
-                        {node.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        );
+      })()}
     </div>
   );
 };

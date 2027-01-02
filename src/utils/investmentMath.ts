@@ -1,4 +1,10 @@
-import { BoosterNode, BoosterTierConfig, Investment, InvestmentPackage } from '../types/platform';
+import {
+  BoosterNode,
+  BoosterTierConfig,
+  CoinMiningStake,
+  Investment,
+  InvestmentPackage,
+} from '../types/platform';
 
 export const DEFAULT_MIN_CLAIM_DAYS_BY_PACKAGE_ID: Record<string, number> = {
   starter: 0,
@@ -68,6 +74,7 @@ export interface InvestmentScheduleMetrics {
   dayScheduleStatus: 'Active Earning (Mon–Fri)' | 'Weekend Rest (Sat–Sun)' | 'Platform Paused' | 'Completed (200/200)';
   dailyDollarTarget: number;
   totalProfitGenerated: number;
+  projectedTotalReturn: number;
   unclaimedProfit: number;
   minClaimDays: number;
   daysRemainingForProfitClaim: number;
@@ -164,6 +171,10 @@ export function boosterNodeToInvestment(node: BoosterNode): Investment {
     packageName: node.tierName,
     capital: node.capital,
     dailyPercent: node.dailyPercent,
+    accruedProfitLockedUsd: node.accruedProfitLockedUsd,
+    accruedDaysLocked: node.accruedDaysLocked,
+    rateChangedAtMs: node.rateChangedAtMs,
+    rateHistory: node.rateHistory,
     aiMode: node.boostPowerLabel,
     totalProfitDays: node.totalProfitDays || 200,
     capitalLockDays: node.capitalLockDays || 70,
@@ -243,7 +254,21 @@ export function computeInvestmentMetrics(
   }
 
   const dailyDollarTarget = Number(((investment.capital * investment.dailyPercent) / 100).toFixed(2));
-  const totalProfitGenerated = Number((completedProfitDays * dailyDollarTarget).toFixed(2));
+  const hasRateLock =
+    typeof investment.accruedProfitLockedUsd === 'number' &&
+    Number.isFinite(investment.accruedProfitLockedUsd) &&
+    typeof investment.accruedDaysLocked === 'number' &&
+    Number.isFinite(investment.accruedDaysLocked);
+  const lockedUsd = hasRateLock ? Math.max(0, investment.accruedProfitLockedUsd!) : 0;
+  const lockedDays = hasRateLock
+    ? Math.max(0, Math.min(totalProfitDays, investment.accruedDaysLocked!))
+    : 0;
+  const totalProfitGenerated = hasRateLock
+    ? Number((lockedUsd + Math.max(0, completedProfitDays - lockedDays) * dailyDollarTarget).toFixed(2))
+    : Number((completedProfitDays * dailyDollarTarget).toFixed(2));
+  const projectedTotalReturn = hasRateLock
+    ? Number((lockedUsd + Math.max(0, totalProfitDays - lockedDays) * dailyDollarTarget).toFixed(2))
+    : Number((totalProfitDays * dailyDollarTarget).toFixed(2));
   const unclaimedProfit = Math.max(0, Number((totalProfitGenerated - (investment.claimedProfit || 0)).toFixed(2)));
 
   const fridayWindow = getWeeklyFridayWindow(nowMs);
@@ -279,6 +304,7 @@ export function computeInvestmentMetrics(
     dayScheduleStatus,
     dailyDollarTarget,
     totalProfitGenerated,
+    projectedTotalReturn,
     unclaimedProfit,
     minClaimDays,
     daysRemainingForProfitClaim,
@@ -293,6 +319,84 @@ export function computeInvestmentMetrics(
       day: 'numeric'
     }),
     progressPercent: Math.min(100, Math.round((completedProfitDays / totalProfitDays) * 100))
+  };
+}
+
+export interface CoinStakeMetrics {
+  elapsedDays: number;
+  claimedDays: number;
+  claimableDays: number;
+  dailyUsd: number;
+  totalEarnedUsd: number;
+  projectedTotalUsd: number;
+  claimableUsd: number;
+  claimableCoins: number;
+  countdownMs: number;
+  progressPct: number;
+}
+
+/**
+ * Computes 24h Coin Mining Stake accrual using non-retroactive rate-lock history
+ * so rate changes only affect future completed 24h cycles.
+ */
+export function computeCoinStakeMetrics(
+  stake: CoinMiningStake,
+  nowMs: number = Date.now()
+): CoinStakeMetrics {
+  const durationDays = Math.max(1, Number(stake.durationDays) || 1);
+  const maxEndMs = stake.startedAtMs + durationDays * MS_PER_DAY;
+  const effectiveNow = Math.min(nowMs, maxEndMs);
+  const elapsedDays = Math.min(
+    durationDays,
+    Math.max(0, Math.floor((effectiveNow - stake.startedAtMs) / MS_PER_DAY))
+  );
+  const claimedDays = Math.max(0, Math.floor((stake.lastClaimAtMs - stake.startedAtMs) / MS_PER_DAY));
+  const claimableDays = stake.status === 'active' ? Math.max(0, elapsedDays - claimedDays) : 0;
+
+  const dailyUsd = (stake.principalUsd * stake.dailyInterestPercent) / 100;
+  const hasRateLock =
+    typeof stake.accruedUsdLocked === 'number' &&
+    Number.isFinite(stake.accruedUsdLocked) &&
+    typeof stake.accruedDaysLocked === 'number' &&
+    Number.isFinite(stake.accruedDaysLocked);
+  const lockedUsd = hasRateLock ? Math.max(0, stake.accruedUsdLocked!) : 0;
+  const lockedDays = hasRateLock
+    ? Math.max(0, Math.min(durationDays, stake.accruedDaysLocked!))
+    : 0;
+
+  const totalEarnedUsd = hasRateLock
+    ? Number((lockedUsd + Math.max(0, elapsedDays - lockedDays) * dailyUsd).toFixed(2))
+    : Number((elapsedDays * dailyUsd).toFixed(2));
+  const projectedTotalUsd = hasRateLock
+    ? Number((lockedUsd + Math.max(0, durationDays - lockedDays) * dailyUsd).toFixed(2))
+    : Number((durationDays * dailyUsd).toFixed(2));
+
+  const claimableUsd =
+    stake.status === 'active' && claimableDays > 0
+      ? Math.max(0, Number((totalEarnedUsd - (stake.claimedUsd || 0)).toFixed(2)))
+      : 0;
+  const claimableCoins = Number(
+    (((stake.principalUsd * stake.coinBonusPerUsd) / durationDays) * claimableDays).toFixed(2)
+  );
+
+  const nextUnlockAtMs = stake.startedAtMs + (elapsedDays + 1) * MS_PER_DAY;
+  const countdownMs =
+    stake.status === 'active' && elapsedDays < durationDays
+      ? Math.max(0, nextUnlockAtMs - nowMs)
+      : 0;
+  const progressPct = Math.min(100, Math.round((elapsedDays / durationDays) * 100));
+
+  return {
+    elapsedDays,
+    claimedDays,
+    claimableDays,
+    dailyUsd,
+    totalEarnedUsd,
+    projectedTotalUsd,
+    claimableUsd,
+    claimableCoins,
+    countdownMs,
+    progressPct,
   };
 }
 
